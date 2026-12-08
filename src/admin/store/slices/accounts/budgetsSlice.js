@@ -45,16 +45,84 @@ const fromBackendLine = (line, idx = 0) => {
     amounts: typeof amounts === "object" && amounts !== null ? amounts : {},
     total: Number(
       line.total ??
-        Object.values(amounts || {}).reduce((sum, v) => sum + (Number(v) || 0), 0)
+      Object.values(amounts || {}).reduce((sum, v) => sum + (Number(v) || 0), 0)
     ),
   };
 };
 
+const extractLines = (b) => {
+  const candidate =
+    b.lines ?? b.budget_lines ?? b.grouped_lines ?? b.sections ?? b.items ?? b.rows ?? b.accounts;
+
+  if (Array.isArray(candidate) && candidate.length > 0) {
+    return candidate.map(fromBackendLine).filter(Boolean);
+  }
+
+  if (candidate && typeof candidate === "object" && !Array.isArray(candidate)) {
+    const out = [];
+    Object.entries(candidate).forEach(([category, items]) => {
+      if (Array.isArray(items)) {
+        items.forEach((item, idx) => {
+          const parsed = fromBackendLine({ category, ...item }, idx);
+          if (parsed) out.push(parsed);
+        });
+      }
+    });
+    if (out.length > 0) return out;
+  }
+
+  const budgetData = b.budgetData ?? b.budget_data;
+  if (budgetData && typeof budgetData === "object") {
+    const out = [];
+    Object.entries(budgetData).forEach(([category, section]) => {
+      if (Array.isArray(section)) {
+        section.forEach((item, idx) => {
+          const parsed = fromBackendLine({ category, ...item }, idx);
+          if (parsed) out.push(parsed);
+        });
+      } else if (section && typeof section === "object") {
+        Object.entries(section).forEach(([accountName, amounts], idx) => {
+          out.push({
+            id: `bd-${category}-${idx}`,
+            accountId: null,
+            accountName,
+            accountCode: "",
+            category,
+            type: category,
+            amounts: typeof amounts === "object" && amounts !== null ? amounts : {},
+            total: Object.values(amounts || {}).reduce((s, v) => s + (Number(v) || 0), 0),
+          });
+        });
+      }
+    });
+    if (out.length > 0) return out;
+  }
+
+  return [];
+};
+
+const unwrapBudgetResponse = (data) => {
+  const root = data?.data ?? data ?? {};
+  if (root?.budget && typeof root.budget === "object") {
+    return { ...root, ...root.budget };
+  }
+  return root;
+};
+
+const extractIdList = (arr) =>
+  Array.isArray(arr)
+    ? arr
+        .map((item) =>
+          typeof item === "object" && item !== null
+            ? Number(item.id ?? item.account_id)
+            : Number(item)
+        )
+        .filter(Boolean)
+    : [];
+
 const fromBackendBudget = (b) => {
   if (!b) return null;
-  const lines = Array.isArray(b.lines)
-    ? b.lines.map(fromBackendLine).filter(Boolean)
-    : [];
+  const lines = extractLines(b);
 
   const periodColumns = Array.isArray(b.period_columns)
     ? b.period_columns
@@ -64,9 +132,28 @@ const fromBackendBudget = (b) => {
         ? b.periods
         : [];
 
-  const accountIds = Array.isArray(b.account_ids)
-    ? b.account_ids.map(Number)
-    : lines.map((l) => l.accountId).filter(Boolean).map(Number);
+  const incomeAccounts = extractIdList(b.incomeAccounts ?? b.income_accounts);
+  const expenseAccounts = extractIdList(b.expenseAccounts ?? b.expense_accounts);
+  const assetAccounts = extractIdList(b.assetAccounts ?? b.asset_accounts);
+  const liabilityAccounts = extractIdList(b.liabilityAccounts ?? b.liability_accounts);
+  const equityAccounts = extractIdList(b.equityAccounts ?? b.equity_accounts);
+
+  const combinedBucketIds = Array.from(
+    new Set([
+      ...incomeAccounts,
+      ...expenseAccounts,
+      ...assetAccounts,
+      ...liabilityAccounts,
+      ...equityAccounts,
+    ])
+  );
+
+  const accountIds =
+    Array.isArray(b.account_ids) && b.account_ids.length > 0
+      ? b.account_ids.map(Number)
+      : combinedBucketIds.length > 0
+        ? combinedBucketIds
+        : lines.map((l) => l.accountId).filter(Boolean).map(Number);
 
   return {
     id: b.id,
@@ -79,6 +166,11 @@ const fromBackendBudget = (b) => {
     periodColumns,
     lines,
     accountIds,
+    incomeAccounts,
+    expenseAccounts,
+    assetAccounts,
+    liabilityAccounts,
+    equityAccounts,
     totals: b.totals ?? b.pnl_totals ?? b.summary ?? null,
     budgetData: b.budget_data ?? b.budgetData ?? null,
     createdAt: b.created_at ?? null,
@@ -86,28 +178,51 @@ const fromBackendBudget = (b) => {
   };
 };
 
-const toBackendPayload = (formData) => ({
-  name: formData.name?.trim() || "",
-  fiscal_year: formData.fiscalYear || formData.fiscal_year || "",
-  period: formData.period || "Monthly",
-  include_balance_sheet: Boolean(
-    formData.includeBalanceSheet ?? formData.include_balance_sheet
-  ),
-  ...(formData.description ? { description: formData.description.trim() } : {}),
-  ...(Array.isArray(formData.accountIds)
-    ? { account_ids: formData.accountIds.map(Number) }
-    : Array.isArray(formData.account_ids)
-      ? { account_ids: formData.account_ids.map(Number) }
-      : {}),
-  ...(Array.isArray(formData.lines)
-    ? {
-        lines: formData.lines.map((l) => ({
+const toBackendPayload = (formData) => {
+  const income = (formData.incomeAccounts || []).map(Number);
+  const expense = (formData.expenseAccounts || []).map(Number);
+  const asset = (formData.assetAccounts || []).map(Number);
+  const liability = (formData.liabilityAccounts || []).map(Number);
+  const equity = (formData.equityAccounts || []).map(Number);
+  const allIds = Array.isArray(formData.accountIds)
+    ? formData.accountIds.map(Number)
+    : Array.from(new Set([...income, ...expense, ...asset, ...liability, ...equity]));
+
+  return {
+    name: formData.name?.trim() || "",
+    fiscal_year: formData.fiscalYear || formData.fiscal_year || "",
+    period: formData.period || "Monthly",
+    include_balance_sheet: Boolean(
+      formData.includeBalanceSheet ?? formData.include_balance_sheet
+    ),
+    ...(formData.description ? { description: formData.description.trim() } : {}),
+    account_ids: allIds,
+    incomeAccounts: income,
+    expenseAccounts: expense,
+    assetAccounts: asset,
+    liabilityAccounts: liability,
+    equityAccounts: equity,
+    income_accounts: income,
+    expense_accounts: expense,
+    asset_accounts: asset,
+    liability_accounts: liability,
+    equity_accounts: equity,
+    income_account_ids: income,
+    expense_account_ids: expense,
+    asset_account_ids: asset,
+    liability_account_ids: liability,
+    equity_account_ids: equity,
+    lines: Array.isArray(formData.lines)
+      ? formData.lines.map((l) => ({
           account_id: Number(l.accountId ?? l.account_id),
           amounts: l.amounts || {},
+        }))
+      : allIds.map((aid) => ({
+          account_id: aid,
+          amounts: {},
         })),
-      }
-    : {}),
-});
+  };
+};
 
 const extractListAndSummary = (body) => {
   const root =
@@ -173,11 +288,32 @@ export const fetchBudgetFormOptions = createAsyncThunk(
       const { data } = await apiClient.get(`${BASE}/form-options`);
       const payload = data?.data ?? data ?? {};
 
-      const fiscalYears = payload.fiscal_years ?? payload.fiscalYears ?? [];
-      const periods =
+      const rawFiscalYears = payload.fiscal_years ?? payload.fiscalYears ?? [];
+      const fiscalYears = (Array.isArray(rawFiscalYears) ? rawFiscalYears : [])
+        .map((fy) =>
+          typeof fy === "string"
+            ? { value: fy, label: fy }
+            : {
+              value: String(fy?.value ?? fy?.key ?? fy?.id ?? fy?.label ?? fy?.name ?? ""),
+              label: String(fy?.label ?? fy?.name ?? fy?.value ?? fy?.key ?? ""),
+            }
+        )
+        .filter((fy) => fy.value !== "");
+
+      const rawPeriods =
         payload.periods ??
         payload.budget_periods ??
         ["Monthly", "Quarterly", "Half-Yearly", "Yearly"];
+      const periods = (Array.isArray(rawPeriods) ? rawPeriods : [])
+        .map((p) =>
+          typeof p === "string"
+            ? { value: p, label: p }
+            : {
+              value: String(p?.value ?? p?.key ?? p?.id ?? p?.label ?? p?.name ?? ""),
+              label: String(p?.label ?? p?.name ?? p?.value ?? p?.key ?? ""),
+            }
+        )
+        .filter((p) => p.value !== "");
 
       // Accounts grouped by category (object or array)
       const rawGrouped =
@@ -190,12 +326,12 @@ export const fetchBudgetFormOptions = createAsyncThunk(
           category,
           accounts: Array.isArray(items)
             ? items.map((a) => ({
-                id: a.id,
-                name: a.name ?? a.account_name ?? "",
-                code: a.code ?? a.account_code ?? "",
-                type: a.type ?? a.account_type ?? "",
-                category: a.category ?? category,
-              }))
+              id: a.id,
+              name: a.name ?? a.account_name ?? "",
+              code: a.code ?? a.account_code ?? "",
+              type: a.type ?? a.account_type ?? "",
+              category: a.category ?? category,
+            }))
             : [],
         }));
       }
@@ -218,8 +354,7 @@ export const createBudget = createAsyncThunk(
     const payload = toBackendPayload(formData);
     try {
       const { data } = await apiClient.post(BASE, payload);
-      const raw = data?.data?.budget ?? data?.data ?? data?.budget ?? data;
-      return fromBackendBudget(raw);
+      return fromBackendBudget(unwrapBudgetResponse(data));
     } catch (err) {
       return rejectWithValue(apiErrorPayload(err, "Failed to create budget"));
     }
@@ -234,8 +369,7 @@ export const fetchBudgetById = createAsyncThunk(
   async (id, { rejectWithValue }) => {
     try {
       const { data } = await apiClient.get(`${BASE}/${id}`);
-      const raw = data?.data?.budget ?? data?.data ?? data?.budget ?? data;
-      return fromBackendBudget(raw);
+      return fromBackendBudget(unwrapBudgetResponse(data));
     } catch (err) {
       return rejectWithValue(apiError(err, "Failed to load budget details"));
     }
@@ -249,8 +383,7 @@ export const updateBudget = createAsyncThunk(
     const payload = toBackendPayload(formData);
     try {
       const { data } = await apiClient.put(`${BASE}/${id}`, payload);
-      const raw = data?.data?.budget ?? data?.data ?? data?.budget ?? data;
-      return fromBackendBudget(raw);
+      return fromBackendBudget(unwrapBudgetResponse(data));
     } catch (err) {
       return rejectWithValue(apiErrorPayload(err, "Failed to update budget"));
     }
@@ -276,8 +409,7 @@ export const autofillBudget = createAsyncThunk(
   async ({ id, payload }, { rejectWithValue }) => {
     try {
       const { data } = await apiClient.post(`${BASE}/${id}/autofill`, payload);
-      const raw = data?.data?.budget ?? data?.data ?? data?.budget ?? data;
-      return fromBackendBudget(raw);
+      return fromBackendBudget(unwrapBudgetResponse(data));
     } catch (err) {
       return rejectWithValue(apiError(err, "Failed to auto-fill budget"));
     }
@@ -290,8 +422,7 @@ export const cloneBudget = createAsyncThunk(
   async ({ id, payload = {} }, { rejectWithValue }) => {
     try {
       const { data } = await apiClient.post(`${BASE}/${id}/clone`, payload);
-      const raw = data?.data?.budget ?? data?.data ?? data?.budget ?? data;
-      return fromBackendBudget(raw);
+      return fromBackendBudget(unwrapBudgetResponse(data));
     } catch (err) {
       return rejectWithValue(apiError(err, "Failed to clone budget"));
     }
