@@ -204,6 +204,7 @@ const BulkUpdatePage = () => {
     try {
       await dispatch(
         executeBulkUpdate({
+          sourceAccountId: appliedFilters?.accountId,
           destinationAccountId,
           items: selectedItems,
         })

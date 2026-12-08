@@ -146,19 +146,24 @@ const BudgetsPage = () => {
   const hasActiveFilters =
     filters.search !== "" || filters.period !== "all" || filters.fiscal_year !== "all";
 
-  const totalBudgets = Number(periodCounts?.total ?? budgets.length);
+  const totalBudgets = Number(
+    periodCounts?.total_budgets ?? periodCounts?.total ?? budgets.length
+  );
   const monthlyCount = Number(
-    periodCounts?.Monthly ??
+    periodCounts?.monthly_count ??
+      periodCounts?.Monthly ??
       periodCounts?.monthly ??
       budgets.filter((b) => b.period === "Monthly").length
   );
   const quarterlyCount = Number(
-    periodCounts?.Quarterly ??
+    periodCounts?.quarterly_count ??
+      periodCounts?.Quarterly ??
       periodCounts?.quarterly ??
       budgets.filter((b) => b.period === "Quarterly").length
   );
   const yearlyCount = Number(
-    periodCounts?.Yearly ??
+    periodCounts?.yearly_count ??
+      periodCounts?.Yearly ??
       periodCounts?.yearly ??
       budgets.filter((b) => b.period === "Yearly").length
   );
@@ -252,9 +257,10 @@ const BudgetsPage = () => {
                 clearable={false}
                 options={[
                   { value: "all", label: "All Periods" },
-                  ...(formOptions.periods || ["Monthly", "Quarterly", "Half-Yearly", "Yearly"]).map(
-                    (p) => ({ value: p, label: p })
-                  ),
+                  ...(formOptions.periods?.length
+                    ? formOptions.periods
+                    : ["Monthly", "Quarterly", "Half-Yearly", "Yearly"]
+                  ).map((p) => (typeof p === "string" ? { value: p, label: p } : p)),
                 ]}
               />
             </div>
@@ -266,10 +272,9 @@ const BudgetsPage = () => {
                 clearable={false}
                 options={[
                   { value: "all", label: "All Fiscal Years" },
-                  ...(formOptions.fiscalYears || []).map((fy) => ({
-                    value: fy,
-                    label: fy,
-                  })),
+                  ...(formOptions.fiscalYears || []).map((fy) =>
+                    typeof fy === "string" ? { value: fy, label: fy } : fy
+                  ),
                 ]}
               />
             </div>
@@ -459,7 +464,7 @@ const BudgetsPage = () => {
                   options={(formOptions.fiscalYears?.length
                     ? formOptions.fiscalYears
                     : [cloneTarget.fiscalYear].filter(Boolean)
-                  ).map((fy) => ({ value: fy, label: fy }))}
+                  ).map((fy) => (typeof fy === "string" ? { value: fy, label: fy } : fy))}
                 />
               </div>
               <div className="flex justify-end gap-2 pt-2">

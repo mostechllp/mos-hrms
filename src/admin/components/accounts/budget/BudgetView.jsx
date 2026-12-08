@@ -25,6 +25,8 @@ import {
   Save,
   Loader2,
   AlertCircle,
+  ChevronDown,
+  ChevronRight,
 } from "lucide-react";
 import ConfirmModal from "../../common/ConfirmModal";
 import SearchableSelect from "../../../../components/common/SearchableSelect";
@@ -62,6 +64,54 @@ const MetaCard = ({ icon: Icon, label, value }) => (
     </div>
   </div>
 );
+
+const AmountCell = ({ value, onChange }) => {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState("");
+
+  const displayVal = Number(value || 0).toFixed(2);
+
+  return (
+    <input
+      type={editing ? "number" : "text"}
+      step="0.01"
+      inputMode="decimal"
+      value={editing ? draft : displayVal}
+      onFocus={() => {
+        setEditing(true);
+        setDraft(value === 0 || value === "0" || value === "" ? "" : String(value));
+      }}
+      onChange={(e) => {
+        setDraft(e.target.value);
+        onChange(e.target.value);
+      }}
+      onBlur={() => setEditing(false)}
+      placeholder="0.00"
+      className="w-full text-right px-2 py-1 text-xs bg-transparent border border-transparent hover:border-gray-200 dark:hover:border-gray-600 focus:border-green-400 focus:bg-white dark:focus:bg-gray-900 rounded tabular-nums focus:outline-none text-gray-700 dark:text-gray-300"
+    />
+  );
+};
+
+const classifyPnlSection = (line) => {
+  const text = `${line.category || ""} ${line.type || ""} ${line.accountName || ""}`.toLowerCase();
+  if (text.includes("other income") || text.includes("other_income")) return "otherIncome";
+  if (text.includes("income") || text.includes("revenue")) return "income";
+  if (text.includes("cost of goods") || text.includes("cogs")) return "cogs";
+  if (text.includes("other expense") || text.includes("other_expense")) return "otherExpense";
+  if (text.includes("expense")) return "expense";
+  if (
+    text.includes("asset") ||
+    text.includes("cash") ||
+    text.includes("bank") ||
+    text.includes("receivable") ||
+    text.includes("inventory")
+  ) {
+    return "asset";
+  }
+  if (text.includes("liability") || text.includes("payable")) return "liability";
+  if (text.includes("equity") || text.includes("capital")) return "equity";
+  return "expense";
+};
 
 /* ---------- page ---------- */
 
@@ -127,15 +177,40 @@ const BudgetView = () => {
     return [];
   }, [budget]);
 
-  const groupedLines = useMemo(() => {
-    const groups = {};
+  const [collapsed, setCollapsed] = useState({});
+  const toggleSection = (secKey) =>
+    setCollapsed((prev) => ({ ...prev, [secKey]: !prev[secKey] }));
+
+  const sectionLines = useMemo(() => {
+    const buckets = {
+      income: [],
+      otherIncome: [],
+      cogs: [],
+      expense: [],
+      otherExpense: [],
+      asset: [],
+      liability: [],
+      equity: [],
+    };
     (budget?.lines || []).forEach((line) => {
-      const cat = line.category || "Accounts";
-      if (!groups[cat]) groups[cat] = [];
-      groups[cat].push(line);
+      const sec = classifyPnlSection(line);
+      buckets[sec].push(line);
     });
-    return Object.entries(groups);
+    return buckets;
   }, [budget]);
+
+  const sumSectionCols = (lines) => {
+    const totals = {};
+    columns.forEach((col) => {
+      totals[col] = lines.reduce((sum, l) => {
+        const key = String(l.accountId ?? l.id);
+        const val = editedAmounts[key]?.[col] ?? l.amounts?.[col] ?? 0;
+        return sum + (Number(val) || 0);
+      }, 0);
+    });
+    const grand = Object.values(totals).reduce((a, b) => a + b, 0);
+    return { cols: totals, grand };
+  };
 
   const handleAmountChange = (lineKey, col, val) => {
     setEditedAmounts((prev) => ({
@@ -169,6 +244,11 @@ const BudgetView = () => {
             period: budget.period,
             includeBalanceSheet: budget.includeBalanceSheet,
             accountIds: budget.accountIds,
+            incomeAccounts: budget.incomeAccounts || [],
+            expenseAccounts: budget.expenseAccounts || [],
+            assetAccounts: budget.assetAccounts || [],
+            liabilityAccounts: budget.liabilityAccounts || [],
+            equityAccounts: budget.equityAccounts || [],
             lines,
           },
         })
@@ -392,15 +472,12 @@ const BudgetView = () => {
         </div>
       </Card>
 
-      {/* ---- Budget Breakdown Table ---- */}
+      {/* ---- Profit and Loss Table ---- */}
       <Card className="overflow-hidden">
-        <div className="px-5 py-4 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between">
+        <div className="px-5 py-4 border-b border-gray-200 dark:border-gray-700">
           <h2 className="text-sm font-semibold text-gray-800 dark:text-gray-100 tracking-tight">
-            Budget breakdown
+            Profit and loss
           </h2>
-          <span className="text-[11px] text-gray-500">
-            Click any cell to edit amounts
-          </span>
         </div>
 
         <div className="overflow-x-auto">
@@ -418,112 +495,249 @@ const BudgetView = () => {
                     {col}
                   </th>
                 ))}
-                <th className="px-3 py-2.5 text-right font-semibold bg-gray-100 dark:bg-gray-700">
+                <th className="px-3 py-2.5 text-right font-semibold bg-gray-100 dark:bg-gray-700 min-w-[90px]">
                   Total
                 </th>
               </tr>
             </thead>
 
-            <tbody className="divide-y divide-gray-200 dark:divide-gray-700 text-gray-800 dark:text-gray-200">
-              {groupedLines.length === 0 ? (
-                <tr>
-                  <td
-                    colSpan={columns.length + 2}
-                    className="px-5 py-10 text-center text-xs text-gray-500"
+            {(() => {
+              const inc = sumSectionCols(sectionLines.income);
+              const othInc = sumSectionCols(sectionLines.otherIncome);
+              const totalIncCols = {};
+              columns.forEach((c) => {
+                totalIncCols[c] = (inc.cols[c] || 0) + (othInc.cols[c] || 0);
+              });
+              const totalIncGrand = inc.grand + othInc.grand;
+
+              const cogs = sumSectionCols(sectionLines.cogs);
+              const exp = sumSectionCols(sectionLines.expense);
+              const othExp = sumSectionCols(sectionLines.otherExpense);
+              const totalExpCols = {};
+              columns.forEach((c) => {
+                totalExpCols[c] =
+                  (cogs.cols[c] || 0) + (exp.cols[c] || 0) + (othExp.cols[c] || 0);
+              });
+              const totalExpGrand = cogs.grand + exp.grand + othExp.grand;
+
+              const pnlCols = {};
+              columns.forEach((c) => {
+                pnlCols[c] = (totalIncCols[c] || 0) - (totalExpCols[c] || 0);
+              });
+              const pnlGrand = totalIncGrand - totalExpGrand;
+
+              const renderTreeHeader = (secKey, label, indentCls, bgCls = "") => {
+                const isClosed = Boolean(collapsed[secKey]);
+                return (
+                  <tr
+                    key={`hdr-${secKey}`}
+                    onClick={() => toggleSection(secKey)}
+                    className={`cursor-pointer select-none font-semibold ${bgCls}`}
                   >
-                    No accounts selected for this budget. Click Edit to add accounts.
-                  </td>
-                </tr>
-              ) : (
-                groupedLines.map(([category, catLines]) => {
-                  const categoryColTotals = {};
-                  columns.forEach((col) => {
-                    categoryColTotals[col] = catLines.reduce((sum, l) => {
-                      const key = String(l.accountId ?? l.id);
-                      const val = editedAmounts[key]?.[col] ?? l.amounts?.[col] ?? 0;
-                      return sum + (Number(val) || 0);
-                    }, 0);
-                  });
-                  const categoryGrandTotal = Object.values(categoryColTotals).reduce(
-                    (a, b) => a + b,
+                    <td
+                      className={`px-5 py-2 ${indentCls} text-gray-900 dark:text-gray-100 sticky left-0 bg-white dark:bg-gray-800 z-10 border-r border-gray-200 dark:border-gray-700`}
+                    >
+                      <span className="inline-flex items-center gap-1.5">
+                        {isClosed ? (
+                          <ChevronRight size={13} className="text-gray-400" />
+                        ) : (
+                          <ChevronDown size={13} className="text-gray-400" />
+                        )}
+                        {label}
+                      </span>
+                    </td>
+                    {columns.map((c) => (
+                      <td
+                        key={c}
+                        className="px-3 py-2 border-r border-gray-200 dark:border-gray-700"
+                      />
+                    ))}
+                    <td className="px-3 py-2 bg-gray-100 dark:bg-gray-700" />
+                  </tr>
+                );
+              };
+
+              const renderAccountRows = (lines) =>
+                lines.map((line) => {
+                  const key = String(line.accountId ?? line.id);
+                  const rowAmounts = editedAmounts[key] || line.amounts || {};
+                  const rowTotal = columns.reduce(
+                    (sum, col) => sum + (Number(rowAmounts[col]) || 0),
                     0
                   );
-
                   return (
-                    <React.Fragment key={category}>
-                      <tr className="bg-gray-50/70 dark:bg-gray-700/30 font-semibold">
-                        <td className="px-5 py-2 text-gray-900 dark:text-gray-100 sticky left-0 bg-gray-50 dark:bg-gray-800 z-10 border-r border-gray-200 dark:border-gray-700">
-                          {category}
-                        </td>
-                        {columns.map((col) => (
-                          <td
-                            key={col}
-                            className="px-3 py-2 border-r border-gray-200 dark:border-gray-700"
+                    <tr
+                      key={key}
+                      className="hover:bg-gray-50 dark:hover:bg-gray-700/40 transition-colors"
+                    >
+                      <td className="px-5 py-1.5 pl-14 text-gray-600 dark:text-gray-300 sticky left-0 bg-white dark:bg-gray-800 z-10 border-r border-gray-200 dark:border-gray-700">
+                        {line.accountCode
+                          ? `${line.accountCode} — ${line.accountName}`
+                          : line.accountName}
+                      </td>
+                      {columns.map((col) => (
+                        <td
+                          key={col}
+                          className="px-2 py-1 border-r border-gray-200 dark:border-gray-700"
+                        >
+                          <AmountCell
+                            value={rowAmounts[col] ?? 0}
+                            onChange={(val) => handleAmountChange(key, col, val)}
                           />
-                        ))}
-                        <td className="px-3 py-2 bg-gray-100 dark:bg-gray-700" />
-                      </tr>
+                        </td>
+                      ))}
+                      <td className="px-3 py-1.5 text-right bg-gray-100 dark:bg-gray-700 font-medium tabular-nums">
+                        {rowTotal.toFixed(2)}
+                      </td>
+                    </tr>
+                  );
+                });
 
-                      {catLines.map((line) => {
-                        const key = String(line.accountId ?? line.id);
-                        const rowAmounts = editedAmounts[key] || line.amounts || {};
-                        const rowTotal = columns.reduce(
-                          (sum, col) => sum + (Number(rowAmounts[col]) || 0),
-                          0
-                        );
+              const renderTotalRow = (label, colsMap, grand, indentCls, rowBg, totalBg) => (
+                <tr className={`font-semibold ${rowBg}`}>
+                  <td
+                    className={`px-5 py-2 ${indentCls} text-gray-800 dark:text-gray-100 sticky left-0 bg-gray-50 dark:bg-gray-800 z-10 border-r border-gray-200 dark:border-gray-700`}
+                  >
+                    {label}
+                  </td>
+                  {columns.map((col) => (
+                    <td
+                      key={col}
+                      className="px-3 py-2 text-right tabular-nums border-r border-gray-200 dark:border-gray-700"
+                    >
+                      {Number(colsMap[col] || 0).toFixed(2)}
+                    </td>
+                  ))}
+                  <td className={`px-3 py-2 text-right tabular-nums ${totalBg}`}>
+                    {Number(grand || 0).toFixed(2)}
+                  </td>
+                </tr>
+              );
 
-                        return (
-                          <tr
-                            key={key}
-                            className="hover:bg-gray-50 dark:hover:bg-gray-700/40 transition-colors"
-                          >
-                            <td className="px-5 py-2 pl-8 text-gray-700 dark:text-gray-300 sticky left-0 bg-white dark:bg-gray-800 z-10 border-r border-gray-200 dark:border-gray-700">
-                              {line.accountCode
-                                ? `${line.accountCode} — ${line.accountName}`
-                                : line.accountName}
-                            </td>
-                            {columns.map((col) => (
-                              <td
-                                key={col}
-                                className="px-2 py-1 border-r border-gray-200 dark:border-gray-700"
-                              >
-                                <input
-                                  type="number"
-                                  step="0.01"
-                                  value={rowAmounts[col] ?? 0}
-                                  onChange={(e) => handleAmountChange(key, col, e.target.value)}
-                                  className="w-full text-right px-2 py-1 text-xs bg-transparent border border-transparent hover:border-gray-200 dark:hover:border-gray-600 focus:border-green-400 focus:bg-white dark:focus:bg-gray-900 rounded tabular-nums focus:outline-none"
-                                />
-                              </td>
-                            ))}
-                            <td className="px-3 py-2 text-right bg-gray-100 dark:bg-gray-700 font-medium tabular-nums">
-                              {rowTotal.toFixed(2)}
-                            </td>
-                          </tr>
-                        );
-                      })}
+              const renderSubGroup = (secKey, title, totalLabel, lines, totalsObj) => (
+                <>
+                  {renderTreeHeader(secKey, title, "pl-10")}
+                  {!collapsed[secKey] && renderAccountRows(lines)}
+                  {renderTotalRow(
+                    totalLabel,
+                    totalsObj.cols,
+                    totalsObj.grand,
+                    "pl-14",
+                    "bg-gray-50/50 dark:bg-gray-700/20",
+                    "bg-gray-100 dark:bg-gray-700"
+                  )}
+                </>
+              );
 
-                      <tr className="font-semibold bg-gray-50/40 dark:bg-gray-700/20">
-                        <td className="px-5 py-2 pl-8 text-gray-800 dark:text-gray-100 sticky left-0 bg-gray-50 dark:bg-gray-800 z-10 border-r border-gray-200 dark:border-gray-700">
-                          Total for {category}
+              return (
+                <tbody className="divide-y divide-gray-200 dark:divide-gray-700 text-gray-800 dark:text-gray-200">
+                  {/* Root: Profit and loss */}
+                  {renderTreeHeader(
+                    "root-pnl",
+                    "Profit and loss",
+                    "",
+                    "bg-gray-50/60 dark:bg-gray-700/30"
+                  )}
+
+                  {!collapsed["root-pnl"] && (
+                    <>
+                      {/* Income Section */}
+                      {renderTreeHeader(
+                        "grp-income",
+                        "Income",
+                        "pl-7",
+                        "bg-gray-50/30 dark:bg-gray-700/20"
+                      )}
+                      {!collapsed["grp-income"] && (
+                        <>
+                          {renderSubGroup(
+                            "sub-income",
+                            "Income",
+                            "Total for income",
+                            sectionLines.income,
+                            inc
+                          )}
+                          {renderSubGroup(
+                            "sub-other-income",
+                            "Other income",
+                            "Total for other income",
+                            sectionLines.otherIncome,
+                            othInc
+                          )}
+                        </>
+                      )}
+                      {renderTotalRow(
+                        "Total for income",
+                        totalIncCols,
+                        totalIncGrand,
+                        "pl-10",
+                        "bg-gray-100/80 dark:bg-gray-700/60",
+                        "bg-gray-200 dark:bg-gray-600"
+                      )}
+
+                      {/* Expense Section */}
+                      {renderTreeHeader(
+                        "grp-expense",
+                        "Expense",
+                        "pl-7",
+                        "bg-gray-50/30 dark:bg-gray-700/20"
+                      )}
+                      {!collapsed["grp-expense"] && (
+                        <>
+                          {renderSubGroup(
+                            "sub-cogs",
+                            "Cost of goods sold",
+                            "Total for cost of goods sold",
+                            sectionLines.cogs,
+                            cogs
+                          )}
+                          {renderSubGroup(
+                            "sub-expense",
+                            "Expense",
+                            "Total for expense",
+                            sectionLines.expense,
+                            exp
+                          )}
+                          {renderSubGroup(
+                            "sub-other-expense",
+                            "Other expense",
+                            "Total for other expense",
+                            sectionLines.otherExpense,
+                            othExp
+                          )}
+                        </>
+                      )}
+                      {renderTotalRow(
+                        "Total for expense",
+                        totalExpCols,
+                        totalExpGrand,
+                        "pl-10",
+                        "bg-gray-100/80 dark:bg-gray-700/60",
+                        "bg-gray-200 dark:bg-gray-600"
+                      )}
+
+                      {/* Net Profit and Loss */}
+                      <tr className="font-bold bg-gray-100 dark:bg-gray-700 border-t-2 border-gray-300 dark:border-gray-600">
+                        <td className="px-5 py-3 text-gray-900 dark:text-gray-50 sticky left-0 bg-gray-100 dark:bg-gray-700 z-10 border-r border-gray-200 dark:border-gray-600">
+                          Total for profit and loss
                         </td>
                         {columns.map((col) => (
                           <td
                             key={col}
-                            className="px-3 py-2 text-right tabular-nums border-r border-gray-200 dark:border-gray-700"
+                            className="px-3 py-3 text-right text-gray-900 dark:text-gray-50 tabular-nums border-r border-gray-200 dark:border-gray-600"
                           >
-                            {categoryColTotals[col].toFixed(2)}
+                            {Number(pnlCols[col] || 0).toFixed(2)}
                           </td>
                         ))}
-                        <td className="px-3 py-2 text-right bg-gray-200 dark:bg-gray-600 tabular-nums">
-                          {categoryGrandTotal.toFixed(2)}
+                        <td className="px-3 py-3 text-right bg-gray-200 dark:bg-gray-600 text-gray-900 dark:text-gray-50 tabular-nums">
+                          {Number(pnlGrand || 0).toFixed(2)}
                         </td>
                       </tr>
-                    </React.Fragment>
-                  );
-                })
-              )}
-            </tbody>
+                    </>
+                  )}
+                </tbody>
+              );
+            })()}
           </table>
         </div>
 
@@ -663,7 +877,7 @@ const BudgetView = () => {
                   options={(formOptions.fiscalYears?.length
                     ? formOptions.fiscalYears
                     : [budget.fiscalYear].filter(Boolean)
-                  ).map((fy) => ({ value: fy, label: fy }))}
+                  ).map((fy) => (typeof fy === "string" ? { value: fy, label: fy } : fy))}
                 />
               </div>
               <div className="flex justify-end gap-2 pt-2">

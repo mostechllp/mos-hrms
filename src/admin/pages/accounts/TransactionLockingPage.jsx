@@ -9,9 +9,6 @@ import {
   partialUnlockTransactions,
   cancelPartialUnlock,
   updateLockSettings,
-  checkTransactionLock,
-  fetchLockHistory,
-  clearLockCheck,
 } from "../../store/slices/accounts/transactionLockingSlice";
 import {
   Lock,
@@ -24,14 +21,11 @@ import {
   Layers,
   Edit2,
   CalendarClock,
-  History,
   CheckCircle2,
   AlertCircle,
   Loader2,
-  Search,
 } from "lucide-react";
 import DateInput from "../../components/common/DateInput";
-import SearchableSelect from "../../../components/common/SearchableSelect";
 
 const inputCls =
   "w-full px-3 py-2 text-sm bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg text-gray-800 dark:text-gray-100 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-green-500/20 focus:border-green-400 transition";
@@ -80,15 +74,11 @@ const TransactionLockingPage = () => {
   const {
     modules,
     settings,
-    history,
-    checkResult,
     loading,
     actionLoading,
-    loadingHistory,
     error,
   } = useSelector((state) => state.transactionLocking);
 
-  const [activeTab, setActiveTab] = useState("locks"); // 'locks' | 'history'
   const [feedback, setFeedback] = useState(null);
 
   // Modal state: mode = 'lock' | 'edit' | 'unlock' | 'partial'
@@ -107,13 +97,8 @@ const TransactionLockingPage = () => {
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [restrictNegativeStock, setRestrictNegativeStock] = useState(false);
 
-  // Lock check state
-  const [checkModule, setCheckModule] = useState("sales");
-  const [checkDate, setCheckDate] = useState(new Date().toISOString().split("T")[0]);
-
   useEffect(() => {
     dispatch(fetchTransactionLocking());
-    dispatch(fetchLockHistory());
   }, [dispatch]);
 
   const viewMode = settings?.lockMode === "all" ? "all" : "individual";
@@ -181,7 +166,6 @@ const TransactionLockingPage = () => {
 
       closeModal();
       dispatch(fetchTransactionLocking());
-      dispatch(fetchLockHistory());
     } catch (err) {
       setFeedback({
         type: "error",
@@ -199,7 +183,6 @@ const TransactionLockingPage = () => {
         text: `Partial unlock cancelled for ${name}. Full lock restored.`,
       });
       dispatch(fetchTransactionLocking());
-      dispatch(fetchLockHistory());
     } catch (err) {
       setFeedback({
         type: "error",
@@ -243,18 +226,6 @@ const TransactionLockingPage = () => {
         text: typeof err === "string" ? err : "Failed to update settings.",
       });
     }
-  };
-
-  const handleCheckDate = async (e) => {
-    e.preventDefault();
-    if (!checkDate) return;
-    dispatch(clearLockCheck());
-    await dispatch(
-      checkTransactionLock({
-        module: checkModule,
-        transaction_date: checkDate,
-      })
-    );
   };
 
   const anyLocked = Object.values(modules).some((m) => m.locked);
@@ -371,34 +342,6 @@ const TransactionLockingPage = () => {
             {anyLocked ? `${lockedCount} of 4 modules locked` : "No modules locked yet"}
           </p>
         </div>
-
-        <div className="flex bg-gray-100 dark:bg-gray-800 rounded-full p-1 border border-gray-200 dark:border-gray-700">
-          <button
-            type="button"
-            onClick={() => setActiveTab("locks")}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-1 text-xs font-medium rounded-full transition-colors ${
-              activeTab === "locks"
-                ? "bg-white dark:bg-gray-700 text-green-600 dark:text-green-400 shadow-sm"
-                : "text-gray-600 dark:text-gray-300"
-            }`}
-          >
-            <Lock size={12} /> Locks & Settings
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setActiveTab("history");
-              dispatch(fetchLockHistory());
-            }}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-1 text-xs font-medium rounded-full transition-colors ${
-              activeTab === "history"
-                ? "bg-white dark:bg-gray-700 text-green-600 dark:text-green-400 shadow-sm"
-                : "text-gray-600 dark:text-gray-300"
-            }`}
-          >
-            <History size={12} /> Audit History
-          </button>
-        </div>
       </div>
 
       {(feedback || error) && (
@@ -423,14 +366,13 @@ const TransactionLockingPage = () => {
         </div>
       )}
 
-      {activeTab === "locks" ? (
-        loading ? (
-          <Card className="py-16">
-            <div className="flex items-center justify-center gap-2 text-xs text-gray-500">
-              <Loader2 size={16} className="animate-spin" /> Loading transaction locking…
-            </div>
-          </Card>
-        ) : (
+      {loading ? (
+        <Card className="py-16">
+          <div className="flex items-center justify-center gap-2 text-xs text-gray-500">
+            <Loader2 size={16} className="animate-spin" /> Loading transaction locking…
+          </div>
+        </Card>
+      ) : (
           <div className="space-y-4">
             {/* Info card */}
             <Card className="p-5">
@@ -604,130 +546,7 @@ const TransactionLockingPage = () => {
                 </Card>
               </div>
             )}
-
-            {/* ---- Check Date Lock Tool ---- */}
-            <Card className="p-5">
-              <SectionLabel>Check Transaction Date Lock</SectionLabel>
-              <form
-                onSubmit={handleCheckDate}
-                className="flex flex-wrap items-end gap-3"
-              >
-                <div className="w-full sm:w-52">
-                  <label className="block text-[11px] font-medium text-gray-500 mb-1">
-                    Module
-                  </label>
-                  <SearchableSelect
-                    value={checkModule}
-                    onChange={(val) => setCheckModule(val || "sales")}
-                    clearable={false}
-                    options={[
-                      { value: "sales", label: "Sales" },
-                      { value: "purchases", label: "Purchases" },
-                      { value: "banking", label: "Banking" },
-                      { value: "accountant", label: "Accountant" },
-                    ]}
-                  />
-                </div>
-                <div className="w-full sm:w-52">
-                  <label className="block text-[11px] font-medium text-gray-500 mb-1">
-                    Transaction Date
-                  </label>
-                  <DateInput
-                    value={checkDate}
-                    onChange={(val) => setCheckDate(val)}
-                    className="!py-2 !px-3 !text-sm !bg-white dark:!bg-gray-900"
-                  />
-                </div>
-                <button
-                  type="submit"
-                  disabled={actionLoading || !checkDate}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-green-500 hover:bg-green-600 rounded-full transition-colors disabled:opacity-50"
-                >
-                  <Search size={13} /> Check Status
-                </button>
-              </form>
-              {checkResult && (
-                <p
-                  className={`mt-3 text-xs font-medium ${
-                    checkResult.isLocked
-                      ? "text-amber-600 dark:text-amber-400"
-                      : "text-green-600 dark:text-green-400"
-                  }`}
-                >
-                  {checkResult.message ||
-                    (checkResult.isLocked
-                      ? `Date ${checkResult.transactionDate} is LOCKED for ${checkResult.module}.`
-                      : `Date ${checkResult.transactionDate} is OPEN for ${checkResult.module}.`)}
-                </p>
-              )}
-            </Card>
           </div>
-        )
-      ) : (
-        /* ---- AUDIT HISTORY TAB ---- */
-        <Card className="overflow-hidden">
-          <div className="px-5 py-4 border-b border-gray-200 dark:border-gray-700">
-            <h3 className="text-sm font-semibold text-gray-800 dark:text-gray-100">
-              Transaction Locking Audit History
-            </h3>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-xs">
-              <thead>
-                <tr className="bg-gray-50 dark:bg-gray-700/50 border-b border-gray-200 dark:border-gray-700">
-                  <th className="px-4 py-2.5 text-left font-semibold text-gray-500">Timestamp</th>
-                  <th className="px-4 py-2.5 text-left font-semibold text-gray-500">Module</th>
-                  <th className="px-4 py-2.5 text-left font-semibold text-gray-500">Action</th>
-                  <th className="px-4 py-2.5 text-left font-semibold text-gray-500">
-                    Lock / Window
-                  </th>
-                  <th className="px-4 py-2.5 text-left font-semibold text-gray-500">Reason</th>
-                  <th className="px-4 py-2.5 text-left font-semibold text-gray-500">User</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-200 dark:divide-gray-700">
-                {loadingHistory ? (
-                  <tr>
-                    <td colSpan={6} className="px-4 py-10 text-center text-gray-500">
-                      <Loader2 size={14} className="animate-spin inline mr-2" /> Loading history…
-                    </td>
-                  </tr>
-                ) : history.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="px-4 py-10 text-center text-gray-500">
-                      No locking actions recorded yet.
-                    </td>
-                  </tr>
-                ) : (
-                  history.map((log) => (
-                    <tr key={log.id} className="hover:bg-gray-50 dark:hover:bg-gray-700/40">
-                      <td className="px-4 py-2.5 text-gray-600 dark:text-gray-300">
-                        {log.createdAt ? new Date(log.createdAt).toLocaleString() : "—"}
-                      </td>
-                      <td className="px-4 py-2.5 capitalize font-medium text-gray-800 dark:text-gray-100">
-                        {log.module}
-                      </td>
-                      <td className="px-4 py-2.5 capitalize text-gray-700 dark:text-gray-200">
-                        {log.action}
-                      </td>
-                      <td className="px-4 py-2.5 tabular-nums text-gray-600 dark:text-gray-300">
-                        {log.fromDate || log.toDate
-                          ? `${log.fromDate} → ${log.toDate}`
-                          : log.lockDate || "—"}
-                      </td>
-                      <td className="px-4 py-2.5 text-gray-600 dark:text-gray-300">
-                        {log.reason || "—"}
-                      </td>
-                      <td className="px-4 py-2.5 text-gray-600 dark:text-gray-300">
-                        {log.performedBy}
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-        </Card>
       )}
 
       {/* ---- LOCK / EDIT / UNLOCK / PARTIAL MODAL ---- */}
