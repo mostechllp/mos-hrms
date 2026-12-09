@@ -611,6 +611,402 @@ export const exportMovementEquity = createAsyncThunk(
 );
 
 /* =====================================================================
+   SALES REPORTS
+   ===================================================================== */
+
+const SALES_REPORTS_BASE = "/admin/accounts/reports";
+
+export const fetchSalesFormOptions = createAsyncThunk(
+  "reports/fetchSalesFormOptions",
+  async (_, { rejectWithValue }) => {
+    try {
+      const { data } = await apiClient.get(`${SALES_REPORTS_BASE}/sales/form-options`);
+      return data.data ?? data;
+    } catch (err) {
+      return rejectWithValue(apiError(err, "Failed to load Sales report options"));
+    }
+  }
+);
+
+export const fetchSalesByCustomer = createAsyncThunk(
+  "reports/fetchSalesByCustomer",
+  async (params = {}, { rejectWithValue }) => {
+    try {
+      return await fetchReportJson(`${SALES_REPORTS_BASE}/sales-by-customer`, params);
+    } catch (err) {
+      return rejectWithValue(apiError(err, "Failed to fetch Sales by Customer"));
+    }
+  }
+);
+
+export const fetchSalesByItem = createAsyncThunk(
+  "reports/fetchSalesByItem",
+  async (params = {}, { rejectWithValue }) => {
+    try {
+      return await fetchReportJson(`${SALES_REPORTS_BASE}/sales-by-item`, params);
+    } catch (err) {
+      return rejectWithValue(apiError(err, "Failed to fetch Sales by Item"));
+    }
+  }
+);
+
+export const fetchSalesBySalesperson = createAsyncThunk(
+  "reports/fetchSalesBySalesperson",
+  async (params = {}, { rejectWithValue }) => {
+    try {
+      return await fetchReportJson(`${SALES_REPORTS_BASE}/sales-by-salesperson`, params);
+    } catch (err) {
+      return rejectWithValue(apiError(err, "Failed to fetch Sales by Salesperson"));
+    }
+  }
+);
+
+export const fetchSalesSummary = createAsyncThunk(
+  "reports/fetchSalesSummary",
+  async (params = {}, { rejectWithValue }) => {
+    try {
+      return await fetchReportJson(`${SALES_REPORTS_BASE}/sales-summary`, params);
+    } catch (err) {
+      return rejectWithValue(apiError(err, "Failed to fetch Sales Summary"));
+    }
+  }
+);
+
+export const fetchSalesChannelSyncSummary = createAsyncThunk(
+  "reports/fetchSalesChannelSyncSummary",
+  async (params = {}, { rejectWithValue }) => {
+    try {
+      return await fetchReportJson(
+        `${SALES_REPORTS_BASE}/sales-channel-integrations-sync-summary`,
+        params
+      );
+    } catch (err) {
+      return rejectWithValue(
+        apiError(err, "Failed to fetch Sales Channel Sync Summary")
+      );
+    }
+  }
+);
+
+export const exportSalesReport = createAsyncThunk(
+  "reports/exportSalesReport",
+  async ({ slug, params = {}, format = "pdf" } = {}, { rejectWithValue }) => {
+    try {
+      const fmt = format === "excel" ? "xlsx" : format;
+      const exportPath =
+        fmt === "pdf"
+          ? "/export/pdf"
+          : fmt === "xlsx"
+          ? "/export/excel"
+          : "/export";
+      return await fetchReportBlob(
+        `${SALES_REPORTS_BASE}/${slug}${exportPath}`,
+        params,
+        `${slug}.${fmt}`
+      );
+    } catch (err) {
+      return rejectWithValue(
+        await extractBlobError(err, `Failed to export ${slug} as ${format}`)
+      );
+    }
+  }
+);
+
+/* =====================================================================
+   RECEIVABLES REPORTS
+   ===================================================================== */
+
+const RECEIVABLES_REPORTS_BASE = "/admin/accounts/reports";
+
+export const fetchArAgingSummary = createAsyncThunk(
+  "reports/fetchArAgingSummary",
+  async (params = {}, { rejectWithValue }) => {
+    try {
+      return await fetchReportJson(
+        `${RECEIVABLES_REPORTS_BASE}/ar-aging-summary`,
+        params
+      );
+    } catch (err) {
+      return rejectWithValue(
+        apiError(err, "Failed to fetch AR Aging Summary")
+      );
+    }
+  }
+);
+
+export const fetchArAgingDetails = createAsyncThunk(
+  "reports/fetchArAgingDetails",
+  async (params = {}, { rejectWithValue }) => {
+    try {
+      return await fetchReportJson(
+        `${RECEIVABLES_REPORTS_BASE}/ar-aging-details`,
+        params
+      );
+    } catch (err) {
+      return rejectWithValue(
+        apiError(err, "Failed to fetch AR Aging Details")
+      );
+    }
+  }
+);
+
+export const fetchInvoiceDetails = createAsyncThunk(
+  "reports/fetchInvoiceDetails",
+  async (params = {}, { rejectWithValue }) => {
+    try {
+      return await fetchReportJson(
+        `${RECEIVABLES_REPORTS_BASE}/invoice-details`,
+        params
+      );
+    } catch (err) {
+      return rejectWithValue(apiError(err, "Failed to fetch Invoice Details"));
+    }
+  }
+);
+
+export const fetchSalesOrderDetails = createAsyncThunk(
+  "reports/fetchSalesOrderDetails",
+  async (params = {}, { rejectWithValue }) => {
+    try {
+      return await fetchReportJson(
+        `${RECEIVABLES_REPORTS_BASE}/sales-order-details`,
+        params
+      );
+    } catch (err) {
+      return rejectWithValue(
+        apiError(err, "Failed to fetch Sales Order Details")
+      );
+    }
+  }
+);
+
+export const fetchDeliveryChallanDetails = createAsyncThunk(
+  "reports/fetchDeliveryChallanDetails",
+  async (params = {}, { rejectWithValue }) => {
+    try {
+      return await fetchReportJson(
+        `${RECEIVABLES_REPORTS_BASE}/delivery-challan-details`,
+        params
+      );
+    } catch (err) {
+      return rejectWithValue(
+        apiError(err, "Failed to fetch Delivery Challan Details")
+      );
+    }
+  }
+);
+
+export const exportReceivablesReport = createAsyncThunk(
+  "reports/exportReceivablesReport",
+  async ({ slug, params = {}, format = "pdf" } = {}, { rejectWithValue }) => {
+    try {
+      const fmt = format === "excel" ? "xlsx" : format;
+      const exportPath =
+        fmt === "pdf"
+          ? "/export/pdf"
+          : fmt === "xlsx"
+          ? "/export/excel"
+          : "/export";
+      return await fetchReportBlob(
+        `${RECEIVABLES_REPORTS_BASE}/${slug}${exportPath}`,
+        params,
+        `${slug}.${fmt}`
+      );
+    } catch (err) {
+      return rejectWithValue(
+        await extractBlobError(err, `Failed to export ${slug} as ${format}`)
+      );
+    }
+  }
+);
+
+/* =====================================================================
+   RETENTION / RENEWAL FAILURES REPORT
+   ===================================================================== */
+
+const RETENTION_REPORTS_BASE = "/admin/accounts/reports";
+
+export const fetchRetentionFormOptions = createAsyncThunk(
+  "reports/fetchRetentionFormOptions",
+  async (_, { rejectWithValue }) => {
+    try {
+      const { data } = await apiClient.get(
+        `${RETENTION_REPORTS_BASE}/retention/form-options`
+      );
+      return data.data ?? data;
+    } catch (err) {
+      return rejectWithValue(
+        apiError(err, "Failed to load Retention report options")
+      );
+    }
+  }
+);
+
+export const fetchRenewalFailures = createAsyncThunk(
+  "reports/fetchRenewalFailures",
+  async (params = {}, { rejectWithValue }) => {
+    try {
+      return await fetchReportJson(
+        `${RETENTION_REPORTS_BASE}/renewal-failures`,
+        params
+      );
+    } catch (err) {
+      return rejectWithValue(
+        apiError(err, "Failed to fetch Renewal Failures")
+      );
+    }
+  }
+);
+
+export const exportRenewalFailures = createAsyncThunk(
+  "reports/exportRenewalFailures",
+  async ({ params = {}, format = "pdf" } = {}, { rejectWithValue }) => {
+    try {
+      const fmt = format === "excel" ? "xlsx" : format;
+      const exportPath =
+        fmt === "pdf"
+          ? "/export/pdf"
+          : fmt === "xlsx"
+          ? "/export/excel"
+          : "/export";
+      return await fetchReportBlob(
+        `${RETENTION_REPORTS_BASE}/renewal-failures${exportPath}`,
+        params,
+        `renewal-failures.${fmt}`
+      );
+    } catch (err) {
+      return rejectWithValue(
+        await extractBlobError(err, `Failed to export Renewal Failures as ${format}`)
+      );
+    }
+  }
+);
+
+export const resolveRenewalFailure = createAsyncThunk(
+  "reports/resolveRenewalFailure",
+  async (id, { rejectWithValue }) => {
+    try {
+      const { data } = await apiClient.patch(
+        `${RETENTION_REPORTS_BASE}/renewal-failures/${id}/resolve`
+      );
+      return { id, record: data.data ?? data };
+    } catch (err) {
+      return rejectWithValue(
+        apiError(err, "Failed to resolve renewal failure")
+      );
+    }
+  }
+);
+
+/* =====================================================================
+   PAYMENTS RECEIVED REPORTS
+   ===================================================================== */
+
+const PAYMENTS_RECEIVED_REPORTS_BASE = "/admin/accounts/reports";
+
+export const fetchPaymentsReceivedFormOptions = createAsyncThunk(
+  "reports/fetchPaymentsReceivedFormOptions",
+  async (_, { rejectWithValue }) => {
+    try {
+      const { data } = await apiClient.get(
+        `${PAYMENTS_RECEIVED_REPORTS_BASE}/payments-received/form-options`
+      );
+      return data.data ?? data;
+    } catch (err) {
+      return rejectWithValue(
+        apiError(err, "Failed to load Payments Received report options")
+      );
+    }
+  }
+);
+
+export const fetchPaymentsReceived = createAsyncThunk(
+  "reports/fetchPaymentsReceived",
+  async (params = {}, { rejectWithValue }) => {
+    try {
+      return await fetchReportJson(
+        `${PAYMENTS_RECEIVED_REPORTS_BASE}/payments-received`,
+        params
+      );
+    } catch (err) {
+      return rejectWithValue(
+        apiError(err, "Failed to fetch Payments Received")
+      );
+    }
+  }
+);
+
+export const fetchTimeToGetPaid = createAsyncThunk(
+  "reports/fetchTimeToGetPaid",
+  async (params = {}, { rejectWithValue }) => {
+    try {
+      return await fetchReportJson(
+        `${PAYMENTS_RECEIVED_REPORTS_BASE}/time-to-get-paid`,
+        params
+      );
+    } catch (err) {
+      return rejectWithValue(
+        apiError(err, "Failed to fetch Time to Get Paid")
+      );
+    }
+  }
+);
+
+export const fetchCreditNoteDetails = createAsyncThunk(
+  "reports/fetchCreditNoteDetails",
+  async (params = {}, { rejectWithValue }) => {
+    try {
+      return await fetchReportJson(
+        `${PAYMENTS_RECEIVED_REPORTS_BASE}/credit-note-details`,
+        params
+      );
+    } catch (err) {
+      return rejectWithValue(
+        apiError(err, "Failed to fetch Credit Note Details")
+      );
+    }
+  }
+);
+
+export const fetchRefundHistory = createAsyncThunk(
+  "reports/fetchRefundHistory",
+  async (params = {}, { rejectWithValue }) => {
+    try {
+      return await fetchReportJson(
+        `${PAYMENTS_RECEIVED_REPORTS_BASE}/refund-history`,
+        params
+      );
+    } catch (err) {
+      return rejectWithValue(apiError(err, "Failed to fetch Refund History"));
+    }
+  }
+);
+
+export const exportPaymentsReceivedReport = createAsyncThunk(
+  "reports/exportPaymentsReceivedReport",
+  async ({ slug, params = {}, format = "pdf" } = {}, { rejectWithValue }) => {
+    try {
+      const fmt = format === "excel" ? "xlsx" : format;
+      const exportPath =
+        fmt === "pdf"
+          ? "/export/pdf"
+          : fmt === "xlsx"
+          ? "/export/excel"
+          : "/export";
+      return await fetchReportBlob(
+        `${PAYMENTS_RECEIVED_REPORTS_BASE}/${slug}${exportPath}`,
+        params,
+        `${slug}.${fmt}`
+      );
+    } catch (err) {
+      return rejectWithValue(
+        await extractBlobError(err, `Failed to export ${slug} as ${format}`)
+      );
+    }
+  }
+);
+
+/* =====================================================================
    SLICE
    ===================================================================== */
 
@@ -649,6 +1045,33 @@ const initialState = {
   bizPerfOptions: null,
   movementEquityOptions: null,
 
+  // Sales reports
+  salesOptions: null,
+  salesByCustomerData: null,
+  salesByItemData: null,
+  salesBySalespersonData: null,
+  salesSummaryData: null,
+  salesChannelSyncData: null,
+
+  // Receivables reports
+  arAgingSummaryData: null,
+  arAgingDetailsData: null,
+  invoiceDetailsData: null,
+  salesOrderDetailsData: null,
+  deliveryChallanDetailsData: null,
+
+  // Retention / Renewal Failures
+  retentionOptions: null,
+  renewalFailuresData: null,
+  resolvingFailureId: null,
+
+  // Payments Received reports
+  paymentsReceivedOptions: null,
+  paymentsReceivedData: null,
+  timeToGetPaidData: null,
+  creditNoteDetailsData: null,
+  refundHistoryData: null,
+
   // UI
   loading: false,
   exporting: false,
@@ -681,6 +1104,22 @@ const reportsSlice = createSlice({
        s.horizontalPnlData = null;
       s.bizPerfData = null;
       s.movementEquityData = null;
+      s.salesByCustomerData = null;
+      s.salesByItemData = null;
+      s.salesBySalespersonData = null;
+      s.salesSummaryData = null;
+      s.salesChannelSyncData = null;
+      s.arAgingSummaryData = null;
+      s.arAgingDetailsData = null;
+      s.invoiceDetailsData = null;
+      s.salesOrderDetailsData = null;
+      s.deliveryChallanDetailsData = null;
+      s.renewalFailuresData = null;
+      s.resolvingFailureId = null;
+      s.paymentsReceivedData = null;
+      s.timeToGetPaidData = null;
+      s.creditNoteDetailsData = null;
+      s.refundHistoryData = null;
       s.error = null;
     },
   },
@@ -712,6 +1151,9 @@ const reportsSlice = createSlice({
     addOptionsCases(fetchHorizontalPnlFormOptions, "horizontalPnlOptions");
     addOptionsCases(fetchBizPerfFormOptions, "bizPerfOptions");
     addOptionsCases(fetchMovementEquityFormOptions, "movementEquityOptions");
+    addOptionsCases(fetchSalesFormOptions, "salesOptions");
+    addOptionsCases(fetchRetentionFormOptions, "retentionOptions");
+    addOptionsCases(fetchPaymentsReceivedFormOptions, "paymentsReceivedOptions");
 
 
     /* ---- Fetch data ---- */
@@ -745,6 +1187,21 @@ const reportsSlice = createSlice({
      addFetchCases(fetchHorizontalPnl, "horizontalPnlData");
     addFetchCases(fetchBusinessPerformance, "bizPerfData");
     addFetchCases(fetchMovementEquity, "movementEquityData");
+    addFetchCases(fetchSalesByCustomer, "salesByCustomerData");
+    addFetchCases(fetchSalesByItem, "salesByItemData");
+    addFetchCases(fetchSalesBySalesperson, "salesBySalespersonData");
+    addFetchCases(fetchSalesSummary, "salesSummaryData");
+    addFetchCases(fetchSalesChannelSyncSummary, "salesChannelSyncData");
+    addFetchCases(fetchArAgingSummary, "arAgingSummaryData");
+    addFetchCases(fetchArAgingDetails, "arAgingDetailsData");
+    addFetchCases(fetchInvoiceDetails, "invoiceDetailsData");
+    addFetchCases(fetchSalesOrderDetails, "salesOrderDetailsData");
+    addFetchCases(fetchDeliveryChallanDetails, "deliveryChallanDetailsData");
+    addFetchCases(fetchRenewalFailures, "renewalFailuresData");
+    addFetchCases(fetchPaymentsReceived, "paymentsReceivedData");
+    addFetchCases(fetchTimeToGetPaid, "timeToGetPaidData");
+    addFetchCases(fetchCreditNoteDetails, "creditNoteDetailsData");
+    addFetchCases(fetchRefundHistory, "refundHistoryData");
 
     /* ---- Exports ---- */
     const addExportCases = (thunk) => {
@@ -775,6 +1232,42 @@ const reportsSlice = createSlice({
     addExportCases(exportHorizontalPnl);
     addExportCases(exportBusinessPerformance);
     addExportCases(exportMovementEquity);
+    addExportCases(exportSalesReport);
+    addExportCases(exportReceivablesReport);
+    addExportCases(exportRenewalFailures);
+    addExportCases(exportPaymentsReceivedReport);
+
+    builder
+      .addCase(resolveRenewalFailure.pending, (s, a) => {
+        s.resolvingFailureId = a.meta.arg;
+        s.error = null;
+      })
+      .addCase(resolveRenewalFailure.fulfilled, (s, a) => {
+        s.resolvingFailureId = null;
+        const { id, record } = a.payload;
+        if (!s.renewalFailuresData) return;
+        const patchRow = (row) =>
+          row.id === id
+            ? {
+                ...row,
+                status: record?.status || "resolved",
+                resolved_at: record?.resolved_at || new Date().toISOString(),
+              }
+            : row;
+        if (Array.isArray(s.renewalFailuresData.rows)) {
+          s.renewalFailuresData.rows = s.renewalFailuresData.rows.map(patchRow);
+        }
+        if (Array.isArray(s.renewalFailuresData.groups)) {
+          s.renewalFailuresData.groups = s.renewalFailuresData.groups.map((g) => ({
+            ...g,
+            rows: Array.isArray(g.rows) ? g.rows.map(patchRow) : g.rows,
+          }));
+        }
+      })
+      .addCase(resolveRenewalFailure.rejected, (s, a) => {
+        s.resolvingFailureId = null;
+        s.error = a.payload;
+      });
   },
 });
 

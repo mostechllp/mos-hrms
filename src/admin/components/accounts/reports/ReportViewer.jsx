@@ -62,6 +62,32 @@ import {
   fetchMovementEquity,
   fetchMovementEquityFormOptions,
   exportMovementEquity,
+  // sales
+  fetchSalesFormOptions,
+  fetchSalesByCustomer,
+  fetchSalesByItem,
+  fetchSalesBySalesperson,
+  fetchSalesSummary,
+  fetchSalesChannelSyncSummary,
+  exportSalesReport,
+  // receivables
+  fetchArAgingSummary,
+  fetchArAgingDetails,
+  fetchInvoiceDetails,
+  fetchSalesOrderDetails,
+  fetchDeliveryChallanDetails,
+  exportReceivablesReport,
+  // retention
+  fetchRetentionFormOptions,
+  fetchRenewalFailures,
+  exportRenewalFailures,
+  // payments received
+  fetchPaymentsReceivedFormOptions,
+  fetchPaymentsReceived,
+  fetchTimeToGetPaid,
+  fetchCreditNoteDetails,
+  fetchRefundHistory,
+  exportPaymentsReceivedReport,
 } from "../../../store/slices/accounts/reportsSlice";
 import ProfitAndLossReport from "./ProfitAndLossReport";
 import AccountTypeSummaryReport from "./AccountTypeSummaryReport";
@@ -77,6 +103,21 @@ import CashFlowForecastingReport from "./CashFlowForecastingReport";
 import HorizontalPnlReport from "./HorizontalPnlReport";
 import BusinessPerformanceReport from "./BusinessPerformanceReport";
 import MovementOfEquityReport from "./MovementOfEquityReport";
+import SalesByCustomerReport from "./SalesByCustomerReport";
+import SalesByItemReport from "./SalesByItemReport";
+import SalesBySalespersonReport from "./SalesBySalespersonReport";
+import SalesSummaryReport from "./SalesSummaryReport";
+import SalesChannelSyncSummaryReport from "./SalesChannelSyncSummaryReport";
+import ArAgingSummaryReport from "./ArAgingSummaryReport";
+import ArAgingDetailsReport from "./ArAgingDetailsReport";
+import InvoiceDetailsReport from "./InvoiceDetailsReport";
+import SalesOrderDetailsReport from "./SalesOrderDetailsReport";
+import DeliveryChallanDetailsReport from "./DeliveryChallanDetailsReport";
+import RenewalFailuresReport from "./RenewalFailuresReport";
+import PaymentsReceivedReport from "./PaymentsReceivedReport";
+import TimeToGetPaidReport from "./TimeToGetPaidReport";
+import CreditNoteDetailsReport from "./CreditNoteDetailsReport";
+import RefundHistoryReport from "./RefundHistoryReport";
 
 const GhostBtn = ({ children, className = "", ...props }) => (
   <button
@@ -125,6 +166,149 @@ const ACCOUNTANT_EXPORT_ENDPOINT_MAP = {
   "General Ledger": "general-ledger",
   "Detailed General Ledger": "detailed-general-ledger",
   "Trial Balance": "trial-balance",
+};
+
+// Sales reports (endpoint slug for exportSalesReport)
+const SALES_EXPORT_SLUG_MAP = {
+  "Sales by Customer": "sales-by-customer",
+  "Sales by Item": "sales-by-item",
+  "Sales by Salesperson": "sales-by-salesperson",
+  "Sales Summary": "sales-summary",
+  "Sales Channel Integrations Sync Summary":
+    "sales-channel-integrations-sync-summary",
+};
+
+// Receivables reports (endpoint slug for exportReceivablesReport)
+const RECEIVABLES_EXPORT_SLUG_MAP = {
+  "AR Aging Summary": "ar-aging-summary",
+  "AR Aging Details": "ar-aging-details",
+  "Invoice Details": "invoice-details",
+  "Sales Order Details": "sales-order-details",
+  "Delivery Challan Details": "delivery-challan-details",
+};
+
+const buildReceivablesParams = (filters, reportName) => {
+  const isAging =
+    reportName === "AR Aging Summary" || reportName === "AR Aging Details";
+  if (isAging) {
+    return {
+      as_of: filters.asOf,
+      aging_by: filters.agingBy || "due_date",
+      entities: filters.entities,
+      show_by: filters.showBy,
+      group_by: filters.groupBy || "none",
+      aging_bucket:
+        reportName === "AR Aging Details" ? filters.agingBucket : undefined,
+      customer_id: filters.customerId,
+      salesperson_id: filters.salespersonId,
+      currency: filters.currency,
+      include_zero_balance: filters.includeZeroBalance,
+      search: filters.search,
+    };
+  }
+  return {
+    date_range: filters.dateRange,
+    date_from: filters.dateFrom,
+    date_to: filters.dateTo,
+    date_by: filters.dateBy,
+    status: filters.status,
+    customer_id: filters.customerId,
+    salesperson_id:
+      reportName === "Delivery Challan Details"
+        ? undefined
+        : filters.salespersonId,
+    delivery_method:
+      reportName === "Sales Order Details" ? filters.deliveryMethod : undefined,
+    challan_type:
+      reportName === "Delivery Challan Details"
+        ? filters.challanType
+        : undefined,
+    currency: filters.currency,
+    group_by: filters.groupBy || "none",
+    include_items: filters.includeItems,
+    search: filters.search,
+  };
+};
+
+const buildRenewalFailuresParams = (filters) => ({
+  as_of: filters.asOf,
+  date_range: filters.dateRange,
+  date_from: filters.dateFrom,
+  date_to: filters.dateTo,
+  customer_id: filters.customerId,
+  recurring_invoice_id: filters.recurringInvoiceId,
+  status: filters.status,
+  currency: filters.currency,
+  group_by: filters.groupBy || "none",
+  search: filters.search,
+});
+
+const PAYMENTS_RECEIVED_SLUG_MAP = {
+  "Payments Received": "payments-received",
+  "Time to Get Paid": "time-to-get-paid",
+  "Credit Note Details": "credit-note-details",
+  "Refund History": "refund-history",
+};
+
+const isPaymentsReceivedReportMatch = (report) =>
+  Boolean(
+    report &&
+      PAYMENTS_RECEIVED_SLUG_MAP[report.name] &&
+      report.category !== "Payables",
+  );
+
+const buildPaymentsReceivedParams = (filters, reportName) => ({
+  date_range: filters.dateRange,
+  date_from: filters.dateFrom,
+  date_to: filters.dateTo,
+  customer_id: filters.customerId,
+  payment_mode: filters.paymentMode,
+  status: filters.status,
+  transaction_type:
+    reportName === "Payments Received" ? filters.transactionType : undefined,
+  deposit_to:
+    reportName === "Payments Received" || reportName === "Refund History"
+      ? filters.depositTo
+      : undefined,
+  salesperson_id:
+    reportName === "Credit Note Details" ? filters.salespersonId : undefined,
+  only_open_balance:
+    reportName === "Credit Note Details" ? filters.onlyOpenBalance : undefined,
+  include_invoices:
+    reportName === "Time to Get Paid" ? filters.includeInvoices : undefined,
+  currency: filters.currency,
+  group_by: filters.groupBy || "none",
+  search: filters.search,
+});
+
+const buildSalesParams = (filters, reportName) => {
+  const base = {
+    date_range: filters.dateRange,
+    date_from: filters.dateFrom,
+    date_to: filters.dateTo,
+    status: filters.status,
+    search: filters.search,
+  };
+  if (reportName === "Sales Channel Integrations Sync Summary") {
+    return {
+      ...base,
+      channel_type: filters.channelType,
+    };
+  }
+  return {
+    ...base,
+    customer_id: filters.customerId,
+    item_id: reportName === "Sales by Item" ? filters.itemId : undefined,
+    salesperson_id: filters.salespersonId,
+    currency: filters.currency,
+    compare_with: filters.compareWith,
+    include_credit_notes:
+      reportName === "Sales by Customer" || reportName === "Sales by Item"
+        ? filters.includeCreditNotes
+        : undefined,
+    group_by:
+      reportName === "Sales Summary" ? filters.groupBy || "day" : undefined,
+  };
 };
 
 const ReportViewer = ({
@@ -194,6 +378,28 @@ const ReportViewer = ({
     horizontalPnlOptions,
     bizPerfOptions,
     movementEquityOptions,
+    // sales
+    salesOptions,
+    salesByCustomerData,
+    salesByItemData,
+    salesBySalespersonData,
+    salesSummaryData,
+    salesChannelSyncData,
+    // receivables
+    arAgingSummaryData,
+    arAgingDetailsData,
+    invoiceDetailsData,
+    salesOrderDetailsData,
+    deliveryChallanDetailsData,
+    // retention
+    retentionOptions,
+    renewalFailuresData,
+    // payments received
+    paymentsReceivedOptions,
+    paymentsReceivedData,
+    timeToGetPaidData,
+    creditNoteDetailsData,
+    refundHistoryData,
     // UI
     loading: reportLoading,
     exporting,
@@ -243,6 +449,24 @@ const ReportViewer = ({
       case "Movement of Equity":
         if (!movementEquityOptions) dispatch(fetchMovementEquityFormOptions());
         break;
+      case "Sales by Customer":
+      case "Sales by Item":
+      case "Sales by Salesperson":
+      case "Sales Summary":
+      case "Sales Channel Integrations Sync Summary":
+        if (!salesOptions) dispatch(fetchSalesFormOptions());
+        break;
+      case "Renewal Failures":
+        if (!retentionOptions) dispatch(fetchRetentionFormOptions());
+        break;
+      case "Payments Received":
+      case "Time to Get Paid":
+      case "Credit Note Details":
+      case "Refund History":
+        if (report.category !== "Payables" && !paymentsReceivedOptions) {
+          dispatch(fetchPaymentsReceivedFormOptions());
+        }
+        break;
 
       default:
         break;
@@ -250,6 +474,7 @@ const ReportViewer = ({
   }, [
     dispatch,
     report?.name,
+    report?.category,
     pnlOptions,
     accountantOptions,
     pnlSchedule3Options,
@@ -258,6 +483,12 @@ const ReportViewer = ({
     horizontalBalanceSheetOptions,
     balanceSheetSchedule3Options,
     cashFlowForecastOptions,
+    horizontalPnlOptions,
+    bizPerfOptions,
+    movementEquityOptions,
+    salesOptions,
+    retentionOptions,
+    paymentsReceivedOptions,
   ]);
 
   // Determine which options object to use for the dropdowns
@@ -284,6 +515,21 @@ const ReportViewer = ({
         return bizPerfOptions;
       case "Movement of Equity":
         return movementEquityOptions;
+      case "Sales by Customer":
+      case "Sales by Item":
+      case "Sales by Salesperson":
+      case "Sales Summary":
+      case "Sales Channel Integrations Sync Summary":
+        return salesOptions;
+      case "Renewal Failures":
+        return retentionOptions;
+      case "Payments Received":
+      case "Time to Get Paid":
+      case "Credit Note Details":
+      case "Refund History":
+        return report.category !== "Payables"
+          ? paymentsReceivedOptions
+          : accountantOptions;
       case "Account Type Summary":
       case "General Ledger":
       case "Detailed General Ledger":
@@ -352,6 +598,103 @@ const ReportViewer = ({
       case "Cash Flow Forecasting":
         dispatch(fetchCashFlowForecasting(params));
         break;
+      case "Sales by Customer":
+        dispatch(
+          fetchSalesByCustomer(buildSalesParams(appliedFilters, report.name)),
+        );
+        break;
+      case "Sales by Item":
+        dispatch(
+          fetchSalesByItem(buildSalesParams(appliedFilters, report.name)),
+        );
+        break;
+      case "Sales by Salesperson":
+        dispatch(
+          fetchSalesBySalesperson(buildSalesParams(appliedFilters, report.name)),
+        );
+        break;
+      case "Sales Summary":
+        dispatch(
+          fetchSalesSummary(buildSalesParams(appliedFilters, report.name)),
+        );
+        break;
+      case "Sales Channel Integrations Sync Summary":
+        dispatch(
+          fetchSalesChannelSyncSummary(
+            buildSalesParams(appliedFilters, report.name),
+          ),
+        );
+        break;
+      case "AR Aging Summary":
+        dispatch(
+          fetchArAgingSummary(
+            buildReceivablesParams(appliedFilters, report.name),
+          ),
+        );
+        break;
+      case "AR Aging Details":
+        dispatch(
+          fetchArAgingDetails(
+            buildReceivablesParams(appliedFilters, report.name),
+          ),
+        );
+        break;
+      case "Invoice Details":
+        dispatch(
+          fetchInvoiceDetails(
+            buildReceivablesParams(appliedFilters, report.name),
+          ),
+        );
+        break;
+      case "Sales Order Details":
+        dispatch(
+          fetchSalesOrderDetails(
+            buildReceivablesParams(appliedFilters, report.name),
+          ),
+        );
+        break;
+      case "Delivery Challan Details":
+        dispatch(
+          fetchDeliveryChallanDetails(
+            buildReceivablesParams(appliedFilters, report.name),
+          ),
+        );
+        break;
+      case "Renewal Failures":
+        dispatch(
+          fetchRenewalFailures(buildRenewalFailuresParams(appliedFilters)),
+        );
+        break;
+      case "Payments Received":
+        dispatch(
+          fetchPaymentsReceived(
+            buildPaymentsReceivedParams(appliedFilters, report.name),
+          ),
+        );
+        break;
+      case "Time to Get Paid":
+        dispatch(
+          fetchTimeToGetPaid(
+            buildPaymentsReceivedParams(appliedFilters, report.name),
+          ),
+        );
+        break;
+      case "Credit Note Details":
+        dispatch(
+          fetchCreditNoteDetails(
+            buildPaymentsReceivedParams(appliedFilters, report.name),
+          ),
+        );
+        break;
+      case "Refund History":
+        if (report.category !== "Payables") {
+          dispatch(
+            fetchRefundHistory(
+              buildPaymentsReceivedParams(appliedFilters, report.name),
+            ),
+          );
+        }
+        break;
       default:
         break;
     }
@@ -362,10 +705,63 @@ const ReportViewer = ({
   const reportType = reportConfig?.type || "vertical_statement";
   const filterMode = reportConfig?.filterMode || "period_basis";
 
+  const isSalesReport = Boolean(SALES_EXPORT_SLUG_MAP[report.name]);
+  const isReceivablesReport = Boolean(RECEIVABLES_EXPORT_SLUG_MAP[report.name]);
+  const isRetentionReport = report.name === "Renewal Failures";
+  const isPaymentsReceivedReport = isPaymentsReceivedReportMatch(report);
+
+  const activePaymentsReceivedData =
+    report.name === "Payments Received"
+      ? paymentsReceivedData
+      : report.name === "Time to Get Paid"
+        ? timeToGetPaidData
+        : report.name === "Credit Note Details"
+          ? creditNoteDetailsData
+          : report.name === "Refund History" && report.category !== "Payables"
+            ? refundHistoryData
+            : null;
+  const isAgingReport =
+    report.name === "AR Aging Summary" || report.name === "AR Aging Details";
+
+  const activeSalesData =
+    report.name === "Sales by Customer"
+      ? salesByCustomerData
+      : report.name === "Sales by Item"
+        ? salesByItemData
+        : report.name === "Sales by Salesperson"
+          ? salesBySalespersonData
+          : report.name === "Sales Summary"
+            ? salesSummaryData
+            : report.name === "Sales Channel Integrations Sync Summary"
+              ? salesChannelSyncData
+              : null;
+
+  const activeReceivablesData =
+    report.name === "AR Aging Summary"
+      ? arAgingSummaryData
+      : report.name === "AR Aging Details"
+        ? arAgingDetailsData
+        : report.name === "Invoice Details"
+          ? invoiceDetailsData
+          : report.name === "Sales Order Details"
+            ? salesOrderDetailsData
+            : report.name === "Delivery Challan Details"
+              ? deliveryChallanDetailsData
+              : null;
+
   const periodLabel =
     report.name === "Profit and Loss" && pnlData?.display_period
       ? pnlData.display_period
-      : reportConfig?.periodLabel || "From 01/12/2026 to 31/12/2026";
+      : activeSalesData?.display_period
+        ? activeSalesData.display_period
+        : activeReceivablesData?.display_period
+          ? activeReceivablesData.display_period
+          : isRetentionReport && renewalFailuresData?.display_period
+            ? renewalFailuresData.display_period
+            : isPaymentsReceivedReport &&
+                activePaymentsReceivedData?.display_period
+              ? activePaymentsReceivedData.display_period
+              : reportConfig?.periodLabel || "From 01/12/2026 to 31/12/2026";
 
   // --- Map API chart data (extract dynamic chart data based on report) ---
   // --- Map API chart data (extract dynamic chart data based on report) ---
@@ -392,10 +788,48 @@ const ReportViewer = ({
       (report.name === "Horizontal Balance Sheet" &&
         horizontalBalanceSheetData?.chart) ||
       (report.name === "Cash Flow Forecasting" &&
-        cashFlowForecastingData?.chart);
+        cashFlowForecastingData?.chart) ||
+      (isSalesReport && activeSalesData?.chart_data) ||
+      (isReceivablesReport &&
+        (activeReceivablesData?.chart_data || activeReceivablesData?.chart)) ||
+      (isRetentionReport &&
+        (renewalFailuresData?.chart_data || renewalFailuresData?.chart)) ||
+      (isPaymentsReceivedReport &&
+        (activePaymentsReceivedData?.chart_data ||
+          activePaymentsReceivedData?.chart));
 
     if (Array.isArray(arrayStyleChart)) {
-      chartBars.push(...arrayStyleChart);
+      chartBars.push(
+        ...arrayStyleChart.map((item) => ({
+          label:
+            item.label ??
+            item.name ??
+            item.period_label ??
+            item.channel_name ??
+            "",
+          value: Number(
+            item.value ??
+              item.total_sales ??
+              item.sales ??
+              item.amount ??
+              item.total_syncs ??
+              0,
+          ),
+        })),
+      );
+    } else if (arrayStyleChart?.labels) {
+      const vals =
+        arrayStyleChart.values ||
+        arrayStyleChart.total_sales ||
+        arrayStyleChart.sales ||
+        arrayStyleChart.amounts ||
+        [];
+      arrayStyleChart.labels.forEach((label, idx) => {
+        chartBars.push({
+          label,
+          value: Number(vals[idx] || 0),
+        });
+      });
     } else {
       chartBars.push(...(reportConfig?.chart || []));
     }
@@ -506,6 +940,47 @@ const ReportViewer = ({
           break;
 
         default: {
+          const salesSlug = SALES_EXPORT_SLUG_MAP[report.name];
+          if (salesSlug) {
+            res = await dispatch(
+              exportSalesReport({
+                slug: salesSlug,
+                params: buildSalesParams(appliedFilters, report.name),
+                format: normalized,
+              }),
+            ).unwrap();
+            break;
+          }
+          const receivablesSlug = RECEIVABLES_EXPORT_SLUG_MAP[report.name];
+          if (receivablesSlug) {
+            res = await dispatch(
+              exportReceivablesReport({
+                slug: receivablesSlug,
+                params: buildReceivablesParams(appliedFilters, report.name),
+                format: normalized,
+              }),
+            ).unwrap();
+            break;
+          }
+          if (isRetentionReport) {
+            res = await dispatch(
+              exportRenewalFailures({
+                params: buildRenewalFailuresParams(appliedFilters),
+                format: normalized,
+              }),
+            ).unwrap();
+            break;
+          }
+          if (isPaymentsReceivedReport) {
+            res = await dispatch(
+              exportPaymentsReceivedReport({
+                slug: PAYMENTS_RECEIVED_SLUG_MAP[report.name],
+                params: buildPaymentsReceivedParams(appliedFilters, report.name),
+                format: normalized,
+              }),
+            ).unwrap();
+            break;
+          }
           const endpoint = ACCOUNTANT_EXPORT_ENDPOINT_MAP[report.name];
           if (!endpoint) {
             console.warn("[ReportViewer] No export endpoint for:", report.name);
@@ -573,6 +1048,38 @@ const ReportViewer = ({
         return bizPerfData?.rows?.length || 0;
       case "Movement of Equity":
         return movementEquityData?.rows?.length || 0;
+      case "Sales by Customer":
+        return salesByCustomerData?.rows?.length || 0;
+      case "Sales by Item":
+        return salesByItemData?.rows?.length || 0;
+      case "Sales by Salesperson":
+        return salesBySalespersonData?.rows?.length || 0;
+      case "Sales Summary":
+        return salesSummaryData?.rows?.length || 0;
+      case "Sales Channel Integrations Sync Summary":
+        return salesChannelSyncData?.rows?.length || 0;
+      case "AR Aging Summary":
+        return arAgingSummaryData?.rows?.length || 0;
+      case "AR Aging Details":
+        return arAgingDetailsData?.rows?.length || 0;
+      case "Invoice Details":
+        return invoiceDetailsData?.rows?.length || 0;
+      case "Sales Order Details":
+        return salesOrderDetailsData?.rows?.length || 0;
+      case "Delivery Challan Details":
+        return deliveryChallanDetailsData?.rows?.length || 0;
+      case "Renewal Failures":
+        return renewalFailuresData?.rows?.length || 0;
+      case "Payments Received":
+        return paymentsReceivedData?.rows?.length || 0;
+      case "Time to Get Paid":
+        return timeToGetPaidData?.rows?.length || 0;
+      case "Credit Note Details":
+        return creditNoteDetailsData?.rows?.length || 0;
+      case "Refund History":
+        return report.category !== "Payables"
+          ? refundHistoryData?.rows?.length || 0
+          : 0;
       default:
         return 0;
     }
@@ -834,6 +1341,39 @@ const ReportViewer = ({
         return <BusinessPerformanceReport />;
       case "Movement of Equity":
         return <MovementOfEquityReport />;
+      case "Sales by Customer":
+        return <SalesByCustomerReport />;
+      case "Sales by Item":
+        return <SalesByItemReport />;
+      case "Sales by Salesperson":
+        return <SalesBySalespersonReport />;
+      case "Sales Summary":
+        return <SalesSummaryReport />;
+      case "Sales Channel Integrations Sync Summary":
+        return <SalesChannelSyncSummaryReport />;
+      case "AR Aging Summary":
+        return <ArAgingSummaryReport />;
+      case "AR Aging Details":
+        return <ArAgingDetailsReport />;
+      case "Invoice Details":
+        return <InvoiceDetailsReport />;
+      case "Sales Order Details":
+        return <SalesOrderDetailsReport />;
+      case "Delivery Challan Details":
+        return <DeliveryChallanDetailsReport />;
+      case "Renewal Failures":
+        return <RenewalFailuresReport />;
+      case "Payments Received":
+        return <PaymentsReceivedReport />;
+      case "Time to Get Paid":
+        return <TimeToGetPaidReport />;
+      case "Credit Note Details":
+        return <CreditNoteDetailsReport />;
+      case "Refund History":
+        if (report.category !== "Payables") {
+          return <RefundHistoryReport />;
+        }
+        break;
       default:
         break;
     }
@@ -1025,31 +1565,237 @@ const ReportViewer = ({
             />
           </div>
 
-          <div className="flex-1 min-w-[160px]">
-            <label className="block text-[11px] text-gray-500 mb-1">
-              Basis
-            </label>
-            <SearchableSelect
-              value={draftFilters.reportBasis}
-              onChange={(v) => handleDraftFilterChange("reportBasis", v)}
-              options={basisOptions.map((o) =>
-                typeof o === "string" ? { value: o, label: o } : o,
-              )}
-            />
-          </div>
+          {!isSalesReport &&
+            !isReceivablesReport &&
+            !isRetentionReport &&
+            !isPaymentsReceivedReport && (
+            <div className="flex-1 min-w-[160px]">
+              <label className="block text-[11px] text-gray-500 mb-1">
+                Basis
+              </label>
+              <SearchableSelect
+                value={draftFilters.reportBasis}
+                onChange={(v) => handleDraftFilterChange("reportBasis", v)}
+                options={basisOptions.map((o) =>
+                  typeof o === "string" ? { value: o, label: o } : o,
+                )}
+              />
+            </div>
+          )}
 
-          <div className="flex-1 min-w-[160px]">
-            <label className="block text-[11px] text-gray-500 mb-1">
-              Compare with
-            </label>
-            <SearchableSelect
-              value={draftFilters.compareWith}
-              onChange={(v) => handleDraftFilterChange("compareWith", v)}
-              options={compareOptions.map((o) =>
-                typeof o === "string" ? { value: o, label: o } : o,
-              )}
-            />
-          </div>
+          {report.name === "Sales Summary" && (
+            <div className="flex-1 min-w-[160px]">
+              <label className="block text-[11px] text-gray-500 mb-1">
+                Group by
+              </label>
+              <SearchableSelect
+                value={draftFilters.groupBy || "day"}
+                onChange={(v) => handleDraftFilterChange("groupBy", v)}
+                options={(
+                  currentOptions?.group_by_options || [
+                    { value: "day", label: "Day" },
+                    { value: "week", label: "Week" },
+                    { value: "month", label: "Month" },
+                    { value: "quarter", label: "Quarter" },
+                    { value: "year", label: "Year" },
+                  ]
+                ).map((o) =>
+                  typeof o === "string" ? { value: o, label: o } : o,
+                )}
+              />
+            </div>
+          )}
+
+          {report.name !== "Sales Channel Integrations Sync Summary" &&
+            !isReceivablesReport &&
+            !isRetentionReport &&
+            !isPaymentsReceivedReport && (
+            <div className="flex-1 min-w-[160px]">
+              <label className="block text-[11px] text-gray-500 mb-1">
+                Compare with
+              </label>
+              <SearchableSelect
+                value={draftFilters.compareWith}
+                onChange={(v) => handleDraftFilterChange("compareWith", v)}
+                options={compareOptions.map((o) =>
+                  typeof o === "string" ? { value: o, label: o } : o,
+                )}
+              />
+            </div>
+          )}
+
+          {isAgingReport && (
+            <div className="flex-1 min-w-[160px]">
+              <label className="block text-[11px] text-gray-500 mb-1">
+                Aging By
+              </label>
+              <SearchableSelect
+                value={draftFilters.agingBy || "due_date"}
+                onChange={(v) => handleDraftFilterChange("agingBy", v)}
+                options={[
+                  { value: "due_date", label: "Due Date" },
+                  { value: "invoice_date", label: "Invoice Date" },
+                ]}
+              />
+            </div>
+          )}
+
+          {isReceivablesReport && (
+            <div className="flex-1 min-w-[160px]">
+              <label className="block text-[11px] text-gray-500 mb-1">
+                Group by
+              </label>
+              <SearchableSelect
+                value={draftFilters.groupBy || "none"}
+                onChange={(v) => handleDraftFilterChange("groupBy", v)}
+                options={
+                  report.name === "AR Aging Summary"
+                    ? [
+                        { value: "none", label: "None" },
+                        { value: "salesperson", label: "Salesperson" },
+                        { value: "currency", label: "Currency" },
+                      ]
+                    : report.name === "AR Aging Details"
+                      ? [
+                          { value: "none", label: "None" },
+                          { value: "customer", label: "Customer" },
+                          { value: "aging_interval", label: "Aging Interval" },
+                          { value: "salesperson", label: "Salesperson" },
+                          { value: "currency", label: "Currency" },
+                        ]
+                      : report.name === "Delivery Challan Details"
+                        ? [
+                            { value: "none", label: "None" },
+                            { value: "customer", label: "Customer" },
+                            { value: "status", label: "Status" },
+                            { value: "challan_type", label: "Challan Type" },
+                            { value: "month", label: "Month" },
+                          ]
+                        : [
+                            { value: "none", label: "None" },
+                            { value: "customer", label: "Customer" },
+                            { value: "status", label: "Status" },
+                            { value: "salesperson", label: "Salesperson" },
+                            { value: "month", label: "Month" },
+                          ]
+                }
+              />
+            </div>
+          )}
+
+          {(isSalesReport ||
+            isRetentionReport ||
+            report.name === "Payments Received" ||
+            report.name === "Credit Note Details") && (
+            <div className="flex-1 min-w-[160px]">
+              <label className="block text-[11px] text-gray-500 mb-1">
+                Status
+              </label>
+              <SearchableSelect
+                value={draftFilters.status || ""}
+                onChange={(v) => handleDraftFilterChange("status", v)}
+                options={[
+                  { value: "", label: "All Statuses" },
+                  ...(
+                    (isRetentionReport
+                      ? currentOptions?.status_options
+                      : report.name === "Credit Note Details"
+                        ? currentOptions?.credit_note_statuses
+                        : report.name === "Payments Received"
+                          ? currentOptions?.statuses
+                          : report.name ===
+                              "Sales Channel Integrations Sync Summary"
+                            ? currentOptions?.channel_statuses
+                            : currentOptions?.invoice_statuses) || []
+                  ).map((o) =>
+                    typeof o === "string" ? { value: o, label: o } : o,
+                  ),
+                ]}
+              />
+            </div>
+          )}
+
+          {(isPaymentsReceivedReport &&
+            (report.name === "Payments Received" ||
+              (report.name === "Refund History" &&
+                report.category !== "Payables"))) && (
+            <div className="flex-1 min-w-[160px]">
+              <label className="block text-[11px] text-gray-500 mb-1">
+                Payment Mode
+              </label>
+              <SearchableSelect
+                value={draftFilters.paymentMode || ""}
+                onChange={(v) => handleDraftFilterChange("paymentMode", v)}
+                options={[
+                  { value: "", label: "All Modes" },
+                  ...(currentOptions?.payment_modes || []).map((o) =>
+                    typeof o === "string" ? { value: o, label: o } : o,
+                  ),
+                ]}
+              />
+            </div>
+          )}
+
+          {(isRetentionReport ||
+            (isPaymentsReceivedReport &&
+              report.name !== "Time to Get Paid")) &&
+            currentOptions?.group_by_options && (
+              <div className="flex-1 min-w-[160px]">
+                <label className="block text-[11px] text-gray-500 mb-1">
+                  Group by
+                </label>
+                <SearchableSelect
+                  value={draftFilters.groupBy || "none"}
+                  onChange={(v) => handleDraftFilterChange("groupBy", v)}
+                  options={(Array.isArray(currentOptions.group_by_options)
+                    ? currentOptions.group_by_options
+                    : currentOptions.group_by_options?.[
+                        PAYMENTS_RECEIVED_SLUG_MAP[report.name]
+                      ] || []
+                  ).map((o) =>
+                    typeof o === "string" ? { value: o, label: o } : o,
+                  )}
+                />
+              </div>
+            )}
+
+          {report.name === "Sales Channel Integrations Sync Summary" && (
+            <div className="flex-1 min-w-[160px]">
+              <label className="block text-[11px] text-gray-500 mb-1">
+                Channel Type
+              </label>
+              <SearchableSelect
+                value={draftFilters.channelType || ""}
+                onChange={(v) => handleDraftFilterChange("channelType", v)}
+                options={[
+                  { value: "", label: "All Channels" },
+                  ...(currentOptions?.channel_types || []).map((o) =>
+                    typeof o === "string" ? { value: o, label: o } : o,
+                  ),
+                ]}
+              />
+            </div>
+          )}
+
+          {((isSalesReport && report.name !== "Sales Summary") ||
+            isReceivablesReport ||
+            isRetentionReport ||
+            isPaymentsReceivedReport) && (
+            <div className="flex-1 min-w-[160px]">
+              <label className="block text-[11px] text-gray-500 mb-1">
+                Search
+              </label>
+              <input
+                type="text"
+                value={draftFilters.search || ""}
+                onChange={(e) =>
+                  handleDraftFilterChange("search", e.target.value)
+                }
+                placeholder="Search..."
+                className="w-full px-3 py-1.5 text-xs md:text-sm bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg text-gray-800 dark:text-gray-200 focus:outline-none focus:ring-2 focus:ring-green-500/30"
+              />
+            </div>
+          )}
 
           <div className="flex items-center gap-2 ml-auto">
             <GhostBtn
