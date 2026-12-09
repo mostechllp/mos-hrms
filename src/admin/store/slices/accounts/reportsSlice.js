@@ -484,6 +484,132 @@ export const exportCashFlowForecasting = createAsyncThunk(
   }
 );
 
+/* ----- 7. Horizontal Profit and Loss ----- */
+const HORIZONTAL_PNL_SLUG = "horizontal-profit-and-loss";
+
+export const fetchHorizontalPnlFormOptions = createAsyncThunk(
+  "reports/fetchHorizontalPnlFormOptions",
+  async (_, { rejectWithValue }) => {
+    try {
+      const { data } = await apiClient.get(`${NEW_REPORTS_BASE}/${HORIZONTAL_PNL_SLUG}/form-options`);
+      return data.data ?? data;
+    } catch (err) {
+      return rejectWithValue(apiError(err, "Failed to load Horizontal P&L options"));
+    }
+  }
+);
+
+export const fetchHorizontalPnl = createAsyncThunk(
+  "reports/fetchHorizontalPnl",
+  async (params = {}, { rejectWithValue }) => {
+    try {
+      return await fetchReportJson(`${NEW_REPORTS_BASE}/${HORIZONTAL_PNL_SLUG}`, params);
+    } catch (err) {
+      return rejectWithValue(apiError(err, "Failed to fetch Horizontal P&L"));
+    }
+  }
+);
+
+export const exportHorizontalPnl = createAsyncThunk(
+  "reports/exportHorizontalPnl",
+  async ({ params = {}, format = "pdf" } = {}, { rejectWithValue }) => {
+    try {
+      const fmt = format === "excel" ? "xlsx" : format;
+      return await fetchReportBlob(
+        `${NEW_REPORTS_BASE}/${HORIZONTAL_PNL_SLUG}/export`,
+        { ...params, format: fmt },
+        `${HORIZONTAL_PNL_SLUG}.${fmt}`
+      );
+    } catch (err) {
+      return rejectWithValue(await extractBlobError(err, "Failed to export Horizontal P&L"));
+    }
+  }
+);
+
+/* ----- 8. Business Performance Ratios ----- */
+const BIZ_PERF_SLUG = "business-performance-ratios";
+
+export const fetchBizPerfFormOptions = createAsyncThunk(
+  "reports/fetchBizPerfFormOptions",
+  async (_, { rejectWithValue }) => {
+    try {
+      const { data } = await apiClient.get(`${NEW_REPORTS_BASE}/${BIZ_PERF_SLUG}/form-options`);
+      return data.data ?? data;
+    } catch (err) {
+      return rejectWithValue(apiError(err, "Failed to load Business Performance options"));
+    }
+  }
+);
+
+export const fetchBusinessPerformance = createAsyncThunk(
+  "reports/fetchBusinessPerformance",
+  async (params = {}, { rejectWithValue }) => {
+    try {
+      return await fetchReportJson(`${NEW_REPORTS_BASE}/${BIZ_PERF_SLUG}`, params);
+    } catch (err) {
+      return rejectWithValue(apiError(err, "Failed to fetch Business Performance"));
+    }
+  }
+);
+
+export const exportBusinessPerformance = createAsyncThunk(
+  "reports/exportBusinessPerformance",
+  async ({ params = {}, format = "pdf" } = {}, { rejectWithValue }) => {
+    try {
+      const fmt = format === "excel" ? "xlsx" : format;
+      return await fetchReportBlob(
+        `${NEW_REPORTS_BASE}/${BIZ_PERF_SLUG}/export`,
+        { ...params, format: fmt },
+        `${BIZ_PERF_SLUG}.${fmt}`
+      );
+    } catch (err) {
+      return rejectWithValue(await extractBlobError(err, "Failed to export Business Performance"));
+    }
+  }
+);
+
+/* ----- 9. Movement of Equity ----- */
+const MOVEMENT_EQUITY_SLUG = "movement-of-equity";
+
+export const fetchMovementEquityFormOptions = createAsyncThunk(
+  "reports/fetchMovementEquityFormOptions",
+  async (_, { rejectWithValue }) => {
+    try {
+      const { data } = await apiClient.get(`${NEW_REPORTS_BASE}/${MOVEMENT_EQUITY_SLUG}/form-options`);
+      return data.data ?? data;
+    } catch (err) {
+      return rejectWithValue(apiError(err, "Failed to load Movement of Equity options"));
+    }
+  }
+);
+
+export const fetchMovementEquity = createAsyncThunk(
+  "reports/fetchMovementEquity",
+  async (params = {}, { rejectWithValue }) => {
+    try {
+      return await fetchReportJson(`${NEW_REPORTS_BASE}/${MOVEMENT_EQUITY_SLUG}`, params);
+    } catch (err) {
+      return rejectWithValue(apiError(err, "Failed to fetch Movement of Equity"));
+    }
+  }
+);
+
+export const exportMovementEquity = createAsyncThunk(
+  "reports/exportMovementEquity",
+  async ({ params = {}, format = "pdf" } = {}, { rejectWithValue }) => {
+    try {
+      const fmt = format === "excel" ? "xlsx" : format;
+      return await fetchReportBlob(
+        `${NEW_REPORTS_BASE}/${MOVEMENT_EQUITY_SLUG}/export`,
+        { ...params, format: fmt },
+        `${MOVEMENT_EQUITY_SLUG}.${fmt}`
+      );
+    } catch (err) {
+      return rejectWithValue(await extractBlobError(err, "Failed to export Movement of Equity"));
+    }
+  }
+);
+
 /* =====================================================================
    SLICE
    ===================================================================== */
@@ -514,6 +640,15 @@ const initialState = {
   balanceSheetSchedule3Options: null,
   cashFlowForecastOptions: null,
 
+  horizontalPnlData: null,
+  bizPerfData: null,
+  movementEquityData: null,
+
+  // New reports — options
+  horizontalPnlOptions: null,
+  bizPerfOptions: null,
+  movementEquityOptions: null,
+
   // UI
   loading: false,
   exporting: false,
@@ -543,6 +678,9 @@ const reportsSlice = createSlice({
       s.horizontalBalanceSheetData = null;
       s.balanceSheetSchedule3Data = null;
       s.cashFlowForecastingData = null;
+       s.horizontalPnlData = null;
+      s.bizPerfData = null;
+      s.movementEquityData = null;
       s.error = null;
     },
   },
@@ -571,6 +709,10 @@ const reportsSlice = createSlice({
     addOptionsCases(fetchHorizontalBalanceSheetFormOptions, "horizontalBalanceSheetOptions");
     addOptionsCases(fetchBalanceSheetSchedule3FormOptions, "balanceSheetSchedule3Options");
     addOptionsCases(fetchCashFlowForecastFormOptions, "cashFlowForecastOptions");
+    addOptionsCases(fetchHorizontalPnlFormOptions, "horizontalPnlOptions");
+    addOptionsCases(fetchBizPerfFormOptions, "bizPerfOptions");
+    addOptionsCases(fetchMovementEquityFormOptions, "movementEquityOptions");
+
 
     /* ---- Fetch data ---- */
     const addFetchCases = (thunk, dataKey) => {
@@ -600,6 +742,9 @@ const reportsSlice = createSlice({
     addFetchCases(fetchHorizontalBalanceSheet, "horizontalBalanceSheetData");
     addFetchCases(fetchBalanceSheetSchedule3, "balanceSheetSchedule3Data");
     addFetchCases(fetchCashFlowForecasting, "cashFlowForecastingData");
+     addFetchCases(fetchHorizontalPnl, "horizontalPnlData");
+    addFetchCases(fetchBusinessPerformance, "bizPerfData");
+    addFetchCases(fetchMovementEquity, "movementEquityData");
 
     /* ---- Exports ---- */
     const addExportCases = (thunk) => {
@@ -627,6 +772,9 @@ const reportsSlice = createSlice({
     addExportCases(exportHorizontalBalanceSheet);
     addExportCases(exportBalanceSheetSchedule3);
     addExportCases(exportCashFlowForecasting);
+    addExportCases(exportHorizontalPnl);
+    addExportCases(exportBusinessPerformance);
+    addExportCases(exportMovementEquity);
   },
 });
 
