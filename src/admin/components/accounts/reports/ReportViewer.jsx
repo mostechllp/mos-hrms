@@ -53,6 +53,15 @@ import {
   exportBalanceSheetSchedule3,
   exportCashFlowForecasting,
   clearAllReportData,
+  fetchHorizontalPnl,
+  fetchHorizontalPnlFormOptions,
+  exportHorizontalPnl,
+  fetchBusinessPerformance,
+  fetchBizPerfFormOptions,
+  exportBusinessPerformance,
+  fetchMovementEquity,
+  fetchMovementEquityFormOptions,
+  exportMovementEquity,
 } from "../../../store/slices/accounts/reportsSlice";
 import ProfitAndLossReport from "./ProfitAndLossReport";
 import AccountTypeSummaryReport from "./AccountTypeSummaryReport";
@@ -65,6 +74,9 @@ import BalanceSheetReport from "./BalanceSheetReport";
 import HorizontalBalanceSheetReport from "./HorizontalBalanceSheetReport";
 import BalanceSheetSchedule3Report from "./BalanceSheetSchedule3Report";
 import CashFlowForecastingReport from "./CashFlowForecastingReport";
+import HorizontalPnlReport from "./HorizontalPnlReport";
+import BusinessPerformanceReport from "./BusinessPerformanceReport";
+import MovementOfEquityReport from "./MovementOfEquityReport";
 
 const GhostBtn = ({ children, className = "", ...props }) => (
   <button
@@ -176,6 +188,12 @@ const ReportViewer = ({
     horizontalBalanceSheetOptions,
     balanceSheetSchedule3Options,
     cashFlowForecastOptions,
+    horizontalPnlData,
+    bizPerfData,
+    movementEquityData,
+    horizontalPnlOptions,
+    bizPerfOptions,
+    movementEquityOptions,
     // UI
     loading: reportLoading,
     exporting,
@@ -216,6 +234,16 @@ const ReportViewer = ({
         if (!cashFlowForecastOptions)
           dispatch(fetchCashFlowForecastFormOptions());
         break;
+      case "Horizontal Profit and Loss":
+        if (!horizontalPnlOptions) dispatch(fetchHorizontalPnlFormOptions());
+        break;
+      case "Business Performance Ratios":
+        if (!bizPerfOptions) dispatch(fetchBizPerfFormOptions());
+        break;
+      case "Movement of Equity":
+        if (!movementEquityOptions) dispatch(fetchMovementEquityFormOptions());
+        break;
+
       default:
         break;
     }
@@ -250,6 +278,12 @@ const ReportViewer = ({
         return balanceSheetSchedule3Options;
       case "Cash Flow Forecasting":
         return cashFlowForecastOptions;
+      case "Horizontal Profit and Loss":
+        return horizontalPnlOptions;
+      case "Business Performance Ratios":
+        return bizPerfOptions;
+      case "Movement of Equity":
+        return movementEquityOptions;
       case "Account Type Summary":
       case "General Ledger":
       case "Detailed General Ledger":
@@ -281,6 +315,15 @@ const ReportViewer = ({
         break;
       case "Detailed General Ledger":
         dispatch(fetchDetailedGeneralLedger(params));
+        break;
+      case "Horizontal Profit and Loss":
+        dispatch(fetchHorizontalPnl(params));
+        break;
+      case "Business Performance Ratios":
+        dispatch(fetchBusinessPerformance(params));
+        break;
+      case "Movement of Equity":
+        dispatch(fetchMovementEquity(params));
         break;
       case "Trial Balance":
         dispatch(
@@ -446,6 +489,22 @@ const ReportViewer = ({
           ).unwrap();
           break;
 
+        case "Horizontal Profit and Loss":
+          res = await dispatch(
+            exportHorizontalPnl({ params, format: normalized }),
+          ).unwrap();
+          break;
+        case "Business Performance Ratios":
+          res = await dispatch(
+            exportBusinessPerformance({ params, format: normalized }),
+          ).unwrap();
+          break;
+        case "Movement of Equity":
+          res = await dispatch(
+            exportMovementEquity({ params, format: normalized }),
+          ).unwrap();
+          break;
+
         default: {
           const endpoint = ACCOUNTANT_EXPORT_ENDPOINT_MAP[report.name];
           if (!endpoint) {
@@ -505,6 +564,15 @@ const ReportViewer = ({
         return balanceSheetSchedule3Data?.rows?.length || 0;
       case "Cash Flow Forecasting":
         return cashFlowForecastingData?.rows?.length || 0;
+      case "Horizontal Profit and Loss":
+        return (
+          (horizontalPnlData?.leftRows?.length || 0) +
+          (horizontalPnlData?.rightRows?.length || 0)
+        );
+      case "Business Performance Ratios":
+        return bizPerfData?.rows?.length || 0;
+      case "Movement of Equity":
+        return movementEquityData?.rows?.length || 0;
       default:
         return 0;
     }
@@ -760,6 +828,12 @@ const ReportViewer = ({
         return <BalanceSheetSchedule3Report />;
       case "Cash Flow Forecasting":
         return <CashFlowForecastingReport />;
+      case "Horizontal Profit and Loss":
+        return <HorizontalPnlReport />;
+      case "Business Performance Ratios":
+        return <BusinessPerformanceReport />;
+      case "Movement of Equity":
+        return <MovementOfEquityReport />;
       default:
         break;
     }
