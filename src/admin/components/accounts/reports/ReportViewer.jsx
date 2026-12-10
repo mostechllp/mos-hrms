@@ -70,13 +70,24 @@ import {
   fetchSalesSummary,
   fetchSalesChannelSyncSummary,
   exportSalesReport,
-  // receivables
+  // receivables (existing + additions)
+  fetchReceivablesFormOptions,
   fetchArAgingSummary,
   fetchArAgingDetails,
   fetchInvoiceDetails,
   fetchSalesOrderDetails,
   fetchDeliveryChallanDetails,
   exportReceivablesReport,
+  fetchQuoteDetails,
+  fetchQuoteItemDetails,
+  fetchCustomerBalanceSummary,
+  fetchReceivableSummary,
+  fetchReceivableDetails,
+  exportQuoteDetails,
+  exportQuoteItemDetails,
+  exportCustomerBalanceSummary,
+  exportReceivableSummary,
+  exportReceivableDetails,
   // retention
   fetchRetentionFormOptions,
   fetchRenewalFailures,
@@ -88,6 +99,86 @@ import {
   fetchCreditNoteDetails,
   fetchRefundHistory,
   exportPaymentsReceivedReport,
+  // recurring invoice
+  fetchRecurringInvoiceFormOptions,
+  fetchRecurringInvoiceDetails,
+  exportRecurringInvoiceDetails,
+  // payables
+  fetchPayablesFormOptions,
+  fetchVendorBalanceSummary,
+  fetchApAgingSummary,
+  fetchApAgingDetails,
+  fetchBillDetails,
+  fetchVendorCreditDetails,
+  fetchPaymentsMade,
+  exportVendorBalanceSummary,
+  exportApAgingSummary,
+  exportApAgingDetails,
+  exportBillDetails,
+  exportVendorCreditDetails,
+  exportPaymentsMade,
+  fetchPayablesRefundHistory,
+  fetchPurchaseOrderDetails,
+  fetchPurchaseOrdersByVendor,
+  fetchPurchaseOrderByItem,
+  fetchPayableSummary,
+  fetchPayableDetails,
+  exportPayablesRefundHistory,
+  exportPurchaseOrderDetails,
+  exportPurchaseOrdersByVendor,
+  exportPurchaseOrderByItem,
+  exportPayableSummary,
+  exportPayableDetails,
+  // taxes
+  fetchTaxesFormOptions,
+  fetchTdsSummary,
+  fetchTdsReceivableSummary,
+  fetchTcsPayableSummary,
+  exportTdsSummary,
+  exportTdsReceivableSummary,
+  exportTcsPayableSummary,
+  // purchases & expenses
+  fetchPurchasesFormOptions,
+  fetchPurchasesByVendor,
+  fetchPurchasesByItem,
+  fetchExpenseDetails,
+  fetchExpensesByCategory,
+  exportPurchasesByVendor,
+  exportPurchasesByItem,
+  exportExpenseDetails,
+  exportExpensesByCategory,
+  fetchExpensesByCustomer,
+  fetchExpensesByProject,
+  fetchExpensesByEmployee,
+  fetchBillableExpenseDetails,
+  exportExpensesByCustomer,
+  exportExpensesByProject,
+  exportExpensesByEmployee,
+  exportBillableExpenseDetails,
+  // banking
+  fetchBankingFormOptions,
+  fetchReconciliationStatus,
+  exportReconciliationStatus,
+  // projects & timesheet
+  fetchProjectsFormOptions,
+  fetchProjectDetails,
+  fetchProjectsCostSummary,
+  fetchProjectsRevenueSummary,
+  fetchProjectsPerformanceSummary,
+  exportProjectDetails,
+  exportProjectsCostSummary,
+  exportProjectsRevenueSummary,
+  exportProjectsPerformanceSummary,
+  // budgets
+  fetchBudgetsFormOptions,
+  fetchBudgetVsActuals,
+  exportBudgetVsActuals,
+  // currency
+  fetchCurrencyFormOptions,
+  fetchRealizedGainOrLoss,
+  fetchUnrealizedGainOrLoss,
+  exportRealizedGainOrLoss,
+  exportUnrealizedGainOrLoss,
 } from "../../../store/slices/accounts/reportsSlice";
 import ProfitAndLossReport from "./ProfitAndLossReport";
 import AccountTypeSummaryReport from "./AccountTypeSummaryReport";
@@ -118,6 +209,43 @@ import PaymentsReceivedReport from "./PaymentsReceivedReport";
 import TimeToGetPaidReport from "./TimeToGetPaidReport";
 import CreditNoteDetailsReport from "./CreditNoteDetailsReport";
 import RefundHistoryReport from "./RefundHistoryReport";
+import RecurringInvoiceDetailsReport from "./RecurringInvoiceDetailsReport";
+import VendorBalanceSummaryReport from "./VendorBalanceSummaryReport";
+import ApAgingSummaryReport from "./ApAgingSummaryReport";
+import ApAgingDetailsReport from "./ApAgingDetailsReport";
+import BillDetailsReport from "./BillDetailsReport";
+import VendorCreditDetailsReport from "./VendorCreditDetailsReport";
+import PaymentsMadeReport from "./PaymentsMadeReport";
+import TdsSummaryReport from "./TdsSummaryReport";
+import TdsReceivableSummaryReport from "./TdsReceivableSummaryReport";
+import TcsPayableSummaryReport from "./TcsPayableSummaryReport";
+import PurchasesByVendorReport from "./PurchasesByVendorReport";
+import PurchasesByItemReport from "./PurchasesByItemReport";
+import ExpenseDetailsReport from "./ExpenseDetailsReport";
+import ExpensesByCategoryReport from "./ExpensesByCategoryReport";
+import ReconciliationStatusReport from "./ReconciliationStatusReport";
+import QuoteDetailsReport from "./QuoteDetailsReport";
+import QuoteItemDetailsReport from "./QuoteItemDetailsReport";
+import CustomerBalanceSummaryReport from "./CustomerBalanceSummaryReport";
+import ReceivableSummaryReport from "./ReceivableSummaryReport";
+import ReceivableDetailsReport from "./ReceivableDetailsReport";
+import PayablesRefundHistoryReport from "./PayablesRefundHistoryReport";
+import PurchaseOrderDetailsReport from "./PurchaseOrderDetailsReport";
+import PurchaseOrdersByVendorReport from "./PurchaseOrdersByVendorReport";
+import PurchaseOrderByItemReport from "./PurchaseOrderByItemReport";
+import PayableSummaryReport from "./PayableSummaryReport";
+import PayableDetailsReport from "./PayableDetailsReport";
+import ExpensesByCustomerReport from "./ExpensesByCustomerReport";
+import ExpensesByProjectReport from "./ExpensesByProjectReport";
+import ExpensesByEmployeeReport from "./ExpensesByEmployeeReport";
+import BillableExpenseDetailsReport from "./BillableExpenseDetailsReport";
+import ProjectDetailsReport from "./ProjectDetailsReport";
+import ProjectsCostSummaryReport from "./ProjectsCostSummaryReport";
+import ProjectsRevenueSummaryReport from "./ProjectsRevenueSummaryReport";
+import ProjectsPerformanceSummaryReport from "./ProjectsPerformanceSummaryReport";
+import BudgetVsActualsReport from "./BudgetVsActualsReport";
+import RealizedGainOrLossReport from "./RealizedGainOrLossReport";
+import UnrealizedGainOrLossReport from "./UnrealizedGainOrLossReport";
 
 const GhostBtn = ({ children, className = "", ...props }) => (
   <button
@@ -160,6 +288,41 @@ const fmtChartNum = (val) => {
   });
 };
 
+/* ---------- Filter value normalizers (module scope) ---------- */
+const normalizeDateRange = (v) => {
+  if (!v) return "this_month";
+  const s = String(v).trim().toLowerCase().replace(/\s+/g, "_");
+  const map = {
+    this_month: "this_month",
+    last_month: "last_month",
+    this_quarter: "this_quarter",
+    last_quarter: "last_quarter",
+    this_year: "this_year",
+    last_year: "last_year",
+    today: "today",
+    yesterday: "yesterday",
+    custom: "custom",
+  };
+  return map[s] || s;
+};
+
+const normalizeCompareWith = (v) => {
+  if (!v) return "none";
+  const s = String(v).trim().toLowerCase().replace(/\s+/g, "_");
+  const map = {
+    none: "none",
+    previous_period: "previous_period",
+    previous_year: "previous_year",
+  };
+  return map[s] || s;
+};
+
+const normalizeBasis = (v) => {
+  if (!v) return "accrual";
+  const s = String(v).trim().toLowerCase();
+  return s === "cash" ? "cash" : "accrual";
+};
+
 // Existing accountant reports (endpoint slug for exportAccountantReport)
 const ACCOUNTANT_EXPORT_ENDPOINT_MAP = {
   "Account Type Summary": "account-type-summary",
@@ -185,6 +348,258 @@ const RECEIVABLES_EXPORT_SLUG_MAP = {
   "Invoice Details": "invoice-details",
   "Sales Order Details": "sales-order-details",
   "Delivery Challan Details": "delivery-challan-details",
+  "Quote Details": "quote-details",
+  "Quote Item Details": "quote-item-details",
+  "Customer Balance Summary": "customer-balance-summary",
+  "Receivable Summary": "receivable-summary",
+  "Receivable Details": "receivable-details",
+};
+
+// Payables reports: name -> slug (used for exports)
+const PAYABLES_EXPORT_SLUG_MAP = {
+  "Vendor Balance Summary": "vendor-balance-summary",
+  "AP Aging Summary": "ap-aging-summary",
+  "AP Aging Details": "ap-aging-details",
+  "Bill Details": "bill-details",
+  "Vendor Credit Details": "vendor-credit-details",
+  "Payments Made": "payments-made",
+  "Refund History (Payables)": "refund-history",
+  "Purchase Order Details": "purchase-order-details",
+  "Purchase Orders by Vendor": "purchase-orders-by-vendor",
+  "Purchase Order by Item": "purchase-order-by-item",
+  "Payable Summary": "payable-summary",
+  "Payable Details": "payable-details",
+};
+
+const isPayablesReportMatch = (report) =>
+  Boolean(report && PAYABLES_EXPORT_SLUG_MAP[report.name]);
+
+// Taxes reports: name -> slug
+const TAXES_EXPORT_SLUG_MAP = {
+  "TDS Summary": "tds-summary",
+  "TDS Receivable Summary": "tds-receivable-summary",
+  "TCS Payable Summary": "tcs-payable-summary",
+};
+
+const isTaxesReportMatch = (report) =>
+  Boolean(report && TAXES_EXPORT_SLUG_MAP[report.name]);
+
+// Purchases & Expenses reports: name -> slug
+const PURCHASES_EXPORT_SLUG_MAP = {
+  "Purchases by Vendor": "purchases-by-vendor",
+  "Purchases by Item": "purchases-by-item",
+  "Expense Details": "expense-details",
+  "Expenses by Category": "expenses-by-category",
+  "Expenses by Customer": "expenses-by-customer",
+  "Expenses by Project": "expenses-by-project",
+  "Expenses by Employee": "expenses-by-employee",
+  "Billable Expense Details": "billable-expense-details",
+};
+
+const isPurchasesReportMatch = (report) =>
+  Boolean(report && PURCHASES_EXPORT_SLUG_MAP[report.name]);
+
+// Banking reports: name -> slug
+const BANKING_EXPORT_SLUG_MAP = {
+  "Reconciliation Status": "reconciliation-status",
+};
+
+const isBankingReportMatch = (report) =>
+  Boolean(report && BANKING_EXPORT_SLUG_MAP[report.name]);
+
+// Projects & Timesheet
+const PROJECTS_EXPORT_SLUG_MAP = {
+  "Project Details": "project-details",
+  "Projects Cost Summary": "projects-cost-summary",
+  "Projects Revenue Summary": "projects-revenue-summary",
+  "Projects Performance Summary": "projects-performance-summary",
+};
+const isProjectsReportMatch = (report) =>
+  Boolean(report && PROJECTS_EXPORT_SLUG_MAP[report.name]);
+
+const BUDGETS_EXPORT_SLUG_MAP = {
+  "Budget vs Actuals": "budget-vs-actuals",
+};
+const isBudgetsReportMatch = (report) =>
+  Boolean(report && BUDGETS_EXPORT_SLUG_MAP[report.name]);
+
+// Currency
+const CURRENCY_EXPORT_SLUG_MAP = {
+  "Realized Gain/Loss": "realized-gain-or-loss",
+  "Unrealized Gain/Loss": "unrealized-gain-or-loss",
+};
+const isCurrencyReportMatch = (report) =>
+  Boolean(report && CURRENCY_EXPORT_SLUG_MAP[report.name]);
+
+/* ---------- Param builders ---------- */
+const buildPayablesParams = (filters, reportName) => {
+  const base = {
+    date_range: normalizeDateRange(filters.dateRange),
+    date_from: filters.dateFrom,
+    date_to: filters.dateTo,
+    date_by: filters.dateBy,
+    status: filters.status,
+    vendor_id: filters.vendorId,
+    currency: filters.currency,
+    group_by: filters.groupBy || "none",
+    search: filters.search,
+  };
+  if (reportName === "Vendor Balance Summary") {
+    return { ...base, as_of: filters.asOf };
+  }
+  if (reportName === "AP Aging Summary" || reportName === "AP Aging Details") {
+    return {
+      as_of: filters.asOf,
+      aging_by: filters.agingBy || "due_date",
+      include_vendor_credits: filters.includeVendorCredits,
+      vendor_id: filters.vendorId,
+      currency: filters.currency,
+      group_by: filters.groupBy || "none",
+      search: filters.search,
+    };
+  }
+  if (reportName === "Payments Made") {
+    return {
+      ...base,
+      payment_mode: filters.paymentMode,
+      paid_through: filters.paidThrough,
+      payment_type: filters.paymentType,
+    };
+  }
+  if (reportName === "Refund History (Payables)") {
+    return {
+      date_range: normalizeDateRange(filters.dateRange),
+      date_from: filters.dateFrom,
+      date_to: filters.dateTo,
+      payment_mode: filters.paymentMode,
+      vendor_id: filters.vendorId,
+      currency: filters.currency,
+      group_by: filters.groupBy || "none",
+      search: filters.search,
+    };
+  }
+  if (
+    reportName === "Purchase Orders by Vendor" ||
+    reportName === "Purchase Order by Item"
+  ) {
+    return {
+      date_range: normalizeDateRange(filters.dateRange),
+      date_from: filters.dateFrom,
+      date_to: filters.dateTo,
+      status: filters.status,
+      vendor_id: filters.vendorId,
+      currency: filters.currency,
+      group_by: filters.groupBy || "none",
+      search: filters.search,
+    };
+  }
+  // Purchase Order Details / Payable Summary / Payable Details
+  return { ...base, status: filters.status, vendor_id: filters.vendorId };
+};
+
+const buildTaxesParams = (filters, reportName) => {
+  const base = {
+    date_range: normalizeDateRange(filters.dateRange),
+    date_from: filters.dateFrom,
+    date_to: filters.dateTo,
+    date_by: filters.dateBy,
+    status: filters.status,
+    currency: filters.currency,
+    group_by: filters.groupBy || "none",
+    search: filters.search,
+  };
+  if (reportName === "TDS Summary") {
+    return {
+      ...base,
+      section: filters.section,
+      payee_id: filters.payeeId,
+      pan: filters.pan,
+    };
+  }
+  if (reportName === "TDS Receivable Summary") {
+    return {
+      ...base,
+      customer_id: filters.customerId,
+      section: filters.section,
+    };
+  }
+  if (reportName === "TCS Payable Summary") {
+    return { ...base, vendor_id: filters.vendorId, section: filters.section };
+  }
+  return base;
+};
+
+const buildPurchasesParams = (filters, reportName) => {
+  const base = {
+    date_range: normalizeDateRange(filters.dateRange),
+    date_from: filters.dateFrom,
+    date_to: filters.dateTo,
+    status: filters.status,
+    currency: filters.currency,
+    group_by: filters.groupBy || "none",
+    search: filters.search,
+  };
+  if (reportName === "Purchases by Vendor") {
+    return { ...base, vendor_id: filters.vendorId };
+  }
+  if (reportName === "Purchases by Item") {
+    return { ...base, item_id: filters.itemId };
+  }
+  if (reportName === "Expense Details") {
+    return {
+      ...base,
+      expense_account_id: filters.expenseAccountId,
+      vendor_id: filters.vendorId,
+    };
+  }
+  if (reportName === "Expenses by Customer") {
+    return {
+      ...base,
+      customer_id: filters.customerId,
+      expense_account_id: filters.expenseAccountId,
+    };
+  }
+  if (reportName === "Expenses by Project") {
+    return {
+      ...base,
+      project_id: filters.projectId,
+      expense_account_id: filters.expenseAccountId,
+    };
+  }
+  if (reportName === "Expenses by Employee") {
+    return {
+      ...base,
+      employee_id: filters.employeeId,
+      expense_account_id: filters.expenseAccountId,
+    };
+  }
+  if (reportName === "Billable Expense Details") {
+    return {
+      ...base,
+      customer_id: filters.customerId,
+      project_id: filters.projectId,
+      employee_id: filters.employeeId,
+      is_billable: 1,
+    };
+  }
+  // Expenses by Category
+  return { ...base, expense_account_id: filters.expenseAccountId };
+};
+
+const buildBankingParams = (filters, reportName) => {
+  const base = {
+    date_range: normalizeDateRange(filters.dateRange),
+    date_from: filters.dateFrom,
+    date_to: filters.dateTo,
+    status: filters.status,
+    currency: filters.currency,
+    group_by: filters.groupBy || "none",
+    search: filters.search,
+  };
+  if (reportName === "Reconciliation Status") {
+    return { ...base, bank_account_id: filters.bankAccountId };
+  }
+  return base;
 };
 
 const buildReceivablesParams = (filters, reportName) => {
@@ -206,8 +621,26 @@ const buildReceivablesParams = (filters, reportName) => {
       search: filters.search,
     };
   }
+  if (
+    reportName === "Quote Details" ||
+    reportName === "Quote Item Details" ||
+    reportName === "Customer Balance Summary" ||
+    reportName === "Receivable Summary" ||
+    reportName === "Receivable Details"
+  ) {
+    return {
+      date_range: normalizeDateRange(filters.dateRange),
+      date_from: filters.dateFrom,
+      date_to: filters.dateTo,
+      status: filters.status,
+      customer_id: filters.customerId,
+      currency: filters.currency,
+      group_by: filters.groupBy || "none",
+      search: filters.search,
+    };
+  }
   return {
-    date_range: filters.dateRange,
+    date_range: normalizeDateRange(filters.dateRange),
     date_from: filters.dateFrom,
     date_to: filters.dateTo,
     date_by: filters.dateBy,
@@ -232,7 +665,7 @@ const buildReceivablesParams = (filters, reportName) => {
 
 const buildRenewalFailuresParams = (filters) => ({
   as_of: filters.asOf,
-  date_range: filters.dateRange,
+  date_range: normalizeDateRange(filters.dateRange),
   date_from: filters.dateFrom,
   date_to: filters.dateTo,
   customer_id: filters.customerId,
@@ -253,12 +686,12 @@ const PAYMENTS_RECEIVED_SLUG_MAP = {
 const isPaymentsReceivedReportMatch = (report) =>
   Boolean(
     report &&
-      PAYMENTS_RECEIVED_SLUG_MAP[report.name] &&
-      report.category !== "Payables",
+    PAYMENTS_RECEIVED_SLUG_MAP[report.name] &&
+    report.category !== "Payables",
   );
 
 const buildPaymentsReceivedParams = (filters, reportName) => ({
-  date_range: filters.dateRange,
+  date_range: normalizeDateRange(filters.dateRange),
   date_from: filters.dateFrom,
   date_to: filters.dateTo,
   customer_id: filters.customerId,
@@ -283,17 +716,14 @@ const buildPaymentsReceivedParams = (filters, reportName) => ({
 
 const buildSalesParams = (filters, reportName) => {
   const base = {
-    date_range: filters.dateRange,
+    date_range: normalizeDateRange(filters.dateRange),
     date_from: filters.dateFrom,
     date_to: filters.dateTo,
     status: filters.status,
     search: filters.search,
   };
   if (reportName === "Sales Channel Integrations Sync Summary") {
-    return {
-      ...base,
-      channel_type: filters.channelType,
-    };
+    return { ...base, channel_type: filters.channelType };
   }
   return {
     ...base,
@@ -301,7 +731,7 @@ const buildSalesParams = (filters, reportName) => {
     item_id: reportName === "Sales by Item" ? filters.itemId : undefined,
     salesperson_id: filters.salespersonId,
     currency: filters.currency,
-    compare_with: filters.compareWith,
+    compare_with: normalizeCompareWith(filters.compareWith),
     include_credit_notes:
       reportName === "Sales by Customer" || reportName === "Sales by Item"
         ? filters.includeCreditNotes
@@ -310,6 +740,45 @@ const buildSalesParams = (filters, reportName) => {
       reportName === "Sales Summary" ? filters.groupBy || "day" : undefined,
   };
 };
+
+const buildProjectsParams = (filters, reportName) => {
+  const base = {
+    date_range: normalizeDateRange(filters.dateRange),
+    date_from: filters.dateFrom,
+    date_to: filters.dateTo,
+    status: filters.status,
+    customer_id: filters.customerId,
+    project_id: filters.projectId,
+    currency: filters.currency,
+    group_by: filters.groupBy || "none",
+    search: filters.search,
+  };
+  if (reportName === "Project Details") {
+    return { ...base, project_id: filters.projectId };
+  }
+  return base;
+};
+
+const buildBudgetsParams = (filters) => ({
+  date_range: normalizeDateRange(filters.dateRange),
+  date_from: filters.dateFrom,
+  date_to: filters.dateTo,
+  budget_id: filters.budgetId,
+  account_id: filters.accountId,
+  currency: filters.currency,
+  group_by: filters.groupBy || "none",
+  search: filters.search,
+});
+
+const buildCurrencyParams = (filters) => ({
+  date_range: normalizeDateRange(filters.dateRange),
+  date_from: filters.dateFrom,
+  date_to: filters.dateTo,
+  currency_code: filters.currencyCode,
+  account_id: filters.accountId,
+  group_by: filters.groupBy || "none",
+  search: filters.search,
+});
 
 const ReportViewer = ({
   report,
@@ -332,15 +801,21 @@ const ReportViewer = ({
 
   // --- UI State ---
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
-  const [chartType, setChartType] = useState("bar"); // 'bar' | 'line'
+  const [chartType, setChartType] = useState("bar");
 
   // --- Filter State (Draft vs Applied) ---
   const [draftFilters, setDraftFilters] = useState(initialFilters);
   const [appliedFilters, setAppliedFilters] = useState(initialFilters);
 
   useEffect(() => {
-    setDraftFilters(initialFilters);
-    setAppliedFilters(initialFilters);
+    const normalized = {
+      ...initialFilters,
+      dateRange: normalizeDateRange(initialFilters.dateRange),
+      reportBasis: normalizeBasis(initialFilters.reportBasis),
+      compareWith: normalizeCompareWith(initialFilters.compareWith),
+    };
+    setDraftFilters(normalized);
+    setAppliedFilters(normalized);
   }, [initialFilters]);
 
   // Clear stale data when switching reports
@@ -386,11 +861,17 @@ const ReportViewer = ({
     salesSummaryData,
     salesChannelSyncData,
     // receivables
+    receivablesOptions,
     arAgingSummaryData,
     arAgingDetailsData,
     invoiceDetailsData,
     salesOrderDetailsData,
     deliveryChallanDetailsData,
+    quoteDetailsData,
+    quoteItemDetailsData,
+    customerBalanceSummaryData,
+    receivableSummaryData,
+    receivableDetailsData,
     // retention
     retentionOptions,
     renewalFailuresData,
@@ -400,6 +881,50 @@ const ReportViewer = ({
     timeToGetPaidData,
     creditNoteDetailsData,
     refundHistoryData,
+    recurringInvoiceOptions,
+    recurringInvoiceData,
+    // payables
+    payablesOptions,
+    vendorBalanceSummaryData,
+    apAgingSummaryData,
+    apAgingDetailsData,
+    billDetailsData,
+    vendorCreditDetailsData,
+    paymentsMadeData,
+    payablesRefundHistoryData,
+    purchaseOrderDetailsData,
+    purchaseOrdersByVendorData,
+    purchaseOrderByItemData,
+    payableSummaryData,
+    payableDetailsData,
+    // taxes
+    taxesOptions,
+    tdsSummaryData,
+    tdsReceivableSummaryData,
+    tcsPayableSummaryData,
+    // purchases
+    purchasesOptions,
+    purchasesByVendorData,
+    purchasesByItemData,
+    expenseDetailsData,
+    expensesByCategoryData,
+    expensesByCustomerData,
+    expensesByProjectData,
+    expensesByEmployeeData,
+    billableExpenseDetailsData,
+    // banking
+    bankingOptions,
+    reconciliationStatusData,
+    projectsOptions,
+    projectDetailsData,
+    projectsCostSummaryData,
+    projectsRevenueSummaryData,
+    projectsPerformanceSummaryData,
+    budgetsOptions,
+    budgetVsActualsData,
+    currencyOptions,
+    realizedGainOrLossData,
+    unrealizedGainOrLossData,
     // UI
     loading: reportLoading,
     exporting,
@@ -456,6 +981,18 @@ const ReportViewer = ({
       case "Sales Channel Integrations Sync Summary":
         if (!salesOptions) dispatch(fetchSalesFormOptions());
         break;
+      case "AR Aging Summary":
+      case "AR Aging Details":
+      case "Invoice Details":
+      case "Sales Order Details":
+      case "Delivery Challan Details":
+      case "Quote Details":
+      case "Quote Item Details":
+      case "Customer Balance Summary":
+      case "Receivable Summary":
+      case "Receivable Details":
+        if (!receivablesOptions) dispatch(fetchReceivablesFormOptions());
+        break;
       case "Renewal Failures":
         if (!retentionOptions) dispatch(fetchRetentionFormOptions());
         break;
@@ -467,7 +1004,55 @@ const ReportViewer = ({
           dispatch(fetchPaymentsReceivedFormOptions());
         }
         break;
-
+      case "Recurring Invoice Details":
+        if (!recurringInvoiceOptions)
+          dispatch(fetchRecurringInvoiceFormOptions());
+        break;
+      case "Vendor Balance Summary":
+      case "AP Aging Summary":
+      case "AP Aging Details":
+      case "Bill Details":
+      case "Vendor Credit Details":
+      case "Payments Made":
+      case "Refund History (Payables)":
+      case "Purchase Order Details":
+      case "Purchase Orders by Vendor":
+      case "Purchase Order by Item":
+      case "Payable Summary":
+      case "Payable Details":
+        if (!payablesOptions) dispatch(fetchPayablesFormOptions());
+        break;
+      case "TDS Summary":
+      case "TDS Receivable Summary":
+      case "TCS Payable Summary":
+        if (!taxesOptions) dispatch(fetchTaxesFormOptions());
+        break;
+      case "Purchases by Vendor":
+      case "Purchases by Item":
+      case "Expense Details":
+      case "Expenses by Category":
+      case "Expenses by Customer":
+      case "Expenses by Project":
+      case "Expenses by Employee":
+      case "Billable Expense Details":
+        if (!purchasesOptions) dispatch(fetchPurchasesFormOptions());
+        break;
+      case "Reconciliation Status":
+        if (!bankingOptions) dispatch(fetchBankingFormOptions());
+        break;
+      case "Project Details":
+      case "Projects Cost Summary":
+      case "Projects Revenue Summary":
+      case "Projects Performance Summary":
+        if (!projectsOptions) dispatch(fetchProjectsFormOptions());
+        break;
+      case "Budget vs Actuals":
+        if (!budgetsOptions) dispatch(fetchBudgetsFormOptions());
+        break;
+      case "Realized Gain/Loss":
+      case "Unrealized Gain/Loss":
+        if (!currencyOptions) dispatch(fetchCurrencyFormOptions());
+        break;
       default:
         break;
     }
@@ -487,8 +1072,17 @@ const ReportViewer = ({
     bizPerfOptions,
     movementEquityOptions,
     salesOptions,
+    receivablesOptions,
     retentionOptions,
     paymentsReceivedOptions,
+    recurringInvoiceOptions,
+    payablesOptions,
+    taxesOptions,
+    purchasesOptions,
+    bankingOptions,
+    projectsOptions,
+    budgetsOptions,
+    currencyOptions,
   ]);
 
   // Determine which options object to use for the dropdowns
@@ -521,6 +1115,17 @@ const ReportViewer = ({
       case "Sales Summary":
       case "Sales Channel Integrations Sync Summary":
         return salesOptions;
+      case "AR Aging Summary":
+      case "AR Aging Details":
+      case "Invoice Details":
+      case "Sales Order Details":
+      case "Delivery Challan Details":
+      case "Quote Details":
+      case "Quote Item Details":
+      case "Customer Balance Summary":
+      case "Receivable Summary":
+      case "Receivable Details":
+        return receivablesOptions;
       case "Renewal Failures":
         return retentionOptions;
       case "Payments Received":
@@ -530,6 +1135,46 @@ const ReportViewer = ({
         return report.category !== "Payables"
           ? paymentsReceivedOptions
           : accountantOptions;
+      case "Recurring Invoice Details":
+        return recurringInvoiceOptions;
+      case "Vendor Balance Summary":
+      case "AP Aging Summary":
+      case "AP Aging Details":
+      case "Bill Details":
+      case "Vendor Credit Details":
+      case "Payments Made":
+      case "Refund History (Payables)":
+      case "Purchase Order Details":
+      case "Purchase Orders by Vendor":
+      case "Purchase Order by Item":
+      case "Payable Summary":
+      case "Payable Details":
+        return payablesOptions;
+      case "TDS Summary":
+      case "TDS Receivable Summary":
+      case "TCS Payable Summary":
+        return taxesOptions;
+      case "Purchases by Vendor":
+      case "Purchases by Item":
+      case "Expense Details":
+      case "Expenses by Category":
+      case "Expenses by Customer":
+      case "Expenses by Project":
+      case "Expenses by Employee":
+      case "Billable Expense Details":
+        return purchasesOptions;
+      case "Reconciliation Status":
+        return bankingOptions;
+      case "Project Details":
+      case "Projects Cost Summary":
+      case "Projects Revenue Summary":
+      case "Projects Performance Summary":
+        return projectsOptions;
+      case "Budget vs Actuals":
+        return budgetsOptions;
+      case "Realized Gain/Loss":
+      case "Unrealized Gain/Loss":
+        return currencyOptions;
       case "Account Type Summary":
       case "General Ledger":
       case "Detailed General Ledger":
@@ -544,9 +1189,9 @@ const ReportViewer = ({
     if (!report) return;
 
     const params = {
-      date_range: appliedFilters.dateRange,
-      basis: appliedFilters.reportBasis,
-      compare_with: appliedFilters.compareWith,
+      date_range: normalizeDateRange(appliedFilters.dateRange),
+      basis: normalizeBasis(appliedFilters.reportBasis),
+      compare_with: normalizeCompareWith(appliedFilters.compareWith),
     };
 
     switch (report.name) {
@@ -610,7 +1255,9 @@ const ReportViewer = ({
         break;
       case "Sales by Salesperson":
         dispatch(
-          fetchSalesBySalesperson(buildSalesParams(appliedFilters, report.name)),
+          fetchSalesBySalesperson(
+            buildSalesParams(appliedFilters, report.name),
+          ),
         );
         break;
       case "Sales Summary":
@@ -660,6 +1307,41 @@ const ReportViewer = ({
           ),
         );
         break;
+      case "Quote Details":
+        dispatch(
+          fetchQuoteDetails(
+            buildReceivablesParams(appliedFilters, report.name),
+          ),
+        );
+        break;
+      case "Quote Item Details":
+        dispatch(
+          fetchQuoteItemDetails(
+            buildReceivablesParams(appliedFilters, report.name),
+          ),
+        );
+        break;
+      case "Customer Balance Summary":
+        dispatch(
+          fetchCustomerBalanceSummary(
+            buildReceivablesParams(appliedFilters, report.name),
+          ),
+        );
+        break;
+      case "Receivable Summary":
+        dispatch(
+          fetchReceivableSummary(
+            buildReceivablesParams(appliedFilters, report.name),
+          ),
+        );
+        break;
+      case "Receivable Details":
+        dispatch(
+          fetchReceivableDetails(
+            buildReceivablesParams(appliedFilters, report.name),
+          ),
+        );
+        break;
       case "Renewal Failures":
         dispatch(
           fetchRenewalFailures(buildRenewalFailuresParams(appliedFilters)),
@@ -695,6 +1377,210 @@ const ReportViewer = ({
           );
         }
         break;
+      case "Recurring Invoice Details":
+        dispatch(
+          fetchRecurringInvoiceDetails({
+            date_range: normalizeDateRange(appliedFilters.dateRange),
+            date_by: appliedFilters.dateBy,
+            group_by: appliedFilters.groupBy || "none",
+            status: appliedFilters.status,
+            frequency: appliedFilters.frequency,
+            customer_id: appliedFilters.customerId,
+            salesperson_id: appliedFilters.salespersonId,
+            currency: appliedFilters.currency,
+            search: appliedFilters.search,
+          }),
+        );
+        break;
+      case "Vendor Balance Summary":
+        dispatch(
+          fetchVendorBalanceSummary(
+            buildPayablesParams(appliedFilters, report.name),
+          ),
+        );
+        break;
+      case "AP Aging Summary":
+        dispatch(
+          fetchApAgingSummary(buildPayablesParams(appliedFilters, report.name)),
+        );
+        break;
+      case "AP Aging Details":
+        dispatch(
+          fetchApAgingDetails(buildPayablesParams(appliedFilters, report.name)),
+        );
+        break;
+      case "Bill Details":
+        dispatch(
+          fetchBillDetails(buildPayablesParams(appliedFilters, report.name)),
+        );
+        break;
+      case "Vendor Credit Details":
+        dispatch(
+          fetchVendorCreditDetails(
+            buildPayablesParams(appliedFilters, report.name),
+          ),
+        );
+        break;
+      case "Payments Made":
+        dispatch(
+          fetchPaymentsMade(buildPayablesParams(appliedFilters, report.name)),
+        );
+        break;
+      case "Refund History (Payables)":
+        dispatch(
+          fetchPayablesRefundHistory(
+            buildPayablesParams(appliedFilters, report.name),
+          ),
+        );
+        break;
+      case "Purchase Order Details":
+        dispatch(
+          fetchPurchaseOrderDetails(
+            buildPayablesParams(appliedFilters, report.name),
+          ),
+        );
+        break;
+      case "Purchase Orders by Vendor":
+        dispatch(
+          fetchPurchaseOrdersByVendor(
+            buildPayablesParams(appliedFilters, report.name),
+          ),
+        );
+        break;
+      case "Purchase Order by Item":
+        dispatch(
+          fetchPurchaseOrderByItem(
+            buildPayablesParams(appliedFilters, report.name),
+          ),
+        );
+        break;
+      case "Payable Summary":
+        dispatch(
+          fetchPayableSummary(buildPayablesParams(appliedFilters, report.name)),
+        );
+        break;
+      case "Payable Details":
+        dispatch(
+          fetchPayableDetails(buildPayablesParams(appliedFilters, report.name)),
+        );
+        break;
+      case "TDS Summary":
+        dispatch(
+          fetchTdsSummary(buildTaxesParams(appliedFilters, report.name)),
+        );
+        break;
+      case "TDS Receivable Summary":
+        dispatch(
+          fetchTdsReceivableSummary(
+            buildTaxesParams(appliedFilters, report.name),
+          ),
+        );
+        break;
+      case "TCS Payable Summary":
+        dispatch(
+          fetchTcsPayableSummary(buildTaxesParams(appliedFilters, report.name)),
+        );
+        break;
+      case "Purchases by Vendor":
+        dispatch(
+          fetchPurchasesByVendor(
+            buildPurchasesParams(appliedFilters, report.name),
+          ),
+        );
+        break;
+      case "Purchases by Item":
+        dispatch(
+          fetchPurchasesByItem(
+            buildPurchasesParams(appliedFilters, report.name),
+          ),
+        );
+        break;
+      case "Expense Details":
+        dispatch(
+          fetchExpenseDetails(
+            buildPurchasesParams(appliedFilters, report.name),
+          ),
+        );
+        break;
+      case "Expenses by Category":
+        dispatch(
+          fetchExpensesByCategory(
+            buildPurchasesParams(appliedFilters, report.name),
+          ),
+        );
+        break;
+      case "Expenses by Customer":
+        dispatch(
+          fetchExpensesByCustomer(
+            buildPurchasesParams(appliedFilters, report.name),
+          ),
+        );
+        break;
+      case "Expenses by Project":
+        dispatch(
+          fetchExpensesByProject(
+            buildPurchasesParams(appliedFilters, report.name),
+          ),
+        );
+        break;
+      case "Expenses by Employee":
+        dispatch(
+          fetchExpensesByEmployee(
+            buildPurchasesParams(appliedFilters, report.name),
+          ),
+        );
+        break;
+      case "Billable Expense Details":
+        dispatch(
+          fetchBillableExpenseDetails(
+            buildPurchasesParams(appliedFilters, report.name),
+          ),
+        );
+        break;
+      case "Reconciliation Status":
+        dispatch(
+          fetchReconciliationStatus(
+            buildBankingParams(appliedFilters, report.name),
+          ),
+        );
+        break;
+      case "Project Details":
+        dispatch(
+          fetchProjectDetails(buildProjectsParams(appliedFilters, report.name)),
+        );
+        break;
+      case "Projects Cost Summary":
+        dispatch(
+          fetchProjectsCostSummary(
+            buildProjectsParams(appliedFilters, report.name),
+          ),
+        );
+        break;
+      case "Projects Revenue Summary":
+        dispatch(
+          fetchProjectsRevenueSummary(
+            buildProjectsParams(appliedFilters, report.name),
+          ),
+        );
+        break;
+      case "Projects Performance Summary":
+        dispatch(
+          fetchProjectsPerformanceSummary(
+            buildProjectsParams(appliedFilters, report.name),
+          ),
+        );
+        break;
+      case "Budget vs Actuals":
+        dispatch(fetchBudgetVsActuals(buildBudgetsParams(appliedFilters)));
+        break;
+      case "Realized Gain/Loss":
+        dispatch(fetchRealizedGainOrLoss(buildCurrencyParams(appliedFilters)));
+        break;
+      case "Unrealized Gain/Loss":
+        dispatch(
+          fetchUnrealizedGainOrLoss(buildCurrencyParams(appliedFilters)),
+        );
+        break;
       default:
         break;
     }
@@ -703,12 +1589,18 @@ const ReportViewer = ({
   if (!report) return null;
 
   const reportType = reportConfig?.type || "vertical_statement";
-  const filterMode = reportConfig?.filterMode || "period_basis";
-
   const isSalesReport = Boolean(SALES_EXPORT_SLUG_MAP[report.name]);
   const isReceivablesReport = Boolean(RECEIVABLES_EXPORT_SLUG_MAP[report.name]);
+  const isRecurringInvoiceReport = report.name === "Recurring Invoice Details";
   const isRetentionReport = report.name === "Renewal Failures";
   const isPaymentsReceivedReport = isPaymentsReceivedReportMatch(report);
+  const isPayablesReport = isPayablesReportMatch(report);
+  const isTaxesReport = isTaxesReportMatch(report);
+  const isPurchasesReport = isPurchasesReportMatch(report);
+  const isBankingReport = isBankingReportMatch(report);
+
+  const isAgingReport =
+    report.name === "AR Aging Summary" || report.name === "AR Aging Details";
 
   const activePaymentsReceivedData =
     report.name === "Payments Received"
@@ -720,8 +1612,6 @@ const ReportViewer = ({
           : report.name === "Refund History" && report.category !== "Payables"
             ? refundHistoryData
             : null;
-  const isAgingReport =
-    report.name === "AR Aging Summary" || report.name === "AR Aging Details";
 
   const activeSalesData =
     report.name === "Sales by Customer"
@@ -747,7 +1637,75 @@ const ReportViewer = ({
             ? salesOrderDetailsData
             : report.name === "Delivery Challan Details"
               ? deliveryChallanDetailsData
-              : null;
+              : report.name === "Quote Details"
+                ? quoteDetailsData
+                : report.name === "Quote Item Details"
+                  ? quoteItemDetailsData
+                  : report.name === "Customer Balance Summary"
+                    ? customerBalanceSummaryData
+                    : report.name === "Receivable Summary"
+                      ? receivableSummaryData
+                      : report.name === "Receivable Details"
+                        ? receivableDetailsData
+                        : null;
+
+  const activePayablesData =
+    report.name === "Vendor Balance Summary"
+      ? vendorBalanceSummaryData
+      : report.name === "AP Aging Summary"
+        ? apAgingSummaryData
+        : report.name === "AP Aging Details"
+          ? apAgingDetailsData
+          : report.name === "Bill Details"
+            ? billDetailsData
+            : report.name === "Vendor Credit Details"
+              ? vendorCreditDetailsData
+              : report.name === "Payments Made"
+                ? paymentsMadeData
+                : report.name === "Refund History (Payables)"
+                  ? payablesRefundHistoryData
+                  : report.name === "Purchase Order Details"
+                    ? purchaseOrderDetailsData
+                    : report.name === "Purchase Orders by Vendor"
+                      ? purchaseOrdersByVendorData
+                      : report.name === "Purchase Order by Item"
+                        ? purchaseOrderByItemData
+                        : report.name === "Payable Summary"
+                          ? payableSummaryData
+                          : report.name === "Payable Details"
+                            ? payableDetailsData
+                            : null;
+
+  const activeTaxesData =
+    report.name === "TDS Summary"
+      ? tdsSummaryData
+      : report.name === "TDS Receivable Summary"
+        ? tdsReceivableSummaryData
+        : report.name === "TCS Payable Summary"
+          ? tcsPayableSummaryData
+          : null;
+
+  const activePurchasesData =
+    report.name === "Purchases by Vendor"
+      ? purchasesByVendorData
+      : report.name === "Purchases by Item"
+        ? purchasesByItemData
+        : report.name === "Expense Details"
+          ? expenseDetailsData
+          : report.name === "Expenses by Category"
+            ? expensesByCategoryData
+            : report.name === "Expenses by Customer"
+              ? expensesByCustomerData
+              : report.name === "Expenses by Project"
+                ? expensesByProjectData
+                : report.name === "Expenses by Employee"
+                  ? expensesByEmployeeData
+                  : report.name === "Billable Expense Details"
+                    ? billableExpenseDetailsData
+                    : null;
+
+  const activeBankingData =
+    report.name === "Reconciliation Status" ? reconciliationStatusData : null;
 
   const periodLabel =
     report.name === "Profit and Loss" && pnlData?.display_period
@@ -763,11 +1721,33 @@ const ReportViewer = ({
               ? activePaymentsReceivedData.display_period
               : reportConfig?.periodLabel || "From 01/12/2026 to 31/12/2026";
 
-  // --- Map API chart data (extract dynamic chart data based on report) ---
-  // --- Map API chart data (extract dynamic chart data based on report) ---
-  const chartBars = [];
+  const isProjectsReport = isProjectsReportMatch(report);
+  const isBudgetsReport = isBudgetsReportMatch(report);
+  const isCurrencyReport = isCurrencyReportMatch(report);
 
-  // 1. Handle P&L and Schedule III (which use the parallel-array chart shape)
+  const activeProjectsData =
+    report.name === "Project Details"
+      ? projectDetailsData
+      : report.name === "Projects Cost Summary"
+        ? projectsCostSummaryData
+        : report.name === "Projects Revenue Summary"
+          ? projectsRevenueSummaryData
+          : report.name === "Projects Performance Summary"
+            ? projectsPerformanceSummaryData
+            : null;
+
+  const activeBudgetsData =
+    report.name === "Budget vs Actuals" ? budgetVsActualsData : null;
+
+  const activeCurrencyData =
+    report.name === "Realized Gain/Loss"
+      ? realizedGainOrLossData
+      : report.name === "Unrealized Gain/Loss"
+        ? unrealizedGainOrLossData
+        : null;
+
+  // --- Chart data ---
+  const chartBars = [];
   const pnlStyleChart =
     (report.name === "Profit and Loss" && pnlData?.chart) ||
     (report.name === "Profit and Loss (Schedule III)" &&
@@ -781,7 +1761,6 @@ const ReportViewer = ({
       });
     });
   } else {
-    // 2. Handle all other reports (which return an array of { label, value } objects)
     const arrayStyleChart =
       (report.name === "Cash Flow Statement" && cashFlowStatementData?.chart) ||
       (report.name === "Balance Sheet" && balanceSheetData?.chart) ||
@@ -789,11 +1768,29 @@ const ReportViewer = ({
         horizontalBalanceSheetData?.chart) ||
       (report.name === "Cash Flow Forecasting" &&
         cashFlowForecastingData?.chart) ||
+      (report.name === "Business Performance Ratios" && bizPerfData?.chart) ||
+      (report.name === "Movement of Equity" && movementEquityData?.chart) ||
       (isSalesReport && activeSalesData?.chart_data) ||
       (isReceivablesReport &&
         (activeReceivablesData?.chart_data || activeReceivablesData?.chart)) ||
+      (isPayablesReport &&
+        (activePayablesData?.chart_data || activePayablesData?.chart)) ||
+      (isRecurringInvoiceReport &&
+        (recurringInvoiceData?.chart_data || recurringInvoiceData?.chart)) ||
       (isRetentionReport &&
         (renewalFailuresData?.chart_data || renewalFailuresData?.chart)) ||
+      (isTaxesReport &&
+        (activeTaxesData?.chart_data || activeTaxesData?.chart)) ||
+      (isPurchasesReport &&
+        (activePurchasesData?.chart_data || activePurchasesData?.chart)) ||
+      (isBankingReport &&
+        (activeBankingData?.chart_data || activeBankingData?.chart)) ||
+      (isProjectsReport &&
+        (activeProjectsData?.chart_data || activeProjectsData?.chart)) ||
+      (isBudgetsReport &&
+        (activeBudgetsData?.chart_data || activeBudgetsData?.chart)) ||
+      (isCurrencyReport &&
+        (activeCurrencyData?.chart_data || activeCurrencyData?.chart)) ||
       (isPaymentsReceivedReport &&
         (activePaymentsReceivedData?.chart_data ||
           activePaymentsReceivedData?.chart));
@@ -825,10 +1822,7 @@ const ReportViewer = ({
         arrayStyleChart.amounts ||
         [];
       arrayStyleChart.labels.forEach((label, idx) => {
-        chartBars.push({
-          label,
-          value: Number(vals[idx] || 0),
-        });
+        chartBars.push({ label, value: Number(vals[idx] || 0) });
       });
     } else {
       chartBars.push(...(reportConfig?.chart || []));
@@ -836,7 +1830,6 @@ const ReportViewer = ({
   }
 
   const hasChartData = chartBars.length > 0;
-
   const values = chartBars.map((b) => b.value);
   const maxVal = Math.max(...values, 0);
   const minVal = Math.min(...values, 0);
@@ -856,7 +1849,6 @@ const ReportViewer = ({
   };
 
   const handleExport = async (format) => {
-    // Normalize whatever the modal sends → "pdf" | "xlsx" | "csv"
     const normalizeFormat = (f) => {
       if (!f) return null;
       const s = String(f).toLowerCase();
@@ -873,9 +1865,9 @@ const ReportViewer = ({
     }
 
     const params = {
-      date_range: appliedFilters.dateRange,
-      basis: appliedFilters.reportBasis,
-      compare_with: appliedFilters.compareWith,
+      date_range: normalizeDateRange(appliedFilters.dateRange),
+      basis: normalizeBasis(appliedFilters.reportBasis),
+      compare_with: normalizeCompareWith(appliedFilters.compareWith),
     };
 
     try {
@@ -891,7 +1883,6 @@ const ReportViewer = ({
             return;
           }
           break;
-
         case "Profit and Loss (Schedule III)":
           res = await dispatch(
             exportPnlSchedule3({ params, format: normalized }),
@@ -922,7 +1913,6 @@ const ReportViewer = ({
             exportCashFlowForecasting({ params, format: normalized }),
           ).unwrap();
           break;
-
         case "Horizontal Profit and Loss":
           res = await dispatch(
             exportHorizontalPnl({ params, format: normalized }),
@@ -938,7 +1928,6 @@ const ReportViewer = ({
             exportMovementEquity({ params, format: normalized }),
           ).unwrap();
           break;
-
         default: {
           const salesSlug = SALES_EXPORT_SLUG_MAP[report.name];
           if (salesSlug) {
@@ -953,13 +1942,31 @@ const ReportViewer = ({
           }
           const receivablesSlug = RECEIVABLES_EXPORT_SLUG_MAP[report.name];
           if (receivablesSlug) {
-            res = await dispatch(
-              exportReceivablesReport({
-                slug: receivablesSlug,
-                params: buildReceivablesParams(appliedFilters, report.name),
-                format: normalized,
-              }),
-            ).unwrap();
+            const receivablesParams = buildReceivablesParams(
+              appliedFilters,
+              report.name,
+            );
+            const dispatchMap = {
+              "Quote Details": exportQuoteDetails,
+              "Quote Item Details": exportQuoteItemDetails,
+              "Customer Balance Summary": exportCustomerBalanceSummary,
+              "Receivable Summary": exportReceivableSummary,
+              "Receivable Details": exportReceivableDetails,
+            };
+            const thunk = dispatchMap[report.name];
+            if (thunk) {
+              res = await dispatch(
+                thunk({ params: receivablesParams, format: normalized }),
+              ).unwrap();
+            } else {
+              res = await dispatch(
+                exportReceivablesReport({
+                  slug: receivablesSlug,
+                  params: receivablesParams,
+                  format: normalized,
+                }),
+              ).unwrap();
+            }
             break;
           }
           if (isRetentionReport) {
@@ -971,15 +1978,159 @@ const ReportViewer = ({
             ).unwrap();
             break;
           }
-          if (isPaymentsReceivedReport) {
+          if (isRecurringInvoiceReport) {
             res = await dispatch(
-              exportPaymentsReceivedReport({
-                slug: PAYMENTS_RECEIVED_SLUG_MAP[report.name],
-                params: buildPaymentsReceivedParams(appliedFilters, report.name),
+              exportRecurringInvoiceDetails({
+                params: {
+                  date_range: normalizeDateRange(appliedFilters.dateRange),
+                  date_by: appliedFilters.dateBy,
+                  group_by: appliedFilters.groupBy || "none",
+                  status: appliedFilters.status,
+                  frequency: appliedFilters.frequency,
+                  customer_id: appliedFilters.customerId,
+                  salesperson_id: appliedFilters.salespersonId,
+                  currency: appliedFilters.currency,
+                  search: appliedFilters.search,
+                },
                 format: normalized,
               }),
             ).unwrap();
             break;
+          }
+          if (isPaymentsReceivedReport) {
+            res = await dispatch(
+              exportPaymentsReceivedReport({
+                slug: PAYMENTS_RECEIVED_SLUG_MAP[report.name],
+                params: buildPaymentsReceivedParams(
+                  appliedFilters,
+                  report.name,
+                ),
+                format: normalized,
+              }),
+            ).unwrap();
+            break;
+          }
+          if (isPayablesReport) {
+            const payablesParams = buildPayablesParams(
+              appliedFilters,
+              report.name,
+            );
+            const dispatchMap = {
+              "Vendor Balance Summary": exportVendorBalanceSummary,
+              "AP Aging Summary": exportApAgingSummary,
+              "AP Aging Details": exportApAgingDetails,
+              "Bill Details": exportBillDetails,
+              "Vendor Credit Details": exportVendorCreditDetails,
+              "Payments Made": exportPaymentsMade,
+              "Refund History (Payables)": exportPayablesRefundHistory,
+              "Purchase Order Details": exportPurchaseOrderDetails,
+              "Purchase Orders by Vendor": exportPurchaseOrdersByVendor,
+              "Purchase Order by Item": exportPurchaseOrderByItem,
+              "Payable Summary": exportPayableSummary,
+              "Payable Details": exportPayableDetails,
+            };
+            const thunk = dispatchMap[report.name];
+            if (thunk) {
+              res = await dispatch(
+                thunk({ params: payablesParams, format: normalized }),
+              ).unwrap();
+              break;
+            }
+          }
+          if (isTaxesReport) {
+            const taxesParams = buildTaxesParams(appliedFilters, report.name);
+            const dispatchMap = {
+              "TDS Summary": exportTdsSummary,
+              "TDS Receivable Summary": exportTdsReceivableSummary,
+              "TCS Payable Summary": exportTcsPayableSummary,
+            };
+            const thunk = dispatchMap[report.name];
+            if (thunk) {
+              res = await dispatch(
+                thunk({ params: taxesParams, format: normalized }),
+              ).unwrap();
+              break;
+            }
+          }
+          if (isPurchasesReport) {
+            const purchasesParams = buildPurchasesParams(
+              appliedFilters,
+              report.name,
+            );
+            const dispatchMap = {
+              "Purchases by Vendor": exportPurchasesByVendor,
+              "Purchases by Item": exportPurchasesByItem,
+              "Expense Details": exportExpenseDetails,
+              "Expenses by Category": exportExpensesByCategory,
+              "Expenses by Customer": exportExpensesByCustomer,
+              "Expenses by Project": exportExpensesByProject,
+              "Expenses by Employee": exportExpensesByEmployee,
+              "Billable Expense Details": exportBillableExpenseDetails,
+            };
+            const thunk = dispatchMap[report.name];
+            if (thunk) {
+              res = await dispatch(
+                thunk({ params: purchasesParams, format: normalized }),
+              ).unwrap();
+              break;
+            }
+          }
+          if (isBankingReport) {
+            const bankingParams = buildBankingParams(
+              appliedFilters,
+              report.name,
+            );
+            const dispatchMap = {
+              "Reconciliation Status": exportReconciliationStatus,
+            };
+            const thunk = dispatchMap[report.name];
+            if (thunk) {
+              res = await dispatch(
+                thunk({ params: bankingParams, format: normalized }),
+              ).unwrap();
+              break;
+            }
+          }
+          if (isProjectsReport) {
+            const p = buildProjectsParams(appliedFilters, report.name);
+            const map = {
+              "Project Details": exportProjectDetails,
+              "Projects Cost Summary": exportProjectsCostSummary,
+              "Projects Revenue Summary": exportProjectsRevenueSummary,
+              "Projects Performance Summary": exportProjectsPerformanceSummary,
+            };
+            const thunk = map[report.name];
+            if (thunk) {
+              res = await dispatch(
+                thunk({ params: p, format: normalized }),
+              ).unwrap();
+              break;
+            }
+          }
+          if (isBudgetsReport) {
+            res = await dispatch(
+              exportBudgetVsActuals({
+                params: buildBudgetsParams(appliedFilters),
+                format: normalized,
+              }),
+            ).unwrap();
+            break;
+          }
+          if (isCurrencyReport) {
+            const map = {
+              "Realized Gain/Loss": exportRealizedGainOrLoss,
+              "Unrealized Gain/Loss": exportUnrealizedGainOrLoss,
+            };
+            const thunk = map[report.name];
+            if (thunk) {
+              res = await dispatch(
+                thunk({
+                  params: buildCurrencyParams(appliedFilters),
+                  format: normalized,
+                }),
+              ).unwrap();
+              break;
+            }
           }
           const endpoint = ACCOUNTANT_EXPORT_ENDPOINT_MAP[report.name];
           if (!endpoint) {
@@ -996,7 +2147,6 @@ const ReportViewer = ({
         }
       }
 
-      // Blob download
       const url = window.URL.createObjectURL(res.blob);
       const a = document.createElement("a");
       a.href = url;
@@ -1068,6 +2218,16 @@ const ReportViewer = ({
         return salesOrderDetailsData?.rows?.length || 0;
       case "Delivery Challan Details":
         return deliveryChallanDetailsData?.rows?.length || 0;
+      case "Quote Details":
+        return quoteDetailsData?.rows?.length || 0;
+      case "Quote Item Details":
+        return quoteItemDetailsData?.rows?.length || 0;
+      case "Customer Balance Summary":
+        return customerBalanceSummaryData?.rows?.length || 0;
+      case "Receivable Summary":
+        return receivableSummaryData?.rows?.length || 0;
+      case "Receivable Details":
+        return receivableDetailsData?.rows?.length || 0;
       case "Renewal Failures":
         return renewalFailuresData?.rows?.length || 0;
       case "Payments Received":
@@ -1080,6 +2240,70 @@ const ReportViewer = ({
         return report.category !== "Payables"
           ? refundHistoryData?.rows?.length || 0
           : 0;
+      case "Recurring Invoice Details":
+        return recurringInvoiceData?.rows?.length || 0;
+      case "Vendor Balance Summary":
+        return vendorBalanceSummaryData?.rows?.length || 0;
+      case "AP Aging Summary":
+        return apAgingSummaryData?.rows?.length || 0;
+      case "AP Aging Details":
+        return apAgingDetailsData?.rows?.length || 0;
+      case "Bill Details":
+        return billDetailsData?.rows?.length || 0;
+      case "Vendor Credit Details":
+        return vendorCreditDetailsData?.rows?.length || 0;
+      case "Payments Made":
+        return paymentsMadeData?.rows?.length || 0;
+      case "Refund History (Payables)":
+        return payablesRefundHistoryData?.rows?.length || 0;
+      case "Purchase Order Details":
+        return purchaseOrderDetailsData?.rows?.length || 0;
+      case "Purchase Orders by Vendor":
+        return purchaseOrdersByVendorData?.rows?.length || 0;
+      case "Purchase Order by Item":
+        return purchaseOrderByItemData?.rows?.length || 0;
+      case "Payable Summary":
+        return payableSummaryData?.rows?.length || 0;
+      case "Payable Details":
+        return payableDetailsData?.rows?.length || 0;
+      case "TDS Summary":
+        return tdsSummaryData?.rows?.length || 0;
+      case "TDS Receivable Summary":
+        return tdsReceivableSummaryData?.rows?.length || 0;
+      case "TCS Payable Summary":
+        return tcsPayableSummaryData?.rows?.length || 0;
+      case "Purchases by Vendor":
+        return purchasesByVendorData?.rows?.length || 0;
+      case "Purchases by Item":
+        return purchasesByItemData?.rows?.length || 0;
+      case "Expense Details":
+        return expenseDetailsData?.rows?.length || 0;
+      case "Expenses by Category":
+        return expensesByCategoryData?.rows?.length || 0;
+      case "Expenses by Customer":
+        return expensesByCustomerData?.rows?.length || 0;
+      case "Expenses by Project":
+        return expensesByProjectData?.rows?.length || 0;
+      case "Expenses by Employee":
+        return expensesByEmployeeData?.rows?.length || 0;
+      case "Billable Expense Details":
+        return billableExpenseDetailsData?.rows?.length || 0;
+      case "Reconciliation Status":
+        return reconciliationStatusData?.rows?.length || 0;
+      case "Project Details":
+        return projectDetailsData?.rows?.length || 0;
+      case "Projects Cost Summary":
+        return projectsCostSummaryData?.rows?.length || 0;
+      case "Projects Revenue Summary":
+        return projectsRevenueSummaryData?.rows?.length || 0;
+      case "Projects Performance Summary":
+        return projectsPerformanceSummaryData?.rows?.length || 0;
+      case "Budget vs Actuals":
+        return budgetVsActualsData?.rows?.length || 0;
+      case "Realized Gain/Loss":
+        return realizedGainOrLossData?.rows?.length || 0;
+      case "Unrealized Gain/Loss":
+        return unrealizedGainOrLossData?.rows?.length || 0;
       default:
         return 0;
     }
@@ -1090,7 +2314,7 @@ const ReportViewer = ({
       ? ["pdf", "xlsx"]
       : ["pdf", "xlsx", "csv"];
 
-  // --- Chart renderer (unchanged behavior) ---
+  // --- Chart renderer ---
   const renderChart = () => {
     if (reportLoading) {
       return (
@@ -1100,7 +2324,6 @@ const ReportViewer = ({
         </div>
       );
     }
-
     if (chartBars.length === 0) {
       return (
         <div className="h-64 sm:h-80 flex items-center justify-center border-b border-l border-gray-200 dark:border-gray-700 text-xs text-gray-500 dark:text-gray-400">
@@ -1108,7 +2331,6 @@ const ReportViewer = ({
         </div>
       );
     }
-
     if (chartType === "bar") {
       return (
         <div className="h-64 sm:h-80 relative flex items-end border-b border-l border-gray-200 dark:border-gray-700 pb-6 pl-8 pt-4">
@@ -1117,7 +2339,6 @@ const ReportViewer = ({
             {minVal < 0 && <span>0</span>}
             {minVal < 0 && <span>{fmtChartNum(minVal)}</span>}
           </div>
-
           {minVal < 0 && (
             <div
               className="absolute left-0 right-0 border-t border-dashed border-gray-300 dark:border-gray-600 z-0"
@@ -1126,12 +2347,10 @@ const ReportViewer = ({
               }}
             />
           )}
-
           <div className="w-full h-full flex items-end justify-around gap-2 z-10">
             {chartBars.map((bar, idx) => {
               const isNeg = bar.value < 0;
               const pct = Math.max(2, (Math.abs(bar.value) / maxAbsVal) * 100);
-
               return (
                 <div
                   key={idx}
@@ -1159,16 +2378,13 @@ const ReportViewer = ({
         </div>
       );
     }
-
     if (chartType === "line") {
       const hasNegative = minVal < 0;
       const paddingY = 10;
       const chartHeight = 100 - paddingY * 2;
-
       const points = chartBars.map((bar, idx) => {
         const xPct =
           chartBars.length === 1 ? 50 : (idx / (chartBars.length - 1)) * 100;
-
         let yPct;
         if (hasNegative) {
           const range = maxVal - minVal || 1;
@@ -1176,18 +2392,14 @@ const ReportViewer = ({
         } else {
           yPct = 100 - paddingY - (bar.value / (maxVal || 1)) * chartHeight;
         }
-
         return { x: xPct, y: yPct, value: bar.value, label: bar.label };
       });
-
       const polylinePoints = points.map((p) => `${p.x},${p.y}`).join(" ");
-
       let zeroLineY = 100 - paddingY;
       if (hasNegative) {
         const range = maxVal - minVal || 1;
         zeroLineY = paddingY + (maxVal / range) * chartHeight;
       }
-
       return (
         <div className="h-64 sm:h-80 relative pl-8 pb-6 pt-4">
           <div className="absolute left-0 top-4 bottom-6 flex flex-col justify-between text-[10px] text-gray-400">
@@ -1195,7 +2407,6 @@ const ReportViewer = ({
             {hasNegative && <span>0</span>}
             {hasNegative && <span>{fmtChartNum(minVal)}</span>}
           </div>
-
           <div className="w-full h-full relative border-b border-l border-gray-200 dark:border-gray-700">
             <svg
               className="w-full h-full overflow-visible"
@@ -1213,7 +2424,6 @@ const ReportViewer = ({
                   strokeDasharray="2"
                 />
               )}
-
               <polyline
                 points={polylinePoints}
                 fill="none"
@@ -1223,7 +2433,6 @@ const ReportViewer = ({
                 strokeLinejoin="round"
                 strokeLinecap="round"
               />
-
               {points.map((p, idx) => (
                 <g key={idx} className="group cursor-pointer">
                   <circle
@@ -1247,7 +2456,6 @@ const ReportViewer = ({
                 </g>
               ))}
             </svg>
-
             <div className="absolute -bottom-6 left-0 w-full text-[10px] text-gray-500">
               {points.map((p, idx) => (
                 <span
@@ -1284,7 +2492,6 @@ const ReportViewer = ({
                 </span>
               </div>
             </div>
-
             <div className="relative">
               <button className="inline-flex items-center gap-2 px-3 py-1.5 text-xs font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-600 rounded-lg transition-colors">
                 {chartType === "bar" ? (
@@ -1305,13 +2512,11 @@ const ReportViewer = ({
               </select>
             </div>
           </div>
-
           {renderChart()}
         </div>
       );
     }
 
-    // Route to specific table components
     switch (report.name) {
       case "Profit and Loss":
         return <ProfitAndLossReport />;
@@ -1361,6 +2566,16 @@ const ReportViewer = ({
         return <SalesOrderDetailsReport />;
       case "Delivery Challan Details":
         return <DeliveryChallanDetailsReport />;
+      case "Quote Details":
+        return <QuoteDetailsReport />;
+      case "Quote Item Details":
+        return <QuoteItemDetailsReport />;
+      case "Customer Balance Summary":
+        return <CustomerBalanceSummaryReport />;
+      case "Receivable Summary":
+        return <ReceivableSummaryReport />;
+      case "Receivable Details":
+        return <ReceivableDetailsReport />;
       case "Renewal Failures":
         return <RenewalFailuresReport />;
       case "Payments Received":
@@ -1374,11 +2589,74 @@ const ReportViewer = ({
           return <RefundHistoryReport />;
         }
         break;
+      case "Recurring Invoice Details":
+        return <RecurringInvoiceDetailsReport />;
+      case "Vendor Balance Summary":
+        return <VendorBalanceSummaryReport />;
+      case "AP Aging Summary":
+        return <ApAgingSummaryReport />;
+      case "AP Aging Details":
+        return <ApAgingDetailsReport />;
+      case "Bill Details":
+        return <BillDetailsReport />;
+      case "Vendor Credit Details":
+        return <VendorCreditDetailsReport />;
+      case "Payments Made":
+        return <PaymentsMadeReport />;
+      case "Refund History (Payables)":
+        return <PayablesRefundHistoryReport />;
+      case "Purchase Order Details":
+        return <PurchaseOrderDetailsReport />;
+      case "Purchase Orders by Vendor":
+        return <PurchaseOrdersByVendorReport />;
+      case "Purchase Order by Item":
+        return <PurchaseOrderByItemReport />;
+      case "Payable Summary":
+        return <PayableSummaryReport />;
+      case "Payable Details":
+        return <PayableDetailsReport />;
+      case "TDS Summary":
+        return <TdsSummaryReport />;
+      case "TDS Receivable Summary":
+        return <TdsReceivableSummaryReport />;
+      case "TCS Payable Summary":
+        return <TcsPayableSummaryReport />;
+      case "Purchases by Vendor":
+        return <PurchasesByVendorReport />;
+      case "Purchases by Item":
+        return <PurchasesByItemReport />;
+      case "Expense Details":
+        return <ExpenseDetailsReport />;
+      case "Expenses by Category":
+        return <ExpensesByCategoryReport />;
+      case "Expenses by Customer":
+        return <ExpensesByCustomerReport />;
+      case "Expenses by Project":
+        return <ExpensesByProjectReport />;
+      case "Expenses by Employee":
+        return <ExpensesByEmployeeReport />;
+      case "Billable Expense Details":
+        return <BillableExpenseDetailsReport />;
+      case "Reconciliation Status":
+        return <ReconciliationStatusReport />;
+      case "Project Details":
+        return <ProjectDetailsReport />;
+      case "Projects Cost Summary":
+        return <ProjectsCostSummaryReport />;
+      case "Projects Revenue Summary":
+        return <ProjectsRevenueSummaryReport />;
+      case "Projects Performance Summary":
+        return <ProjectsPerformanceSummaryReport />;
+      case "Budget vs Actuals":
+        return <BudgetVsActualsReport />;
+      case "Realized Gain/Loss":
+        return <RealizedGainOrLossReport />;
+      case "Unrealized Gain/Loss":
+        return <UnrealizedGainOrLossReport />;
       default:
         break;
     }
 
-    // Fallback for generic static reports
     if (reportType === "vertical_statement") {
       return (
         <div className="max-w-4xl mx-auto overflow-x-auto">
@@ -1499,7 +2777,6 @@ const ReportViewer = ({
     return null;
   };
 
-  // Gather options for dropdowns
   const dateRangeOptions = currentOptions?.date_ranges || [
     { value: "this_month", label: "This month" },
   ];
@@ -1512,7 +2789,6 @@ const ReportViewer = ({
 
   return (
     <div className="w-full overflow-x-hidden">
-      {/* Header */}
       <div className="flex flex-wrap justify-between items-start mb-4 md:mb-6 gap-3">
         <div>
           <h1 className="text-xl md:text-2xl font-semibold text-gray-900 dark:text-gray-100">
@@ -1545,7 +2821,6 @@ const ReportViewer = ({
         </div>
       </div>
 
-      {/* Filters bar */}
       <Card className="mb-4 md:mb-6">
         <div className="p-3 md:p-4 flex flex-wrap items-end gap-3">
           <div className="flex items-center gap-1.5 text-xs font-medium text-gray-500 dark:text-gray-400 mb-1 w-full md:w-auto">
@@ -1568,20 +2843,28 @@ const ReportViewer = ({
           {!isSalesReport &&
             !isReceivablesReport &&
             !isRetentionReport &&
-            !isPaymentsReceivedReport && (
-            <div className="flex-1 min-w-[160px]">
-              <label className="block text-[11px] text-gray-500 mb-1">
-                Basis
-              </label>
-              <SearchableSelect
-                value={draftFilters.reportBasis}
-                onChange={(v) => handleDraftFilterChange("reportBasis", v)}
-                options={basisOptions.map((o) =>
-                  typeof o === "string" ? { value: o, label: o } : o,
-                )}
-              />
-            </div>
-          )}
+            !isPaymentsReceivedReport &&
+            !isRecurringInvoiceReport &&
+            !isPayablesReport &&
+            !isTaxesReport &&
+            !isPurchasesReport &&
+            !isBankingReport &&
+            !isProjectsReport &&
+            !isBudgetsReport &&
+            !isCurrencyReport && (
+              <div className="flex-1 min-w-[160px]">
+                <label className="block text-[11px] text-gray-500 mb-1">
+                  Basis
+                </label>
+                <SearchableSelect
+                  value={draftFilters.reportBasis}
+                  onChange={(v) => handleDraftFilterChange("reportBasis", v)}
+                  options={basisOptions.map((o) =>
+                    typeof o === "string" ? { value: o, label: o } : o,
+                  )}
+                />
+              </div>
+            )}
 
           {report.name === "Sales Summary" && (
             <div className="flex-1 min-w-[160px]">
@@ -1609,20 +2892,28 @@ const ReportViewer = ({
           {report.name !== "Sales Channel Integrations Sync Summary" &&
             !isReceivablesReport &&
             !isRetentionReport &&
-            !isPaymentsReceivedReport && (
-            <div className="flex-1 min-w-[160px]">
-              <label className="block text-[11px] text-gray-500 mb-1">
-                Compare with
-              </label>
-              <SearchableSelect
-                value={draftFilters.compareWith}
-                onChange={(v) => handleDraftFilterChange("compareWith", v)}
-                options={compareOptions.map((o) =>
-                  typeof o === "string" ? { value: o, label: o } : o,
-                )}
-              />
-            </div>
-          )}
+            !isPaymentsReceivedReport &&
+            !isRecurringInvoiceReport &&
+            !isPayablesReport &&
+            !isTaxesReport &&
+            !isPurchasesReport &&
+            !isBankingReport &&
+            !isProjectsReport &&
+            !isBudgetsReport &&
+            !isCurrencyReport && (
+              <div className="flex-1 min-w-[160px]">
+                <label className="block text-[11px] text-gray-500 mb-1">
+                  Compare with
+                </label>
+                <SearchableSelect
+                  value={draftFilters.compareWith}
+                  onChange={(v) => handleDraftFilterChange("compareWith", v)}
+                  options={compareOptions.map((o) =>
+                    typeof o === "string" ? { value: o, label: o } : o,
+                  )}
+                />
+              </div>
+            )}
 
           {isAgingReport && (
             <div className="flex-1 min-w-[160px]">
@@ -1638,6 +2929,75 @@ const ReportViewer = ({
                 ]}
               />
             </div>
+          )}
+
+          {isRecurringInvoiceReport && (
+            <>
+              <div className="flex-1 min-w-[160px]">
+                <label className="block text-[11px] text-gray-500 mb-1">
+                  Status
+                </label>
+                <SearchableSelect
+                  value={draftFilters.status || ""}
+                  onChange={(v) => handleDraftFilterChange("status", v)}
+                  options={[
+                    { value: "", label: "All Statuses" },
+                    ...(currentOptions?.statuses || []).map((o) =>
+                      typeof o === "string" ? { value: o, label: o } : o,
+                    ),
+                  ]}
+                />
+              </div>
+              <div className="flex-1 min-w-[160px]">
+                <label className="block text-[11px] text-gray-500 mb-1">
+                  Frequency
+                </label>
+                <SearchableSelect
+                  value={draftFilters.frequency || ""}
+                  onChange={(v) => handleDraftFilterChange("frequency", v)}
+                  options={[
+                    { value: "", label: "All Frequencies" },
+                    ...(currentOptions?.frequencies || []).map((o) =>
+                      typeof o === "string" ? { value: o, label: o } : o,
+                    ),
+                  ]}
+                />
+              </div>
+              <div className="flex-1 min-w-[160px]">
+                <label className="block text-[11px] text-gray-500 mb-1">
+                  Group by
+                </label>
+                <SearchableSelect
+                  value={draftFilters.groupBy || "none"}
+                  onChange={(v) => handleDraftFilterChange("groupBy", v)}
+                  options={(
+                    currentOptions?.group_by_options || [
+                      { value: "none", label: "None" },
+                      { value: "customer", label: "Customer" },
+                      { value: "status", label: "Status" },
+                      { value: "frequency", label: "Frequency" },
+                      { value: "month", label: "Month" },
+                    ]
+                  ).map((o) =>
+                    typeof o === "string" ? { value: o, label: o } : o,
+                  )}
+                />
+              </div>
+              <div className="flex-1 min-w-[160px]">
+                <label className="block text-[11px] text-gray-500 mb-1">
+                  Search
+                </label>
+                <input
+                  type="text"
+                  value={draftFilters.search || ""}
+                  onChange={(e) =>
+                    handleDraftFilterChange("search", e.target.value)
+                  }
+                  placeholder="Search..."
+                  className="w-full px-3 py-1.5 text-xs md:text-sm bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg text-gray-800 dark:text-gray-200 focus:outline-none focus:ring-2 focus:ring-green-500/30"
+                />
+              </div>
+            </>
           )}
 
           {isReceivablesReport && (
@@ -1715,30 +3075,29 @@ const ReportViewer = ({
             </div>
           )}
 
-          {(isPaymentsReceivedReport &&
+          {isPaymentsReceivedReport &&
             (report.name === "Payments Received" ||
               (report.name === "Refund History" &&
-                report.category !== "Payables"))) && (
-            <div className="flex-1 min-w-[160px]">
-              <label className="block text-[11px] text-gray-500 mb-1">
-                Payment Mode
-              </label>
-              <SearchableSelect
-                value={draftFilters.paymentMode || ""}
-                onChange={(v) => handleDraftFilterChange("paymentMode", v)}
-                options={[
-                  { value: "", label: "All Modes" },
-                  ...(currentOptions?.payment_modes || []).map((o) =>
-                    typeof o === "string" ? { value: o, label: o } : o,
-                  ),
-                ]}
-              />
-            </div>
-          )}
+                report.category !== "Payables")) && (
+              <div className="flex-1 min-w-[160px]">
+                <label className="block text-[11px] text-gray-500 mb-1">
+                  Payment Mode
+                </label>
+                <SearchableSelect
+                  value={draftFilters.paymentMode || ""}
+                  onChange={(v) => handleDraftFilterChange("paymentMode", v)}
+                  options={[
+                    { value: "", label: "All Modes" },
+                    ...(currentOptions?.payment_modes || []).map((o) =>
+                      typeof o === "string" ? { value: o, label: o } : o,
+                    ),
+                  ]}
+                />
+              </div>
+            )}
 
           {(isRetentionReport ||
-            (isPaymentsReceivedReport &&
-              report.name !== "Time to Get Paid")) &&
+            (isPaymentsReceivedReport && report.name !== "Time to Get Paid")) &&
             currentOptions?.group_by_options && (
               <div className="flex-1 min-w-[160px]">
                 <label className="block text-[11px] text-gray-500 mb-1">
@@ -1821,7 +3180,6 @@ const ReportViewer = ({
         </div>
       </Card>
 
-      {/* ADDED: Table / Chart Toggler */}
       {hasChartData && (
         <div className="flex items-center gap-4 mb-3 border-b border-gray-200 dark:border-gray-700">
           <button
@@ -1847,10 +3205,8 @@ const ReportViewer = ({
         </div>
       )}
 
-      {/* Report content */}
       <Card className="p-3 md:p-5">{renderReportContent()}</Card>
 
-      {/* Export Modal */}
       {isExportModalOpen && (
         <ExportModal
           isOpen={isExportModalOpen}
