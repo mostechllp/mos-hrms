@@ -11,11 +11,12 @@ import {
 } from "../../../store/slices/accounts/budgetsSlice";
 import {
   X,
+  Plus,
+  Minus,
   ChevronRight,
   Sparkles,
   AlertCircle,
   Loader2,
-  Check,
 } from "lucide-react";
 import SearchableSelect from "../../../../components/common/SearchableSelect";
 
@@ -52,15 +53,85 @@ const Card = ({ title, description, children, className = "" }) => (
   </section>
 );
 
-const isBalanceSheetCategory = (category = "") => {
-  const lower = category.toLowerCase();
-  return (
-    lower.includes("asset") ||
-    lower.includes("liability") ||
-    lower.includes("equity") ||
-    lower.includes("bank") ||
-    lower.includes("cash")
+const AccountChipPicker = ({ label, accounts, selectedIds, onAdd, onRemove, loading }) => {
+  const selectedAccounts = useMemo(
+    () => accounts.filter((a) => selectedIds.includes(Number(a.id))),
+    [accounts, selectedIds]
   );
+
+  const availableOptions = useMemo(
+    () =>
+      accounts
+        .filter((a) => !selectedIds.includes(Number(a.id)))
+        .map((a) => ({
+          value: String(a.id),
+          label: a.code ? `${a.code} — ${a.name}` : a.name,
+        })),
+    [accounts, selectedIds]
+  );
+
+  return (
+    <div className="flex flex-col gap-2">
+      <label className="text-xs font-medium text-gray-600 dark:text-gray-300">{label}</label>
+
+      {selectedAccounts.length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {selectedAccounts.map((acc) => (
+            <span
+              key={acc.id}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-green-100 dark:bg-green-900/30 text-green-800 dark:text-green-300 border border-green-200 dark:border-green-800/60"
+            >
+              <span>{acc.name}</span>
+              <button
+                type="button"
+                onClick={() => onRemove(acc.id)}
+                className="text-green-600 dark:text-green-400 hover:text-red-500 transition-colors"
+                aria-label={`Remove ${acc.name}`}
+              >
+                <X size={12} />
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
+
+      <SearchableSelect
+        value=""
+        onChange={(val) => {
+          if (val) onAdd(Number(val));
+        }}
+        loading={loading}
+        clearable={false}
+        placeholder="+ Add accounts"
+        searchPlaceholder={`Search ${label.toLowerCase()}…`}
+        emptyMessage="No more accounts available"
+        options={availableOptions}
+      />
+    </div>
+  );
+};
+
+const classifyAccountBucket = (groupCategory = "", account = {}) => {
+  const text = `${groupCategory} ${account.category || ""} ${account.type || ""}`.toLowerCase();
+  if (text.includes("income") || text.includes("revenue")) return "income";
+  if (text.includes("expense") || text.includes("cost of goods") || text.includes("cogs")) {
+    return "expense";
+  }
+  if (
+    text.includes("asset") ||
+    text.includes("cash") ||
+    text.includes("bank") ||
+    text.includes("receivable") ||
+    text.includes("stock") ||
+    text.includes("inventory")
+  ) {
+    return "asset";
+  }
+  if (text.includes("liability") || text.includes("payable") || text.includes("credit card")) {
+    return "liability";
+  }
+  if (text.includes("equity") || text.includes("capital")) return "equity";
+  return null;
 };
 
 /* ---------- page ---------- */
@@ -99,7 +170,9 @@ const BudgetForm = () => {
 
   useEffect(() => {
     if (!isEdit && formOptions.fiscalYears?.length && !formData.fiscalYear) {
-      setFormData((prev) => ({ ...prev, fiscalYear: formOptions.fiscalYears[0] }));
+      const first = formOptions.fiscalYears[0];
+      const val = typeof first === "string" ? first : first?.value || "";
+      if (val) setFormData((prev) => ({ ...prev, fiscalYear: val }));
     }
   }, [isEdit, formOptions.fiscalYears, formData.fiscalYear]);
 
@@ -117,33 +190,51 @@ const BudgetForm = () => {
 
   const setField = (key, value) => setFormData((prev) => ({ ...prev, [key]: value }));
 
-  const visibleGroups = useMemo(() => {
-    const groups = formOptions.groupedAccounts || [];
-    if (formData.includeBalanceSheet) return groups;
-    return groups.filter((g) => !isBalanceSheetCategory(g.category));
-  }, [formOptions.groupedAccounts, formData.includeBalanceSheet]);
+  // Group & deduplicate accounts into Income, Expense, Asset, Liability, Equity
+  const buckets = useMemo(() => {
+    const result = {
+      income: [],
+      expense: [],
+      asset: [],
+      liability: [],
+      equity: [],
+    };
+    const seenIds = new Set();
+    const seenNames = new Set();
 
-  const toggleAccount = (accountId) => {
-    const numId = Number(accountId);
-    setFormData((prev) => {
-      const exists = prev.accountIds.includes(numId);
-      return {
-        ...prev,
-        accountIds: exists
-          ? prev.accountIds.filter((x) => x !== numId)
-          : [...prev.accountIds, numId],
-      };
+    (formOptions.groupedAccounts || []).forEach((group) => {
+      const cat = String(group.category || "").toLowerCase();
+      if (cat === "all") return; // skip duplicate "all" bucket
+      (group.accounts || []).forEach((acc) => {
+        const numId = Number(acc.id);
+        const nameKey = `${(acc.code || "").trim().toLowerCase()}::${(acc.name || "").trim().toLowerCase()}`;
+        if (!numId || seenIds.has(numId) || seenNames.has(nameKey)) return;
+        const bucket = classifyAccountBucket(group.category, acc);
+        if (bucket && result[bucket]) {
+          seenIds.add(numId);
+          seenNames.add(nameKey);
+          result[bucket].push(acc);
+        }
+      });
     });
+
+    return result;
+  }, [formOptions.groupedAccounts]);
+
+  const addAccount = (accountId) => {
+    const numId = Number(accountId);
+    setFormData((prev) =>
+      prev.accountIds.includes(numId)
+        ? prev
+        : { ...prev, accountIds: [...prev.accountIds, numId] }
+    );
   };
 
-  const toggleCategory = (accounts) => {
-    const ids = accounts.map((a) => Number(a.id));
-    const allSelected = ids.every((aid) => formData.accountIds.includes(aid));
+  const removeAccount = (accountId) => {
+    const numId = Number(accountId);
     setFormData((prev) => ({
       ...prev,
-      accountIds: allSelected
-        ? prev.accountIds.filter((x) => !ids.includes(x))
-        : Array.from(new Set([...prev.accountIds, ...ids])),
+      accountIds: prev.accountIds.filter((x) => x !== numId),
     }));
   };
 
@@ -159,12 +250,31 @@ const BudgetForm = () => {
       return;
     }
 
+    const payload = {
+      ...formData,
+      incomeAccounts: buckets.income
+        .map((a) => Number(a.id))
+        .filter((aid) => formData.accountIds.includes(aid)),
+      expenseAccounts: buckets.expense
+        .map((a) => Number(a.id))
+        .filter((aid) => formData.accountIds.includes(aid)),
+      assetAccounts: buckets.asset
+        .map((a) => Number(a.id))
+        .filter((aid) => formData.accountIds.includes(aid)),
+      liabilityAccounts: buckets.liability
+        .map((a) => Number(a.id))
+        .filter((aid) => formData.accountIds.includes(aid)),
+      equityAccounts: buckets.equity
+        .map((a) => Number(a.id))
+        .filter((aid) => formData.accountIds.includes(aid)),
+    };
+
     try {
       let saved;
       if (isEdit) {
-        saved = await dispatch(updateBudget({ id, formData })).unwrap();
+        saved = await dispatch(updateBudget({ id, formData: payload })).unwrap();
       } else {
-        saved = await dispatch(createBudget(formData)).unwrap();
+        saved = await dispatch(createBudget(payload)).unwrap();
       }
       if (saved?.id) {
         navigate(`/admin/accounts/accountant/budgets/${saved.id}`);
@@ -178,15 +288,17 @@ const BudgetForm = () => {
     }
   };
 
-  const fiscalYears =
+  const fiscalYears = (
     formOptions.fiscalYears?.length > 0
       ? formOptions.fiscalYears
-      : ["Apr 2026 - Mar 2027", "Apr 2025 - Mar 2026"];
+      : ["Apr 2026 - Mar 2027", "Apr 2025 - Mar 2026"]
+  ).map((fy) => (typeof fy === "string" ? { value: fy, label: fy } : fy));
 
-  const periods =
+  const periods = (
     formOptions.periods?.length > 0
       ? formOptions.periods
-      : ["Monthly", "Quarterly", "Half-Yearly", "Yearly"];
+      : ["Monthly", "Quarterly", "Half-Yearly", "Yearly"]
+  ).map((p) => (typeof p === "string" ? { value: p, label: p } : p));
 
   return (
     <div className="w-full overflow-x-hidden pb-24">
@@ -276,7 +388,7 @@ const BudgetForm = () => {
                   value={formData.fiscalYear}
                   onChange={(val) => setField("fiscalYear", val)}
                   clearable={false}
-                  options={fiscalYears.map((fy) => ({ value: fy, label: fy }))}
+                  options={fiscalYears}
                 />
               </Field>
 
@@ -285,94 +397,82 @@ const BudgetForm = () => {
                   value={formData.period}
                   onChange={(val) => setField("period", val)}
                   clearable={false}
-                  options={periods.map((p) => ({ value: p, label: p }))}
+                  options={periods}
                 />
               </Field>
             </div>
           </Card>
 
-          {/* Accounts selection */}
+          {/* Income & Expense accounts */}
           <Card
-            title="Accounts"
-            description={`Select the accounts to forecast in this budget (${formData.accountIds.length} selected)`}
+            title="Income and expense accounts"
+            description="Select the accounts to forecast in this budget"
           >
-            <div className="mb-4 pb-3 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between flex-wrap gap-2">
-              <label className="inline-flex items-center gap-2 text-xs md:text-[12.5px] font-medium text-gray-700 dark:text-gray-200 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={formData.includeBalanceSheet}
-                  onChange={(e) => setField("includeBalanceSheet", e.target.checked)}
-                  className="rounded border-gray-300 dark:border-gray-600 text-green-500 focus:ring-green-400"
-                />
-                Include asset, liability, and equity accounts
-              </label>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-x-5 gap-y-4">
+              <AccountChipPicker
+                label="Income accounts"
+                accounts={buckets.income}
+                selectedIds={formData.accountIds}
+                onAdd={addAccount}
+                onRemove={removeAccount}
+                loading={loadingOptions}
+              />
+
+              <AccountChipPicker
+                label="Expense accounts"
+                accounts={buckets.expense}
+                selectedIds={formData.accountIds}
+                onAdd={addAccount}
+                onRemove={removeAccount}
+                loading={loadingOptions}
+              />
             </div>
 
-            {loadingOptions ? (
-              <div className="py-8 text-center text-xs text-gray-500">
-                <span className="inline-flex items-center gap-2">
-                  <Loader2 size={14} className="animate-spin" /> Loading accounts…
+            <div className="mt-5 pt-4 border-t border-gray-200 dark:border-gray-700">
+              <button
+                type="button"
+                onClick={() =>
+                  setField("includeBalanceSheet", !formData.includeBalanceSheet)
+                }
+                className="inline-flex items-center gap-2 px-3 py-1.5 text-xs md:text-[12.5px] font-medium text-gray-700 dark:text-gray-200 rounded-full hover:bg-green-50 dark:hover:bg-green-900/20 transition-colors"
+              >
+                <span className="w-5 h-5 rounded-full bg-green-500 text-white flex items-center justify-center">
+                  {formData.includeBalanceSheet ? <Minus size={11} /> : <Plus size={11} />}
                 </span>
-              </div>
-            ) : visibleGroups.length === 0 ? (
-              <p className="text-xs text-gray-500">No active accounts available.</p>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {visibleGroups.map((group) => {
-                  const accounts = group.accounts || [];
-                  const allSelected =
-                    accounts.length > 0 &&
-                    accounts.every((a) => formData.accountIds.includes(Number(a.id)));
-                  return (
-                    <div
-                      key={group.category}
-                      className="border border-gray-200 dark:border-gray-700 rounded-xl p-3.5"
-                    >
-                      <div className="flex items-center justify-between mb-2.5 pb-2 border-b border-gray-100 dark:border-gray-700/60">
-                        <span className="text-xs font-semibold text-gray-800 dark:text-gray-100">
-                          {group.category}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => toggleCategory(accounts)}
-                          className="text-[11px] font-medium text-green-600 dark:text-green-400 hover:underline"
-                        >
-                          {allSelected ? "Deselect all" : "Select all"}
-                        </button>
-                      </div>
-                      <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
-                        {accounts.map((acc) => {
-                          const checked = formData.accountIds.includes(Number(acc.id));
-                          return (
-                            <label
-                              key={acc.id}
-                              className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs cursor-pointer transition-colors ${
-                                checked
-                                  ? "bg-green-50 dark:bg-green-900/20 text-green-800 dark:text-green-200"
-                                  : "hover:bg-gray-50 dark:hover:bg-gray-700/40 text-gray-700 dark:text-gray-300"
-                              }`}
-                            >
-                              <span className="flex items-center gap-2 min-w-0">
-                                <input
-                                  type="checkbox"
-                                  checked={checked}
-                                  onChange={() => toggleAccount(acc.id)}
-                                  className="rounded border-gray-300 dark:border-gray-600 text-green-500 focus:ring-green-400"
-                                />
-                                <span className="truncate">
-                                  {acc.code ? `${acc.code} — ${acc.name}` : acc.name}
-                                </span>
-                              </span>
-                              {checked && <Check size={12} className="text-green-500 shrink-0" />}
-                            </label>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
+                {formData.includeBalanceSheet
+                  ? "Hide asset, liability, and equity accounts"
+                  : "Include asset, liability, and equity accounts"}
+              </button>
+
+              {formData.includeBalanceSheet && (
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-x-5 gap-y-4 mt-4">
+                  <AccountChipPicker
+                    label="Asset accounts"
+                    accounts={buckets.asset}
+                    selectedIds={formData.accountIds}
+                    onAdd={addAccount}
+                    onRemove={removeAccount}
+                    loading={loadingOptions}
+                  />
+                  <AccountChipPicker
+                    label="Liability accounts"
+                    accounts={buckets.liability}
+                    selectedIds={formData.accountIds}
+                    onAdd={addAccount}
+                    onRemove={removeAccount}
+                    loading={loadingOptions}
+                  />
+                  <AccountChipPicker
+                    label="Equity accounts"
+                    accounts={buckets.equity}
+                    selectedIds={formData.accountIds}
+                    onAdd={addAccount}
+                    onRemove={removeAccount}
+                    loading={loadingOptions}
+                  />
+                </div>
+              )}
+            </div>
           </Card>
 
           {/* Footer actions */}

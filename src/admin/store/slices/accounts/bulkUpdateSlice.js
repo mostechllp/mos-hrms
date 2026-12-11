@@ -19,6 +19,22 @@ const normalizeAccount = (a) => ({
   category: a.category ?? a.account_category ?? "",
 });
 
+const dedupeAccounts = (list = []) => {
+  const seenIds = new Set();
+  const seenNames = new Set();
+  const out = [];
+  list.forEach((raw) => {
+    const a = normalizeAccount(raw);
+    const idKey = String(a.id ?? "");
+    const nameKey = `${a.code.trim().toLowerCase()}::${a.name.trim().toLowerCase()}`;
+    if (!idKey || seenIds.has(idKey) || seenNames.has(nameKey)) return;
+    seenIds.add(idKey);
+    seenNames.add(nameKey);
+    out.push(a);
+  });
+  return out;
+};
+
 const normalizeContact = (c, defaultType = "") => ({
   id: c.id,
   name: c.name ?? c.display_name ?? c.company_name ?? "",
@@ -66,7 +82,7 @@ export const fetchBulkUpdateFormOptions = createAsyncThunk(
       const { data } = await apiClient.get(`${BASE}/form-options`);
       const payload = data?.data ?? data ?? {};
 
-      const accounts = (payload.accounts ?? []).map(normalizeAccount);
+      const accounts = dedupeAccounts(payload.accounts ?? []);
 
       let contacts = [];
       if (Array.isArray(payload.contacts)) {
@@ -126,9 +142,9 @@ export const filterBulkTransactions = createAsyncThunk(
             : Array.isArray(root.data)
               ? root.data
               : [];
-      const destinationAccounts = (
+      const destinationAccounts = dedupeAccounts(
         root.destination_accounts ?? root.destinationAccounts ?? []
-      ).map(normalizeAccount);
+      );
 
       return {
         matches: rawMatches.map(normalizeMatch),
@@ -143,9 +159,11 @@ export const filterBulkTransactions = createAsyncThunk(
 // 3. POST /accounts/bulk-update/execute
 export const executeBulkUpdate = createAsyncThunk(
   "bulkUpdate/execute",
-  async ({ destinationAccountId, items }, { rejectWithValue }) => {
+  async ({ destinationAccountId, sourceAccountId, items }, { rejectWithValue }) => {
     const payload = {
+      ...(sourceAccountId ? { source_account_id: Number(sourceAccountId) } : {}),
       destination_account_id: Number(destinationAccountId),
+      transactions: items,
       items,
       transaction_ids: items.map((i) => i.id ?? i.transaction_id),
     };
