@@ -169,6 +169,12 @@ import {
   exportProjectsCostSummary,
   exportProjectsRevenueSummary,
   exportProjectsPerformanceSummary,
+  fetchTimesheetDetails,
+  fetchTimesheetProfitabilitySummary,
+  fetchProjectSummary,
+  exportTimesheetDetails,
+  exportTimesheetProfitabilitySummary,
+  exportProjectSummary,
   // budgets
   fetchBudgetsFormOptions,
   fetchBudgetVsActuals,
@@ -179,6 +185,37 @@ import {
   fetchUnrealizedGainOrLoss,
   exportRealizedGainOrLoss,
   exportUnrealizedGainOrLoss,
+  // activity
+  fetchActivityFormOptions,
+  fetchSystemMails,
+  fetchActivityLogs,
+  fetchExceptionReport,
+  fetchPortalActivities,
+  fetchCustomerReviews,
+  fetchApiUsage,
+  exportSystemMails,
+  exportActivityLogs,
+  exportExceptionReport,
+  exportPortalActivities,
+  exportCustomerReviews,
+  exportApiUsage,
+  // automation
+  fetchAutomationFormOptions,
+  fetchScheduledDateWorkflowRules,
+  fetchScheduledTimeWorkflowActions,
+  fetchWorkflowExecutionLogs,
+  exportScheduledDateWorkflowRules,
+  exportScheduledTimeWorkflowActions,
+  exportWorkflowExecutionLogs,
+  // accountant additions
+  fetchAccountTransactions,
+  fetchAccountTypeTransactions,
+  fetchDayBook,
+  fetchJournalReport,
+  exportAccountTransactions,
+  exportAccountTypeTransactions,
+  exportDayBook,
+  exportJournalReport,
 } from "../../../store/slices/accounts/reportsSlice";
 import ProfitAndLossReport from "./ProfitAndLossReport";
 import AccountTypeSummaryReport from "./AccountTypeSummaryReport";
@@ -246,6 +283,22 @@ import ProjectsPerformanceSummaryReport from "./ProjectsPerformanceSummaryReport
 import BudgetVsActualsReport from "./BudgetVsActualsReport";
 import RealizedGainOrLossReport from "./RealizedGainOrLossReport";
 import UnrealizedGainOrLossReport from "./UnrealizedGainOrLossReport";
+import TimesheetDetailsReport from "./TimesheetDetailsReport";
+import TimesheetProfitabilitySummaryReport from "./TimesheetProfitabilitySummaryReport";
+import ProjectSummaryReport from "./ProjectSummaryReport";
+import SystemMailsReport from "./SystemMailsReport";
+import ActivityLogsReport from "./ActivityLogsReport";
+import ExceptionReport from "./ExceptionReport";
+import PortalActivitiesReport from "./PortalActivitiesReport";
+import CustomerReviewsReport from "./CustomerReviewsReport";
+import ApiUsageReport from "./ApiUsageReport";
+import ScheduledDateWorkflowRulesReport from "./ScheduledDateWorkflowRulesReport";
+import ScheduledTimeWorkflowActionsReport from "./ScheduledTimeWorkflowActionsReport";
+import WorkflowExecutionLogsReport from "./WorkflowExecutionLogsReport";
+import AccountTransactionsReport from "./AccountTransactionsReport";
+import AccountTypeTransactionsReport from "./AccountTypeTransactionsReport";
+import DayBookReport from "./DayBookReport";
+import JournalReport from "./JournalReport";
 
 const GhostBtn = ({ children, className = "", ...props }) => (
   <button
@@ -329,6 +382,10 @@ const ACCOUNTANT_EXPORT_ENDPOINT_MAP = {
   "General Ledger": "general-ledger",
   "Detailed General Ledger": "detailed-general-ledger",
   "Trial Balance": "trial-balance",
+  "Account Transactions": "account-transactions",
+  "Account Type Transactions": "account-type-transactions",
+  "Day Book": "day-book",
+  "Journal Report": "journal-report",
 };
 
 // Sales reports (endpoint slug for exportSalesReport)
@@ -413,6 +470,9 @@ const PROJECTS_EXPORT_SLUG_MAP = {
   "Projects Cost Summary": "projects-cost-summary",
   "Projects Revenue Summary": "projects-revenue-summary",
   "Projects Performance Summary": "projects-performance-summary",
+  "Timesheet Details": "timesheet-details",
+  "Timesheet Profitability Summary": "timesheet-profitability-summary",
+  "Project Summary": "project-summary",
 };
 const isProjectsReportMatch = (report) =>
   Boolean(report && PROJECTS_EXPORT_SLUG_MAP[report.name]);
@@ -430,6 +490,27 @@ const CURRENCY_EXPORT_SLUG_MAP = {
 };
 const isCurrencyReportMatch = (report) =>
   Boolean(report && CURRENCY_EXPORT_SLUG_MAP[report.name]);
+
+// Activity
+const ACTIVITY_EXPORT_SLUG_MAP = {
+  "System Mails": "system-mails",
+  "Activity Logs & Audit Trail": "activity-logs",
+  "Exception Report": "exception-report",
+  "Portal Activities": "portal-activities",
+  "Customer Reviews": "customer-reviews",
+  "API Usage": "api-usage",
+};
+const isActivityReportMatch = (report) =>
+  Boolean(report && ACTIVITY_EXPORT_SLUG_MAP[report.name]);
+
+// Automation
+const AUTOMATION_EXPORT_SLUG_MAP = {
+  "Scheduled Date Based Workflow Rules": "scheduled-date-workflow-rules",
+  "Scheduled Time Based Workflow Actions": "scheduled-time-workflow-actions",
+  "Workflow Execution Logs": "workflow-execution-logs",
+};
+const isAutomationReportMatch = (report) =>
+  Boolean(report && AUTOMATION_EXPORT_SLUG_MAP[report.name]);
 
 /* ---------- Param builders ---------- */
 const buildPayablesParams = (filters, reportName) => {
@@ -505,7 +586,7 @@ const buildTaxesParams = (filters, reportName) => {
     date_by: filters.dateBy,
     status: filters.status,
     currency: filters.currency,
-    group_by: filters.groupBy || "none",
+    group_by: filters.groupBy || "section",
     search: filters.search,
   };
   if (reportName === "TDS Summary") {
@@ -780,6 +861,20 @@ const buildCurrencyParams = (filters) => ({
   search: filters.search,
 });
 
+const buildActivityParams = (filters) => ({
+  date_range: normalizeDateRange(filters.dateRange),
+  date_from: filters.dateFrom,
+  date_to: filters.dateTo,
+  search: filters.search,
+});
+
+const buildAutomationParams = (filters) => ({
+  date_range: normalizeDateRange(filters.dateRange),
+  date_from: filters.dateFrom,
+  date_to: filters.dateTo,
+  search: filters.search,
+});
+
 const ReportViewer = ({
   report,
   reportConfig,
@@ -920,11 +1015,29 @@ const ReportViewer = ({
     projectsCostSummaryData,
     projectsRevenueSummaryData,
     projectsPerformanceSummaryData,
+    timesheetDetailsData,
+    timesheetProfitabilitySummaryData,
+    projectSummaryData,
     budgetsOptions,
     budgetVsActualsData,
     currencyOptions,
     realizedGainOrLossData,
     unrealizedGainOrLossData,
+    activityOptions,
+    systemMailsData,
+    activityLogsData,
+    exceptionReportData,
+    portalActivitiesData,
+    customerReviewsData,
+    apiUsageData,
+    automationOptions,
+    scheduledDateWorkflowRulesData,
+    scheduledTimeWorkflowActionsData,
+    workflowExecutionLogsData,
+    accountTransactionsData,
+    accountTypeTransactionsData,
+    dayBookData,
+    journalReportData,
     // UI
     loading: reportLoading,
     exporting,
@@ -942,6 +1055,10 @@ const ReportViewer = ({
       case "General Ledger":
       case "Detailed General Ledger":
       case "Trial Balance":
+      case "Account Transactions":
+      case "Account Type Transactions":
+      case "Day Book":
+      case "Journal Report":
         if (!accountantOptions) dispatch(fetchAccountantFormOptions());
         break;
       case "Profit and Loss (Schedule III)":
@@ -1044,6 +1161,9 @@ const ReportViewer = ({
       case "Projects Cost Summary":
       case "Projects Revenue Summary":
       case "Projects Performance Summary":
+      case "Timesheet Details":
+      case "Timesheet Profitability Summary":
+      case "Project Summary":
         if (!projectsOptions) dispatch(fetchProjectsFormOptions());
         break;
       case "Budget vs Actuals":
@@ -1052,6 +1172,19 @@ const ReportViewer = ({
       case "Realized Gain/Loss":
       case "Unrealized Gain/Loss":
         if (!currencyOptions) dispatch(fetchCurrencyFormOptions());
+        break;
+      case "System Mails":
+      case "Activity Logs & Audit Trail":
+      case "Exception Report":
+      case "Portal Activities":
+      case "Customer Reviews":
+      case "API Usage":
+        if (!activityOptions) dispatch(fetchActivityFormOptions());
+        break;
+      case "Scheduled Date Based Workflow Rules":
+      case "Scheduled Time Based Workflow Actions":
+      case "Workflow Execution Logs":
+        if (!automationOptions) dispatch(fetchAutomationFormOptions());
         break;
       default:
         break;
@@ -1083,6 +1216,8 @@ const ReportViewer = ({
     projectsOptions,
     budgetsOptions,
     currencyOptions,
+    activityOptions,
+    automationOptions,
   ]);
 
   // Determine which options object to use for the dropdowns
@@ -1169,17 +1304,34 @@ const ReportViewer = ({
       case "Projects Cost Summary":
       case "Projects Revenue Summary":
       case "Projects Performance Summary":
+      case "Timesheet Details":
+      case "Timesheet Profitability Summary":
+      case "Project Summary":
         return projectsOptions;
       case "Budget vs Actuals":
         return budgetsOptions;
       case "Realized Gain/Loss":
       case "Unrealized Gain/Loss":
         return currencyOptions;
+      case "System Mails":
+      case "Activity Logs & Audit Trail":
+      case "Exception Report":
+      case "Portal Activities":
+      case "Customer Reviews":
+      case "API Usage":
+        return activityOptions;
+      case "Scheduled Date Based Workflow Rules":
+      case "Scheduled Time Based Workflow Actions":
+      case "Workflow Execution Logs":
+        return automationOptions;
       case "Account Type Summary":
       case "General Ledger":
       case "Detailed General Ledger":
       case "Trial Balance":
-      default:
+      case "Account Transactions":
+      case "Account Type Transactions":
+      case "Day Book":
+      case "Journal Report":
         return accountantOptions;
     }
   })();
@@ -1570,6 +1722,25 @@ const ReportViewer = ({
           ),
         );
         break;
+      case "Timesheet Details":
+        dispatch(
+          fetchTimesheetDetails(
+            buildProjectsParams(appliedFilters, report.name),
+          ),
+        );
+        break;
+      case "Timesheet Profitability Summary":
+        dispatch(
+          fetchTimesheetProfitabilitySummary(
+            buildProjectsParams(appliedFilters, report.name),
+          ),
+        );
+        break;
+      case "Project Summary":
+        dispatch(
+          fetchProjectSummary(buildProjectsParams(appliedFilters, report.name)),
+        );
+        break;
       case "Budget vs Actuals":
         dispatch(fetchBudgetVsActuals(buildBudgetsParams(appliedFilters)));
         break;
@@ -1580,6 +1751,55 @@ const ReportViewer = ({
         dispatch(
           fetchUnrealizedGainOrLoss(buildCurrencyParams(appliedFilters)),
         );
+        break;
+      case "System Mails":
+        dispatch(fetchSystemMails(buildActivityParams(appliedFilters)));
+        break;
+      case "Activity Logs & Audit Trail":
+        dispatch(fetchActivityLogs(buildActivityParams(appliedFilters)));
+        break;
+      case "Exception Report":
+        dispatch(fetchExceptionReport(buildActivityParams(appliedFilters)));
+        break;
+      case "Portal Activities":
+        dispatch(fetchPortalActivities(buildActivityParams(appliedFilters)));
+        break;
+      case "Customer Reviews":
+        dispatch(fetchCustomerReviews(buildActivityParams(appliedFilters)));
+        break;
+      case "API Usage":
+        dispatch(fetchApiUsage(buildActivityParams(appliedFilters)));
+        break;
+      case "Scheduled Date Based Workflow Rules":
+        dispatch(
+          fetchScheduledDateWorkflowRules(
+            buildAutomationParams(appliedFilters),
+          ),
+        );
+        break;
+      case "Scheduled Time Based Workflow Actions":
+        dispatch(
+          fetchScheduledTimeWorkflowActions(
+            buildAutomationParams(appliedFilters),
+          ),
+        );
+        break;
+      case "Workflow Execution Logs":
+        dispatch(
+          fetchWorkflowExecutionLogs(buildAutomationParams(appliedFilters)),
+        );
+        break;
+      case "Account Transactions":
+        dispatch(fetchAccountTransactions(params));
+        break;
+      case "Account Type Transactions":
+        dispatch(fetchAccountTypeTransactions(params));
+        break;
+      case "Day Book":
+        dispatch(fetchDayBook(params));
+        break;
+      case "Journal Report":
+        dispatch(fetchJournalReport(params));
         break;
       default:
         break;
@@ -1734,7 +1954,13 @@ const ReportViewer = ({
           ? projectsRevenueSummaryData
           : report.name === "Projects Performance Summary"
             ? projectsPerformanceSummaryData
-            : null;
+            : report.name === "Timesheet Details"
+              ? timesheetDetailsData
+              : report.name === "Timesheet Profitability Summary"
+                ? timesheetProfitabilitySummaryData
+                : report.name === "Project Summary"
+                  ? projectSummaryData
+                  : null;
 
   const activeBudgetsData =
     report.name === "Budget vs Actuals" ? budgetVsActualsData : null;
@@ -1745,6 +1971,33 @@ const ReportViewer = ({
       : report.name === "Unrealized Gain/Loss"
         ? unrealizedGainOrLossData
         : null;
+
+  const isActivityReport = isActivityReportMatch(report);
+  const isAutomationReport = isAutomationReportMatch(report);
+
+  const activeActivityData =
+    report.name === "System Mails"
+      ? systemMailsData
+      : report.name === "Activity Logs & Audit Trail"
+        ? activityLogsData
+        : report.name === "Exception Report"
+          ? exceptionReportData
+          : report.name === "Portal Activities"
+            ? portalActivitiesData
+            : report.name === "Customer Reviews"
+              ? customerReviewsData
+              : report.name === "API Usage"
+                ? apiUsageData
+                : null;
+
+  const activeAutomationData =
+    report.name === "Scheduled Date Based Workflow Rules"
+      ? scheduledDateWorkflowRulesData
+      : report.name === "Scheduled Time Based Workflow Actions"
+        ? scheduledTimeWorkflowActionsData
+        : report.name === "Workflow Execution Logs"
+          ? workflowExecutionLogsData
+          : null;
 
   // --- Chart data ---
   const chartBars = [];
@@ -1791,6 +2044,10 @@ const ReportViewer = ({
         (activeBudgetsData?.chart_data || activeBudgetsData?.chart)) ||
       (isCurrencyReport &&
         (activeCurrencyData?.chart_data || activeCurrencyData?.chart)) ||
+      (isActivityReport &&
+        (activeActivityData?.chart_data || activeActivityData?.chart)) ||
+      (isAutomationReport &&
+        (activeAutomationData?.chart_data || activeAutomationData?.chart)) ||
       (isPaymentsReceivedReport &&
         (activePaymentsReceivedData?.chart_data ||
           activePaymentsReceivedData?.chart));
@@ -2098,6 +2355,10 @@ const ReportViewer = ({
               "Projects Cost Summary": exportProjectsCostSummary,
               "Projects Revenue Summary": exportProjectsRevenueSummary,
               "Projects Performance Summary": exportProjectsPerformanceSummary,
+              "Timesheet Details": exportTimesheetDetails,
+              "Timesheet Profitability Summary":
+                exportTimesheetProfitabilitySummary,
+              "Project Summary": exportProjectSummary,
             };
             const thunk = map[report.name];
             if (thunk) {
@@ -2128,6 +2389,41 @@ const ReportViewer = ({
                   params: buildCurrencyParams(appliedFilters),
                   format: normalized,
                 }),
+              ).unwrap();
+              break;
+            }
+          }
+          if (isActivityReport) {
+            const p = buildActivityParams(appliedFilters);
+            const map = {
+              "System Mails": exportSystemMails,
+              "Activity Logs & Audit Trail": exportActivityLogs,
+              "Exception Report": exportExceptionReport,
+              "Portal Activities": exportPortalActivities,
+              "Customer Reviews": exportCustomerReviews,
+              "API Usage": exportApiUsage,
+            };
+            const thunk = map[report.name];
+            if (thunk) {
+              res = await dispatch(
+                thunk({ params: p, format: normalized }),
+              ).unwrap();
+              break;
+            }
+          }
+          if (isAutomationReport) {
+            const p = buildAutomationParams(appliedFilters);
+            const map = {
+              "Scheduled Date Based Workflow Rules":
+                exportScheduledDateWorkflowRules,
+              "Scheduled Time Based Workflow Actions":
+                exportScheduledTimeWorkflowActions,
+              "Workflow Execution Logs": exportWorkflowExecutionLogs,
+            };
+            const thunk = map[report.name];
+            if (thunk) {
+              res = await dispatch(
+                thunk({ params: p, format: normalized }),
               ).unwrap();
               break;
             }
@@ -2298,12 +2594,44 @@ const ReportViewer = ({
         return projectsRevenueSummaryData?.rows?.length || 0;
       case "Projects Performance Summary":
         return projectsPerformanceSummaryData?.rows?.length || 0;
+      case "Timesheet Details":
+        return timesheetDetailsData?.rows?.length || 0;
+      case "Timesheet Profitability Summary":
+        return timesheetProfitabilitySummaryData?.rows?.length || 0;
+      case "Project Summary":
+        return projectSummaryData?.rows?.length || 0;
       case "Budget vs Actuals":
         return budgetVsActualsData?.rows?.length || 0;
       case "Realized Gain/Loss":
         return realizedGainOrLossData?.rows?.length || 0;
       case "Unrealized Gain/Loss":
         return unrealizedGainOrLossData?.rows?.length || 0;
+      case "System Mails":
+        return systemMailsData?.rows?.length || 0;
+      case "Activity Logs & Audit Trail":
+        return activityLogsData?.rows?.length || 0;
+      case "Exception Report":
+        return exceptionReportData?.rows?.length || 0;
+      case "Portal Activities":
+        return portalActivitiesData?.rows?.length || 0;
+      case "Customer Reviews":
+        return customerReviewsData?.rows?.length || 0;
+      case "API Usage":
+        return apiUsageData?.rows?.length || 0;
+      case "Scheduled Date Based Workflow Rules":
+        return scheduledDateWorkflowRulesData?.rows?.length || 0;
+      case "Scheduled Time Based Workflow Actions":
+        return scheduledTimeWorkflowActionsData?.rows?.length || 0;
+      case "Workflow Execution Logs":
+        return workflowExecutionLogsData?.rows?.length || 0;
+      case "Account Transactions":
+        return accountTransactionsData?.rows?.length || 0;
+      case "Account Type Transactions":
+        return accountTypeTransactionsData?.rows?.length || 0;
+      case "Day Book":
+        return dayBookData?.rows?.length || 0;
+      case "Journal Report":
+        return journalReportData?.rows?.length || 0;
       default:
         return 0;
     }
@@ -2647,12 +2975,44 @@ const ReportViewer = ({
         return <ProjectsRevenueSummaryReport />;
       case "Projects Performance Summary":
         return <ProjectsPerformanceSummaryReport />;
+      case "Timesheet Details":
+        return <TimesheetDetailsReport />;
+      case "Timesheet Profitability Summary":
+        return <TimesheetProfitabilitySummaryReport />;
+      case "Project Summary":
+        return <ProjectSummaryReport />;
       case "Budget vs Actuals":
         return <BudgetVsActualsReport />;
       case "Realized Gain/Loss":
         return <RealizedGainOrLossReport />;
       case "Unrealized Gain/Loss":
         return <UnrealizedGainOrLossReport />;
+      case "System Mails":
+        return <SystemMailsReport />;
+      case "Activity Logs & Audit Trail":
+        return <ActivityLogsReport />;
+      case "Exception Report":
+        return <ExceptionReport />;
+      case "Portal Activities":
+        return <PortalActivitiesReport />;
+      case "Customer Reviews":
+        return <CustomerReviewsReport />;
+      case "API Usage":
+        return <ApiUsageReport />;
+      case "Scheduled Date Based Workflow Rules":
+        return <ScheduledDateWorkflowRulesReport />;
+      case "Scheduled Time Based Workflow Actions":
+        return <ScheduledTimeWorkflowActionsReport />;
+      case "Workflow Execution Logs":
+        return <WorkflowExecutionLogsReport />;
+      case "Account Transactions":
+        return <AccountTransactionsReport />;
+      case "Account Type Transactions":
+        return <AccountTypeTransactionsReport />;
+      case "Day Book":
+        return <DayBookReport />;
+      case "Journal Report":
+        return <JournalReport />;
       default:
         break;
     }
@@ -2851,7 +3211,9 @@ const ReportViewer = ({
             !isBankingReport &&
             !isProjectsReport &&
             !isBudgetsReport &&
-            !isCurrencyReport && (
+            !isCurrencyReport &&
+            !isActivityReport &&
+            !isAutomationReport && (
               <div className="flex-1 min-w-[160px]">
                 <label className="block text-[11px] text-gray-500 mb-1">
                   Basis
@@ -2900,7 +3262,9 @@ const ReportViewer = ({
             !isBankingReport &&
             !isProjectsReport &&
             !isBudgetsReport &&
-            !isCurrencyReport && (
+            !isCurrencyReport &&
+            !isActivityReport &&
+            !isAutomationReport && (
               <div className="flex-1 min-w-[160px]">
                 <label className="block text-[11px] text-gray-500 mb-1">
                   Compare with

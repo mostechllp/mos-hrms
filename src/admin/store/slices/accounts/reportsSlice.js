@@ -252,6 +252,169 @@ export const exportAccountantReport = createAsyncThunk(
   },
 );
 
+/* ----- Account Transactions ----- */
+export const fetchAccountTransactions = createAsyncThunk(
+  "reports/fetchAccountTransactions",
+  async (params = {}, { rejectWithValue }) => {
+    try {
+      return await fetchReportJson(
+        `${ACCOUNTANT_BASE}/account-transactions`,
+        params,
+      );
+    } catch (err) {
+      return rejectWithValue(
+        apiError(err, "Failed to fetch Account Transactions"),
+      );
+    }
+  },
+);
+
+export const exportAccountTransactions = createAsyncThunk(
+  "reports/exportAccountTransactions",
+  async ({ params = {}, format = "csv" } = {}, { rejectWithValue }) => {
+    try {
+      const fmt = format === "excel" ? "xlsx" : format;
+      const exportPath =
+        fmt === "pdf"
+          ? "/export/pdf"
+          : fmt === "xlsx"
+            ? "/export/excel"
+            : "/export";
+      return await fetchReportBlob(
+        `${ACCOUNTANT_BASE}/account-transactions${exportPath}`,
+        params,
+        `account-transactions.${fmt}`,
+      );
+    } catch (err) {
+      return rejectWithValue(
+        await extractBlobError(
+          err,
+          `Failed to export Account Transactions as ${format}`,
+        ),
+      );
+    }
+  },
+);
+
+/* ----- Account Type Transactions ----- */
+export const fetchAccountTypeTransactions = createAsyncThunk(
+  "reports/fetchAccountTypeTransactions",
+  async (params = {}, { rejectWithValue }) => {
+    try {
+      return await fetchReportJson(
+        `${ACCOUNTANT_BASE}/account-type-transactions`,
+        params,
+      );
+    } catch (err) {
+      return rejectWithValue(
+        apiError(err, "Failed to fetch Account Type Transactions"),
+      );
+    }
+  },
+);
+
+export const exportAccountTypeTransactions = createAsyncThunk(
+  "reports/exportAccountTypeTransactions",
+  async ({ params = {}, format = "csv" } = {}, { rejectWithValue }) => {
+    try {
+      const fmt = format === "excel" ? "xlsx" : format;
+      const exportPath =
+        fmt === "pdf"
+          ? "/export/pdf"
+          : fmt === "xlsx"
+            ? "/export/excel"
+            : "/export";
+      return await fetchReportBlob(
+        `${ACCOUNTANT_BASE}/account-type-transactions${exportPath}`,
+        params,
+        `account-type-transactions.${fmt}`,
+      );
+    } catch (err) {
+      return rejectWithValue(
+        await extractBlobError(
+          err,
+          `Failed to export Account Type Transactions as ${format}`,
+        ),
+      );
+    }
+  },
+);
+
+/* ----- Day Book ----- */
+export const fetchDayBook = createAsyncThunk(
+  "reports/fetchDayBook",
+  async (params = {}, { rejectWithValue }) => {
+    try {
+      return await fetchReportJson(`${ACCOUNTANT_BASE}/day-book`, params);
+    } catch (err) {
+      return rejectWithValue(apiError(err, "Failed to fetch Day Book"));
+    }
+  },
+);
+
+export const exportDayBook = createAsyncThunk(
+  "reports/exportDayBook",
+  async ({ params = {}, format = "csv" } = {}, { rejectWithValue }) => {
+    try {
+      const fmt = format === "excel" ? "xlsx" : format;
+      const exportPath =
+        fmt === "pdf"
+          ? "/export/pdf"
+          : fmt === "xlsx"
+            ? "/export/excel"
+            : "/export";
+      return await fetchReportBlob(
+        `${ACCOUNTANT_BASE}/day-book${exportPath}`,
+        params,
+        `day-book.${fmt}`,
+      );
+    } catch (err) {
+      return rejectWithValue(
+        await extractBlobError(err, `Failed to export Day Book as ${format}`),
+      );
+    }
+  },
+);
+
+/* ----- Journal Report ----- */
+export const fetchJournalReport = createAsyncThunk(
+  "reports/fetchJournalReport",
+  async (params = {}, { rejectWithValue }) => {
+    try {
+      return await fetchReportJson(`${ACCOUNTANT_BASE}/journal-report`, params);
+    } catch (err) {
+      return rejectWithValue(apiError(err, "Failed to fetch Journal Report"));
+    }
+  },
+);
+
+export const exportJournalReport = createAsyncThunk(
+  "reports/exportJournalReport",
+  async ({ params = {}, format = "csv" } = {}, { rejectWithValue }) => {
+    try {
+      const fmt = format === "excel" ? "xlsx" : format;
+      const exportPath =
+        fmt === "pdf"
+          ? "/export/pdf"
+          : fmt === "xlsx"
+            ? "/export/excel"
+            : "/export";
+      return await fetchReportBlob(
+        `${ACCOUNTANT_BASE}/journal-report${exportPath}`,
+        params,
+        `journal-report.${fmt}`,
+      );
+    } catch (err) {
+      return rejectWithValue(
+        await extractBlobError(
+          err,
+          `Failed to export Journal Report as ${format}`,
+        ),
+      );
+    }
+  },
+);
+
 /* =====================================================================
    NEW REPORTS — base for these is configurable
    ===================================================================== */
@@ -2512,6 +2675,104 @@ export const exportProjectsPerformanceSummary = createAsyncThunk(
   },
 );
 
+/* ----- Timesheet Details ----- */
+export const fetchTimesheetDetails = createAsyncThunk(
+  "reports/fetchTimesheetDetails",
+  async (params = {}, { rejectWithValue }) => {
+    try {
+      return await fetchReportJson(
+        `${PROJECTS_BASE}/timesheet-details`,
+        params,
+      );
+    } catch (err) {
+      return rejectWithValue(
+        apiError(err, "Failed to fetch Timesheet Details"),
+      );
+    }
+  },
+);
+
+export const exportTimesheetDetails = createAsyncThunk(
+  "reports/exportTimesheetDetails",
+  async ({ params = {}, format = "csv" } = {}, { rejectWithValue }) => {
+    try {
+      return await fetchProjectsBlob("timesheet-details", params, format);
+    } catch (err) {
+      return rejectWithValue(
+        await extractBlobError(
+          err,
+          `Failed to export Timesheet Details as ${format}`,
+        ),
+      );
+    }
+  },
+);
+
+/* ----- Timesheet Profitability Summary ----- */
+export const fetchTimesheetProfitabilitySummary = createAsyncThunk(
+  "reports/fetchTimesheetProfitabilitySummary",
+  async (params = {}, { rejectWithValue }) => {
+    try {
+      return await fetchReportJson(
+        `${PROJECTS_BASE}/timesheet-profitability-summary`,
+        params,
+      );
+    } catch (err) {
+      return rejectWithValue(
+        apiError(err, "Failed to fetch Timesheet Profitability Summary"),
+      );
+    }
+  },
+);
+
+export const exportTimesheetProfitabilitySummary = createAsyncThunk(
+  "reports/exportTimesheetProfitabilitySummary",
+  async ({ params = {}, format = "csv" } = {}, { rejectWithValue }) => {
+    try {
+      return await fetchProjectsBlob(
+        "timesheet-profitability-summary",
+        params,
+        format,
+      );
+    } catch (err) {
+      return rejectWithValue(
+        await extractBlobError(
+          err,
+          `Failed to export Timesheet Profitability Summary as ${format}`,
+        ),
+      );
+    }
+  },
+);
+
+/* ----- Project Summary ----- */
+export const fetchProjectSummary = createAsyncThunk(
+  "reports/fetchProjectSummary",
+  async (params = {}, { rejectWithValue }) => {
+    try {
+      return await fetchReportJson(`${PROJECTS_BASE}/project-summary`, params);
+    } catch (err) {
+      return rejectWithValue(apiError(err, "Failed to fetch Project Summary"));
+    }
+  },
+);
+
+export const exportProjectSummary = createAsyncThunk(
+  "reports/exportProjectSummary",
+  async ({ params = {}, format = "csv" } = {}, { rejectWithValue }) => {
+    try {
+      return await fetchProjectsBlob("project-summary", params, format);
+    } catch (err) {
+      return rejectWithValue(
+        await extractBlobError(
+          err,
+          `Failed to export Project Summary as ${format}`,
+        ),
+      );
+    }
+  },
+);
+
 /* =====================================================================
    BUDGETS REPORTS
    ===================================================================== */
@@ -2682,6 +2943,361 @@ export const exportUnrealizedGainOrLoss = createAsyncThunk(
 );
 
 /* =====================================================================
+   ACTIVITY REPORTS
+   ===================================================================== */
+
+const ACTIVITY_BASE = "/admin/accounts/reports";
+
+const fetchActivityBlob = (slug, params = {}, format = "csv") => {
+  const fmt = format === "excel" ? "xlsx" : format;
+  const exportPath =
+    fmt === "pdf"
+      ? "/export/pdf"
+      : fmt === "xlsx"
+        ? "/export/excel"
+        : "/export";
+  return fetchReportBlob(
+    `${ACTIVITY_BASE}/${slug}${exportPath}`,
+    params,
+    `${slug}.${fmt}`,
+  );
+};
+
+export const fetchActivityFormOptions = createAsyncThunk(
+  "reports/fetchActivityFormOptions",
+  async (_, { rejectWithValue }) => {
+    try {
+      const { data } = await apiClient.get(
+        `${ACTIVITY_BASE}/activity/form-options`,
+      );
+      return data.data ?? data;
+    } catch (err) {
+      return rejectWithValue(
+        apiError(err, "Failed to load Activity report options"),
+      );
+    }
+  },
+);
+
+/* ----- System Mails ----- */
+export const fetchSystemMails = createAsyncThunk(
+  "reports/fetchSystemMails",
+  async (params = {}, { rejectWithValue }) => {
+    try {
+      return await fetchReportJson(`${ACTIVITY_BASE}/system-mails`, params);
+    } catch (err) {
+      return rejectWithValue(apiError(err, "Failed to fetch System Mails"));
+    }
+  },
+);
+
+export const exportSystemMails = createAsyncThunk(
+  "reports/exportSystemMails",
+  async ({ params = {}, format = "csv" } = {}, { rejectWithValue }) => {
+    try {
+      return await fetchActivityBlob("system-mails", params, format);
+    } catch (err) {
+      return rejectWithValue(
+        await extractBlobError(
+          err,
+          `Failed to export System Mails as ${format}`,
+        ),
+      );
+    }
+  },
+);
+
+/* ----- Activity Logs ----- */
+export const fetchActivityLogs = createAsyncThunk(
+  "reports/fetchActivityLogs",
+  async (params = {}, { rejectWithValue }) => {
+    try {
+      return await fetchReportJson(`${ACTIVITY_BASE}/activity-logs`, params);
+    } catch (err) {
+      return rejectWithValue(apiError(err, "Failed to fetch Activity Logs"));
+    }
+  },
+);
+
+export const exportActivityLogs = createAsyncThunk(
+  "reports/exportActivityLogs",
+  async ({ params = {}, format = "csv" } = {}, { rejectWithValue }) => {
+    try {
+      return await fetchActivityBlob("activity-logs", params, format);
+    } catch (err) {
+      return rejectWithValue(
+        await extractBlobError(
+          err,
+          `Failed to export Activity Logs as ${format}`,
+        ),
+      );
+    }
+  },
+);
+
+/* ----- Exception Report ----- */
+export const fetchExceptionReport = createAsyncThunk(
+  "reports/fetchExceptionReport",
+  async (params = {}, { rejectWithValue }) => {
+    try {
+      return await fetchReportJson(`${ACTIVITY_BASE}/exception-report`, params);
+    } catch (err) {
+      return rejectWithValue(apiError(err, "Failed to fetch Exception Report"));
+    }
+  },
+);
+
+export const exportExceptionReport = createAsyncThunk(
+  "reports/exportExceptionReport",
+  async ({ params = {}, format = "csv" } = {}, { rejectWithValue }) => {
+    try {
+      return await fetchActivityBlob("exception-report", params, format);
+    } catch (err) {
+      return rejectWithValue(
+        await extractBlobError(
+          err,
+          `Failed to export Exception Report as ${format}`,
+        ),
+      );
+    }
+  },
+);
+
+/* ----- Portal Activities ----- */
+export const fetchPortalActivities = createAsyncThunk(
+  "reports/fetchPortalActivities",
+  async (params = {}, { rejectWithValue }) => {
+    try {
+      return await fetchReportJson(
+        `${ACTIVITY_BASE}/portal-activities`,
+        params,
+      );
+    } catch (err) {
+      return rejectWithValue(
+        apiError(err, "Failed to fetch Portal Activities"),
+      );
+    }
+  },
+);
+
+export const exportPortalActivities = createAsyncThunk(
+  "reports/exportPortalActivities",
+  async ({ params = {}, format = "csv" } = {}, { rejectWithValue }) => {
+    try {
+      return await fetchActivityBlob("portal-activities", params, format);
+    } catch (err) {
+      return rejectWithValue(
+        await extractBlobError(
+          err,
+          `Failed to export Portal Activities as ${format}`,
+        ),
+      );
+    }
+  },
+);
+
+/* ----- Customer Reviews ----- */
+export const fetchCustomerReviews = createAsyncThunk(
+  "reports/fetchCustomerReviews",
+  async (params = {}, { rejectWithValue }) => {
+    try {
+      return await fetchReportJson(`${ACTIVITY_BASE}/customer-reviews`, params);
+    } catch (err) {
+      return rejectWithValue(apiError(err, "Failed to fetch Customer Reviews"));
+    }
+  },
+);
+
+export const exportCustomerReviews = createAsyncThunk(
+  "reports/exportCustomerReviews",
+  async ({ params = {}, format = "csv" } = {}, { rejectWithValue }) => {
+    try {
+      return await fetchActivityBlob("customer-reviews", params, format);
+    } catch (err) {
+      return rejectWithValue(
+        await extractBlobError(
+          err,
+          `Failed to export Customer Reviews as ${format}`,
+        ),
+      );
+    }
+  },
+);
+
+/* ----- API Usage ----- */
+export const fetchApiUsage = createAsyncThunk(
+  "reports/fetchApiUsage",
+  async (params = {}, { rejectWithValue }) => {
+    try {
+      return await fetchReportJson(`${ACTIVITY_BASE}/api-usage`, params);
+    } catch (err) {
+      return rejectWithValue(apiError(err, "Failed to fetch API Usage"));
+    }
+  },
+);
+
+export const exportApiUsage = createAsyncThunk(
+  "reports/exportApiUsage",
+  async ({ params = {}, format = "csv" } = {}, { rejectWithValue }) => {
+    try {
+      return await fetchActivityBlob("api-usage", params, format);
+    } catch (err) {
+      return rejectWithValue(
+        await extractBlobError(err, `Failed to export API Usage as ${format}`),
+      );
+    }
+  },
+);
+
+/* =====================================================================
+   AUTOMATION REPORTS
+   ===================================================================== */
+
+const AUTOMATION_BASE = "/admin/accounts/reports";
+
+const fetchAutomationBlob = (slug, params = {}, format = "csv") => {
+  const fmt = format === "excel" ? "xlsx" : format;
+  const exportPath =
+    fmt === "pdf"
+      ? "/export/pdf"
+      : fmt === "xlsx"
+        ? "/export/excel"
+        : "/export";
+  return fetchReportBlob(
+    `${AUTOMATION_BASE}/${slug}${exportPath}`,
+    params,
+    `${slug}.${fmt}`,
+  );
+};
+
+export const fetchAutomationFormOptions = createAsyncThunk(
+  "reports/fetchAutomationFormOptions",
+  async (_, { rejectWithValue }) => {
+    try {
+      const { data } = await apiClient.get(
+        `${AUTOMATION_BASE}/automation/form-options`,
+      );
+      return data.data ?? data;
+    } catch (err) {
+      return rejectWithValue(
+        apiError(err, "Failed to load Automation report options"),
+      );
+    }
+  },
+);
+
+/* ----- Scheduled Date Based Workflow Rules ----- */
+export const fetchScheduledDateWorkflowRules = createAsyncThunk(
+  "reports/fetchScheduledDateWorkflowRules",
+  async (params = {}, { rejectWithValue }) => {
+    try {
+      return await fetchReportJson(
+        `${AUTOMATION_BASE}/scheduled-date-workflow-rules`,
+        params,
+      );
+    } catch (err) {
+      return rejectWithValue(
+        apiError(err, "Failed to fetch Scheduled Date Workflow Rules"),
+      );
+    }
+  },
+);
+
+export const exportScheduledDateWorkflowRules = createAsyncThunk(
+  "reports/exportScheduledDateWorkflowRules",
+  async ({ params = {}, format = "csv" } = {}, { rejectWithValue }) => {
+    try {
+      return await fetchAutomationBlob(
+        "scheduled-date-workflow-rules",
+        params,
+        format,
+      );
+    } catch (err) {
+      return rejectWithValue(
+        await extractBlobError(
+          err,
+          `Failed to export Scheduled Date Workflow Rules as ${format}`,
+        ),
+      );
+    }
+  },
+);
+
+/* ----- Scheduled Time Based Workflow Actions ----- */
+export const fetchScheduledTimeWorkflowActions = createAsyncThunk(
+  "reports/fetchScheduledTimeWorkflowActions",
+  async (params = {}, { rejectWithValue }) => {
+    try {
+      return await fetchReportJson(
+        `${AUTOMATION_BASE}/scheduled-time-workflow-actions`,
+        params,
+      );
+    } catch (err) {
+      return rejectWithValue(
+        apiError(err, "Failed to fetch Scheduled Time Workflow Actions"),
+      );
+    }
+  },
+);
+
+export const exportScheduledTimeWorkflowActions = createAsyncThunk(
+  "reports/exportScheduledTimeWorkflowActions",
+  async ({ params = {}, format = "csv" } = {}, { rejectWithValue }) => {
+    try {
+      return await fetchAutomationBlob(
+        "scheduled-time-workflow-actions",
+        params,
+        format,
+      );
+    } catch (err) {
+      return rejectWithValue(
+        await extractBlobError(
+          err,
+          `Failed to export Scheduled Time Workflow Actions as ${format}`,
+        ),
+      );
+    }
+  },
+);
+
+/* ----- Workflow Execution Logs ----- */
+export const fetchWorkflowExecutionLogs = createAsyncThunk(
+  "reports/fetchWorkflowExecutionLogs",
+  async (params = {}, { rejectWithValue }) => {
+    try {
+      return await fetchReportJson(
+        `${AUTOMATION_BASE}/workflow-execution-logs`,
+        params,
+      );
+    } catch (err) {
+      return rejectWithValue(
+        apiError(err, "Failed to fetch Workflow Execution Logs"),
+      );
+    }
+  },
+);
+
+export const exportWorkflowExecutionLogs = createAsyncThunk(
+  "reports/exportWorkflowExecutionLogs",
+  async ({ params = {}, format = "csv" } = {}, { rejectWithValue }) => {
+    try {
+      return await fetchAutomationBlob(
+        "workflow-execution-logs",
+        params,
+        format,
+      );
+    } catch (err) {
+      return rejectWithValue(
+        await extractBlobError(
+          err,
+          `Failed to export Workflow Execution Logs as ${format}`,
+        ),
+      );
+    }
+  },
+);
+
+/* =====================================================================
    SLICE
    ===================================================================== */
 
@@ -2694,6 +3310,10 @@ const initialState = {
   generalLedgerData: null,
   detailedLedgerData: null,
   trialBalanceData: null,
+  accountTransactionsData: null,
+  accountTypeTransactionsData: null,
+  dayBookData: null,
+  journalReportData: null,
 
   // New reports — data
   pnlSchedule3Data: null,
@@ -2799,6 +3419,9 @@ const initialState = {
   projectsCostSummaryData: null,
   projectsRevenueSummaryData: null,
   projectsPerformanceSummaryData: null,
+  timesheetDetailsData: null,
+  timesheetProfitabilitySummaryData: null,
+  projectSummaryData: null,
 
   // Budgets
   budgetsOptions: null,
@@ -2808,6 +3431,21 @@ const initialState = {
   currencyOptions: null,
   realizedGainOrLossData: null,
   unrealizedGainOrLossData: null,
+
+  // Activity
+  activityOptions: null,
+  systemMailsData: null,
+  activityLogsData: null,
+  exceptionReportData: null,
+  portalActivitiesData: null,
+  customerReviewsData: null,
+  apiUsageData: null,
+
+  // Automation
+  automationOptions: null,
+  scheduledDateWorkflowRulesData: null,
+  scheduledTimeWorkflowActionsData: null,
+  workflowExecutionLogsData: null,
 
   // UI
   loading: false,
@@ -2894,6 +3532,22 @@ const reportsSlice = createSlice({
       s.budgetVsActualsData = null;
       s.realizedGainOrLossData = null;
       s.unrealizedGainOrLossData = null;
+      s.timesheetDetailsData = null;
+      s.timesheetProfitabilitySummaryData = null;
+      s.projectSummaryData = null;
+      s.systemMailsData = null;
+      s.activityLogsData = null;
+      s.exceptionReportData = null;
+      s.portalActivitiesData = null;
+      s.customerReviewsData = null;
+      s.apiUsageData = null;
+      s.scheduledDateWorkflowRulesData = null;
+      s.scheduledTimeWorkflowActionsData = null;
+      s.workflowExecutionLogsData = null;
+      s.accountTransactionsData = null;
+      s.accountTypeTransactionsData = null;
+      s.dayBookData = null;
+      s.journalReportData = null;
       s.error = null;
     },
   },
@@ -2952,6 +3606,8 @@ const reportsSlice = createSlice({
     addOptionsCases(fetchProjectsFormOptions, "projectsOptions");
     addOptionsCases(fetchBudgetsFormOptions, "budgetsOptions");
     addOptionsCases(fetchCurrencyFormOptions, "currencyOptions");
+    addOptionsCases(fetchActivityFormOptions, "activityOptions");
+    addOptionsCases(fetchAutomationFormOptions, "automationOptions");
 
     /* ---- Fetch data ---- */
     const addFetchCases = (thunk, dataKey) => {
@@ -3039,6 +3695,31 @@ const reportsSlice = createSlice({
     addFetchCases(fetchBudgetVsActuals, "budgetVsActualsData");
     addFetchCases(fetchRealizedGainOrLoss, "realizedGainOrLossData");
     addFetchCases(fetchUnrealizedGainOrLoss, "unrealizedGainOrLossData");
+    addFetchCases(fetchTimesheetDetails, "timesheetDetailsData");
+    addFetchCases(
+      fetchTimesheetProfitabilitySummary,
+      "timesheetProfitabilitySummaryData",
+    );
+    addFetchCases(fetchProjectSummary, "projectSummaryData");
+    addFetchCases(fetchSystemMails, "systemMailsData");
+    addFetchCases(fetchActivityLogs, "activityLogsData");
+    addFetchCases(fetchExceptionReport, "exceptionReportData");
+    addFetchCases(fetchPortalActivities, "portalActivitiesData");
+    addFetchCases(fetchCustomerReviews, "customerReviewsData");
+    addFetchCases(fetchApiUsage, "apiUsageData");
+    addFetchCases(
+      fetchScheduledDateWorkflowRules,
+      "scheduledDateWorkflowRulesData",
+    );
+    addFetchCases(
+      fetchScheduledTimeWorkflowActions,
+      "scheduledTimeWorkflowActionsData",
+    );
+    addFetchCases(fetchWorkflowExecutionLogs, "workflowExecutionLogsData");
+    addFetchCases(fetchAccountTransactions, "accountTransactionsData");
+    addFetchCases(fetchAccountTypeTransactions, "accountTypeTransactionsData");
+    addFetchCases(fetchDayBook, "dayBookData");
+    addFetchCases(fetchJournalReport, "journalReportData");
 
     /* ---- Exports ---- */
     const addExportCases = (thunk) => {
@@ -3110,6 +3791,22 @@ const reportsSlice = createSlice({
     addExportCases(exportBudgetVsActuals);
     addExportCases(exportRealizedGainOrLoss);
     addExportCases(exportUnrealizedGainOrLoss);
+    addExportCases(exportTimesheetDetails);
+    addExportCases(exportTimesheetProfitabilitySummary);
+    addExportCases(exportProjectSummary);
+    addExportCases(exportSystemMails);
+    addExportCases(exportActivityLogs);
+    addExportCases(exportExceptionReport);
+    addExportCases(exportPortalActivities);
+    addExportCases(exportCustomerReviews);
+    addExportCases(exportApiUsage);
+    addExportCases(exportScheduledDateWorkflowRules);
+    addExportCases(exportScheduledTimeWorkflowActions);
+    addExportCases(exportWorkflowExecutionLogs);
+    addExportCases(exportAccountTransactions);
+    addExportCases(exportAccountTypeTransactions);
+    addExportCases(exportDayBook);
+    addExportCases(exportJournalReport);
 
     builder
       .addCase(resolveRenewalFailure.pending, (s, a) => {
