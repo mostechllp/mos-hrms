@@ -1,6 +1,7 @@
 // src/admin/pages/accounts/ReportsCenterPage.jsx
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { useSearchParams } from "react-router-dom";
+import { useDispatch, useSelector } from "react-redux";
 import {
   Home, Star, Share2, User, Clock, Search, Plus, MoreHorizontal,
   Folder, X, FileText, Menu,
@@ -8,6 +9,18 @@ import {
 import { reportsCategories, allReports, businessOverviewReports } from "../../utils/reportsData";
 import { otherReportsData } from "../../utils/otherReportsData";
 import ReportViewer from "../../components/accounts/reports/ReportViewer";
+
+// Import Hub Thunks
+import {
+  fetchHubHome,
+  fetchHubCategories,
+  recordVisit,
+  fetchFavorites,
+  toggleFavorite,
+  fetchSharedReports,
+  fetchMyReports,
+  fetchSchedules,
+} from "../../store/slices/accounts/reportsHubSlice";
 
 const allReportConfigs = { ...businessOverviewReports, ...otherReportsData };
 
@@ -54,6 +67,7 @@ const EmptyState = ({ icon: Icon, title, message, action }) => (
 /* ---------- page ---------- */
 
 const ReportsCenterPage = () => {
+  const dispatch = useDispatch();
   const [searchParams, setSearchParams] = useSearchParams();
   const [activeTab, setActiveTab] = useState("Home");
   const [selectedCategory, setSelectedCategory] = useState("All Reports");
@@ -70,13 +84,38 @@ const ReportsCenterPage = () => {
   const [selectedBaseReport, setSelectedBaseReport] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
 
+  // Hub Redux State
+  const { 
+    homeData, 
+    categories: hubCategories, 
+    favorites, 
+    sharedReports, 
+    myReports, 
+    schedules,
+    loading: hubLoading 
+  } = useSelector((s) => s.reportsHub || {});
+
   const reportId = searchParams.get("report");
   const selectedReport = allReports.find((r) => r.id === reportId) || null;
 
-    const openReport = (report) => {
-    // Reset the view mode to "Table" every time a new report is opened
+  // Fetch initial hub data when component mounts
+  useEffect(() => {
+    dispatch(fetchHubHome());
+    dispatch(fetchHubCategories());
+    dispatch(fetchFavorites());
+    dispatch(fetchSharedReports());
+    dispatch(fetchMyReports());
+    dispatch(fetchSchedules());
+  }, [dispatch]);
+
+  const openReport = (report) => {
+    // 1. Reset view mode to Table
     setReportViewMode("Table");
     
+    // 2. Record the visit in the background
+    dispatch(recordVisit({ report_id: report.id, type: "system" }));
+
+    // 3. Update URL
     const next = new URLSearchParams(searchParams);
     next.set("report", report.id);
     setSearchParams(next);
@@ -88,6 +127,16 @@ const ReportsCenterPage = () => {
     setSearchParams(next);
   };
 
+  const handleToggleFavorite = (e, report) => {
+    e.stopPropagation();
+    const isFav = favorites.some((f) => f.report_id === report.id);
+    dispatch(toggleFavorite({ 
+      report_id: report.id, 
+      type: "system", 
+      action: isFav ? "remove" : "add" 
+    }));
+  };
+
   const handleFilterChange = (key, value) => {
     setReportFilters((prev) => ({ ...prev, [key]: value }));
   };
@@ -97,20 +146,43 @@ const ReportsCenterPage = () => {
     void filters;
   };
 
-  const filteredReports = allReports.filter((report) => {
-    const matchesSearch = report.name.toLowerCase().includes(searchQuery.toLowerCase());
-    if (selectedCategory === "All Reports") return matchesSearch;
-    if (selectedCategory === "Favorites") return matchesSearch && report.isFavorite;
-    return matchesSearch && report.category === selectedCategory;
-  });
+  // Determine which reports to show based on active tab
+  const getDisplayedReports = () => {
+    if (searchQuery) {
+      return allReports.filter((r) => r.name.toLowerCase().includes(searchQuery.toLowerCase()));
+    }
+    if (activeTab === "Favorites") {
+      // Map the hub favorites back to full report objects
+      return favorites.map(fav => {
+        const report = allReports.find(r => r.id === fav.report_id);
+        return report ? { ...report, isFavorite: true } : null;
+      }).filter(Boolean);
+    }
+    if (activeTab === "Shared Reports") {
+      // Shared reports are usually custom reports. We'll map them if they exist.
+      return sharedReports || [];
+    }
+    if (activeTab === "My Reports") {
+      return myReports || [];
+    }
+    if (activeTab === "Scheduled Reports") {
+      return schedules || [];
+    }
+
+    // Default "Home" tab - apply category filter
+    if (selectedCategory === "All Reports") return allReports;
+    return allReports.filter((report) => report.category === selectedCategory);
+  };
+
+  const displayedReports = getDisplayedReports();
 
   /* =====================================================
-     RENDER: REPORT VIEW (single page + component props)
+     RENDER: REPORT VIEW
   ===================================================== */
-    if (selectedReport) {
+  if (selectedReport) {
     return (
       <ReportViewer
-        key={selectedReport.id} // <--- Add this line to force a fresh mount
+        key={selectedReport.id}
         report={selectedReport}
         reportConfig={allReportConfigs[selectedReport.id]}
         filters={reportFilters}
@@ -166,6 +238,7 @@ const ReportsCenterPage = () => {
   };
 
   const empty = EMPTY_STATES[activeTab];
+  const showEmptyState = ["Favorites", "Shared Reports", "My Reports", "Scheduled Reports"].includes(activeTab) && displayedReports.length === 0;
 
   return (
     <div className="w-full h-[calc(100vh-6rem)] md:h-[calc(100vh-7rem)] overflow-hidden flex flex-col">
@@ -278,6 +351,11 @@ const ReportsCenterPage = () => {
             <nav className="space-y-1.5 mb-6 pb-5 border-b border-gray-100 dark:border-gray-700/60">
               {NAV_ITEMS.map((item) => {
                 const active = activeTab === item.name;
+                let badgeCount = null;
+                if (item.name === "Favorites") badgeCount = favorites.length;
+                if (item.name === "My Reports") badgeCount = myReports.length;
+                if (item.name === "Scheduled Reports") badgeCount = schedules.length;
+
                 return (
                   <button
                     key={item.name}
@@ -299,7 +377,12 @@ const ReportsCenterPage = () => {
                           : "text-gray-400"
                       }
                     />
-                    {item.name}
+                    <span className="flex-1">{item.name}</span>
+                    {badgeCount > 0 && (
+                      <span className="bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 text-[10px] px-1.5 py-0.5 rounded-full tabular-nums">
+                        {badgeCount}
+                      </span>
+                    )}
                   </button>
                 );
               })}
@@ -358,11 +441,9 @@ const ReportsCenterPage = () => {
               <div className="px-5 py-4 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between shrink-0">
                 <h2 className="text-sm font-semibold text-gray-800 dark:text-gray-100 tracking-tight">
                   {selectedCategory}
-                  {selectedCategory === "All Reports" && (
-                    <span className="ml-2 text-[11.5px] text-gray-500 font-normal tabular-nums">
-                      {filteredReports.length}
-                    </span>
-                  )}
+                  <span className="ml-2 text-[11.5px] text-gray-500 font-normal tabular-nums">
+                    {displayedReports.length}
+                  </span>
                 </h2>
               </div>
 
@@ -378,7 +459,7 @@ const ReportsCenterPage = () => {
                       </tr>
                     </thead>
                     <tbody>
-                      {filteredReports.length === 0 ? (
+                      {displayedReports.length === 0 ? (
                         <tr>
                           <td
                             colSpan={4}
@@ -388,48 +469,51 @@ const ReportsCenterPage = () => {
                           </td>
                         </tr>
                       ) : (
-                        filteredReports.map((report) => (
-                          <tr
-                            key={report.id}
-                            className="group cursor-pointer border-b border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors"
-                            onClick={() => openReport(report)}
-                          >
-                            <td className="px-4 sm:px-5 py-2 md:py-3 text-xs md:text-sm font-semibold whitespace-nowrap">
-                              <span className="inline-flex items-center gap-2">
-                                <button
-                                  className="text-gray-300 hover:text-amber-400 transition-colors"
-                                  onClick={(e) => e.stopPropagation()}
-                                  aria-label="Toggle favorite"
-                                >
-                                  <Star
-                                    size={13}
-                                    fill={report.isFavorite ? "currentColor" : "none"}
-                                    className={report.isFavorite ? "text-amber-400" : ""}
-                                  />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    openReport(report);
-                                  }}
-                                  className="text-left font-semibold text-gray-800 dark:text-gray-200 hover:text-green-600 dark:hover:text-green-400 hover:underline transition-colors"
-                                >
-                                  {report.name}
-                                </button>
-                              </span>
-                            </td>
-                            <td className="px-3 md:px-4 py-2 md:py-3 text-xs md:text-sm text-gray-600 dark:text-gray-400">
-                              {report.category}
-                            </td>
-                            <td className="px-3 md:px-4 py-2 md:py-3 text-xs md:text-sm text-gray-600 dark:text-gray-400">
-                              {report.createdBy}
-                            </td>
-                            <td className="px-3 md:px-4 py-2 md:py-3 text-xs md:text-sm text-gray-500">
-                              {report.lastVisited}
-                            </td>
-                          </tr>
-                        ))
+                        displayedReports.map((report) => {
+                          const isFav = favorites.some(f => f.report_id === report.id);
+                          return (
+                            <tr
+                              key={report.id}
+                              className="group cursor-pointer border-b border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors"
+                              onClick={() => openReport(report)}
+                            >
+                              <td className="px-4 sm:px-5 py-2 md:py-3 text-xs md:text-sm font-semibold whitespace-nowrap">
+                                <span className="inline-flex items-center gap-2">
+                                  <button
+                                    className="text-gray-300 hover:text-amber-400 transition-colors"
+                                    onClick={(e) => handleToggleFavorite(e, report)}
+                                    aria-label="Toggle favorite"
+                                  >
+                                    <Star
+                                      size={13}
+                                      fill={isFav ? "currentColor" : "none"}
+                                      className={isFav ? "text-amber-400" : ""}
+                                    />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      openReport(report);
+                                    }}
+                                    className="text-left font-semibold text-gray-800 dark:text-gray-200 hover:text-green-600 dark:hover:text-green-400 hover:underline transition-colors"
+                                  >
+                                    {report.name}
+                                  </button>
+                                </span>
+                              </td>
+                              <td className="px-3 md:px-4 py-2 md:py-3 text-xs md:text-sm text-gray-600 dark:text-gray-400">
+                                {report.category}
+                              </td>
+                              <td className="px-3 md:px-4 py-2 md:py-3 text-xs md:text-sm text-gray-600 dark:text-gray-400">
+                                {report.createdBy}
+                              </td>
+                              <td className="px-3 md:px-4 py-2 md:py-3 text-xs md:text-sm text-gray-500">
+                                {report.lastVisited}
+                              </td>
+                            </tr>
+                          );
+                        })
                       )}
                     </tbody>
                   </table>
@@ -438,17 +522,91 @@ const ReportsCenterPage = () => {
             </Card>
           )}
 
-          {["Favorites", "Shared Reports", "My Reports", "Scheduled Reports"].includes(
-            activeTab
-          ) &&
-            empty && (
-              <EmptyState
-                icon={empty.icon}
-                title={empty.title}
-                message={empty.message}
-                action={empty.action}
-              />
-            )}
+          {/* Render other tabs (Favorites, Shared, My, Schedules) */}
+          {["Favorites", "Shared Reports", "My Reports", "Scheduled Reports"].includes(activeTab) && (
+             displayedReports.length === 0 ? (
+               empty && (
+                 <EmptyState
+                   icon={empty.icon}
+                   title={empty.title}
+                   message={empty.message}
+                   action={empty.action}
+                 />
+               )
+             ) : (
+              <Card className="flex-1 min-h-0 flex flex-col overflow-hidden">
+                <div className="px-5 py-4 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between shrink-0">
+                  <h2 className="text-sm font-semibold text-gray-800 dark:text-gray-100 tracking-tight">
+                    {activeTab}
+                    <span className="ml-2 text-[11.5px] text-gray-500 font-normal tabular-nums">
+                      {displayedReports.length}
+                    </span>
+                  </h2>
+                </div>
+                <div className="flex-1 min-h-0 overflow-y-auto overflow-x-auto overscroll-contain">
+                  <div className="min-w-[700px] lg:min-w-0">
+                    <table className="w-full border-collapse">
+                      <thead className="sticky top-0 z-10">
+                        <tr className="bg-gray-50 dark:bg-gray-700/50 border-b border-gray-200 dark:border-gray-700">
+                          <th className="px-4 sm:px-5 py-2 md:py-3 text-left text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400">Report name</th>
+                          <th className="px-3 md:px-4 py-2 md:py-3 text-left text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400">Category</th>
+                          <th className="px-3 md:px-4 py-2 md:py-3 text-left text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400">Created by</th>
+                          <th className="px-3 md:px-4 py-2 md:py-3 text-left text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400">Last visited</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {displayedReports.map((report) => {
+                          const isFav = favorites.some(f => f.report_id === report.id);
+                          return (
+                            <tr
+                              key={report.id || report.report_id}
+                              className="group cursor-pointer border-b border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors"
+                              onClick={() => openReport(report)}
+                            >
+                              <td className="px-4 sm:px-5 py-2 md:py-3 text-xs md:text-sm font-semibold whitespace-nowrap">
+                                <span className="inline-flex items-center gap-2">
+                                  <button
+                                    className="text-gray-300 hover:text-amber-400 transition-colors"
+                                    onClick={(e) => handleToggleFavorite(e, report)}
+                                    aria-label="Toggle favorite"
+                                  >
+                                    <Star
+                                      size={13}
+                                      fill={isFav ? "currentColor" : "none"}
+                                      className={isFav ? "text-amber-400" : ""}
+                                    />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      openReport(report);
+                                    }}
+                                    className="text-left font-semibold text-gray-800 dark:text-gray-200 hover:text-green-600 dark:hover:text-green-400 hover:underline transition-colors"
+                                  >
+                                    {report.name || report.title}
+                                  </button>
+                                </span>
+                              </td>
+                              <td className="px-3 md:px-4 py-2 md:py-3 text-xs md:text-sm text-gray-600 dark:text-gray-400">
+                                {report.category || "System Generated"}
+                              </td>
+                              <td className="px-3 md:px-4 py-2 md:py-3 text-xs md:text-sm text-gray-600 dark:text-gray-400">
+                                {report.createdBy || "System"}
+                              </td>
+                              <td className="px-3 md:px-4 py-2 md:py-3 text-xs md:text-sm text-gray-500">
+                                {report.lastVisited || "-"}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </Card>
+             )
+          )}
         </main>
       </div>
 
