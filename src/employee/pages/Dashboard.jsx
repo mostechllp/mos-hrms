@@ -131,6 +131,9 @@ const Dashboard = () => {
     useState(false);
   const [lateLocationData, setLateLocationData] = useState(null);
   const [isRefreshingStatus, setIsRefreshingStatus] = useState(false);
+  const [dismissedLateApprovedDate, setDismissedLateApprovedDate] = useState(
+    () => localStorage.getItem("late-approved-banner-dismissed"),
+  );
 
   // Helper function to adjust color brightness
   const adjustColor = (color, percent) => {
@@ -221,6 +224,15 @@ const Dashboard = () => {
     !hasLeaveToday &&
     Boolean(lateRequest) &&
     (approvalStatus === "rejected" || lateRequest?.status === "rejected");
+
+  const todayKey = getTodayInTimezone(workTimezone);
+  const showLateApprovedBanner =
+    isLateApproved && dismissedLateApprovedDate !== todayKey;
+
+  const handleDismissLateApproved = () => {
+    localStorage.setItem("late-approved-banner-dismissed", todayKey);
+    setDismissedLateApprovedDate(todayKey);
+  };
 
   const rawPunchIn =
     punchStatus?.raw_punch_in || todayAttendance?.raw_punch_in || null;
@@ -619,7 +631,6 @@ const Dashboard = () => {
           dispatch(fetchPunchStatus()),
         ]);
       } else {
-        
         const payload = result.payload;
 
         if (payload?.before_open_time) {
@@ -1676,8 +1687,8 @@ const Dashboard = () => {
       {renderLocationInfo()}
 
       {/* ─── Late Punch-In Status Banners ───────────────────────── */}
-      {isLateApproved && (
-        <div className="bg-emerald-500/10 border border-emerald-500/30 text-emerald-800 dark:text-emerald-200 rounded-xl p-4 mb-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-sm animate-in fade-in">
+      {showLateApprovedBanner && (
+        <div className="bg-emerald-500/10 border border-emerald-500/30 text-emerald-800 dark:text-emerald-200 rounded-xl p-4 mb-5 flex items-start justify-between gap-3 shadow-sm animate-in fade-in">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
               <i className="fas fa-check-circle text-xl"></i>
@@ -1696,6 +1707,14 @@ const Dashboard = () => {
               </div>
             </div>
           </div>
+
+          <button
+            onClick={handleDismissLateApproved}
+            aria-label="Dismiss"
+            className="shrink-0 w-7 h-7 rounded-lg flex items-center justify-center text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20 transition-colors cursor-pointer"
+          >
+            <i className="fas fa-times"></i>
+          </button>
         </div>
       )}
 
