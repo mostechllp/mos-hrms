@@ -131,6 +131,20 @@ const maxPhoneDigits = (config) =>
     ? Math.max(...config.phoneLength)
     : 15;
 
+const stripDialCode = (phone, dialCode) => {
+  let digits = String(phone ?? "").replace(/\D/g, "");
+  const dialDigits = String(dialCode ?? "").replace(/\D/g, "");
+
+  if (dialDigits && digits.startsWith(dialDigits)) {
+    digits = digits.slice(dialDigits.length);
+  }
+  // Remove leading trunk zero (e.g. 0XXXXXXXXXX)
+  if (digits.startsWith("0") && digits.length > 1) {
+    digits = digits.slice(1);
+  }
+  return digits;
+};
+
 /* ---------- validation helpers ---------- */
 
 // Allow letters (any script), spaces, apostrophes, hyphens, periods. Strip everything else.
@@ -228,6 +242,8 @@ const toFormState = (v) => {
   let salutation = v?.salutation ?? "";
   let firstName = v?.firstName ?? v?.first_name ?? "";
   let lastName = v?.lastName ?? v?.last_name ?? "";
+  const country = v?.country ?? "India";
+  const { dialCode } = getCountryConfig(resolveCountryCode(country));
 
   if (!firstName && !lastName && v?.name) {
     const match = v.name.match(/^(Mr\.|Mrs\.|Ms\.|Miss|Dr\.)\s+(.*)$/i);
@@ -250,9 +266,9 @@ const toFormState = (v) => {
     displayName: v?.displayName ?? v?.name ?? "",
     companyName: v?.companyName ?? v?.company_name ?? "",
     email: v?.email ?? "",
-    country: v?.country ?? "India",
-    workPhone: v?.workPhone ?? v?.phone ?? "",
-    mobile: v?.mobile ?? "",
+    country,
+    workPhone: stripDialCode(v?.workPhone ?? v?.phone ?? "", dialCode),
+    mobile: stripDialCode(v?.mobile ?? "", dialCode),
     language: v?.language ?? "English",
     gstinPan: v?.gstinPan ?? v?.gstin_pan ?? v?.pan ?? "",
     currency: (v?.currency ?? "INR").split("-")[0].trim(),
@@ -401,8 +417,8 @@ const VendorForm = ({ embedded = false, onSaved, onCancel }) => {
 
     const formatPhone = (phone) => {
       if (!phone) return phone;
-      let digits = String(phone).replace(/\D/g, "");
-      if (digits.startsWith("0") && digits.length > 1) digits = digits.slice(1);
+      const digits = stripDialCode(phone, countryConfig.dialCode);
+      if (!digits) return "";
       return `${countryConfig.dialCode}${digits}`;
     };
 

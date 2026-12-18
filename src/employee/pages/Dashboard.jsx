@@ -131,6 +131,9 @@ const Dashboard = () => {
     useState(false);
   const [lateLocationData, setLateLocationData] = useState(null);
   const [isRefreshingStatus, setIsRefreshingStatus] = useState(false);
+  const [dismissedLateApprovedDate, setDismissedLateApprovedDate] = useState(
+    () => localStorage.getItem("late-approved-banner-dismissed"),
+  );
 
   // Helper function to adjust color brightness
   const adjustColor = (color, percent) => {
@@ -182,7 +185,7 @@ const Dashboard = () => {
   const isPast10Clock = (() => {
     try {
       const nowInTz = new Date(
-        new Date().toLocaleString("en-US", { timeZone: activeTz })
+        new Date().toLocaleString("en-US", { timeZone: activeTz }),
       );
       return (
         nowInTz.getHours() > 10 ||
@@ -198,17 +201,21 @@ const Dashboard = () => {
   const isPunchedInFromStatus = punchStatus?.is_punched_in;
   const isPunchedOutFromStatus = punchStatus?.is_punched_out;
   const canPunchInFromStatus = punchStatus?.can_punch_in;
+  const isBeforeOpenTime = punchStatus?.is_before_open_time === true;
+  const punchInEnabledFrom = punchStatus?.punch_in_enabled_from || "10:00 AM";
   const isExemptFromLate = punchStatus?.exempt_from_late === true;
   const isLateFromStatus =
     hasLeaveToday || isExemptFromLate
       ? false
-      : (punchStatus?.is_late === true || isPast10Clock);
+      : punchStatus?.is_late === true || isPast10Clock;
   const lateRequest = punchStatus?.late_request;
   const cutoffTimeFromStatus = punchStatus?.cutoff_time || "10:00 AM";
 
   const approvalStatus =
     punchStatus?.approval_status || lateRequest?.status || null;
-  const isLatePending = !hasLeaveToday && (approvalStatus === "pending" || lateRequest?.status === "pending");
+  const isLatePending =
+    !hasLeaveToday &&
+    (approvalStatus === "pending" || lateRequest?.status === "pending");
   const isLateApproved =
     !hasLeaveToday &&
     Boolean(lateRequest) &&
@@ -218,20 +225,28 @@ const Dashboard = () => {
     Boolean(lateRequest) &&
     (approvalStatus === "rejected" || lateRequest?.status === "rejected");
 
+  const todayKey = getTodayInTimezone(workTimezone);
+  const showLateApprovedBanner =
+    isLateApproved && dismissedLateApprovedDate !== todayKey;
+
+  const handleDismissLateApproved = () => {
+    localStorage.setItem("late-approved-banner-dismissed", todayKey);
+    setDismissedLateApprovedDate(todayKey);
+  };
+
   const rawPunchIn =
     punchStatus?.raw_punch_in || todayAttendance?.raw_punch_in || null;
 
   // showTimer: Flag from API to show/hide the running timer.
   // If has_leave_today is true, timer is active immediately.
   // Defaults to false while pending HR approval; true once approved or on normal shift.
-  const showTimer =
-    hasLeaveToday
-      ? true
-      : punchStatus?.show_timer !== undefined
-        ? Boolean(punchStatus.show_timer)
-        : todayAttendance?.show_timer !== undefined
-          ? Boolean(todayAttendance.show_timer)
-          : (isLateApproved || (!isLatePending && isPunchedInFromStatus));
+  const showTimer = hasLeaveToday
+    ? true
+    : punchStatus?.show_timer !== undefined
+      ? Boolean(punchStatus.show_timer)
+      : todayAttendance?.show_timer !== undefined
+        ? Boolean(todayAttendance.show_timer)
+        : isLateApproved || (!isLatePending && isPunchedInFromStatus);
 
   // Fix: Only consider punched in if not punched out and status or todayAttendance says punched in
   const isActuallyPunchedIn =
@@ -384,7 +399,10 @@ const Dashboard = () => {
   };
 
   // Handle Late Punch In submission with reason and GPS coordinates
-  const handleLatePunchSubmit = async ({ reason, location: submitLocation }) => {
+  const handleLatePunchSubmit = async ({
+    reason,
+    location: submitLocation,
+  }) => {
     const userTz =
       submitLocation?.timezone ||
       workTimezone ||
@@ -441,7 +459,8 @@ const Dashboard = () => {
       dispatch(fetchDashboardData());
     } else if (
       result.payload?.request_status === "pending" ||
-      (result.payload?.status === 403 && result.payload?.request_status === "pending")
+      (result.payload?.status === 403 &&
+        result.payload?.request_status === "pending")
     ) {
       showToastMessage(
         result.payload?.message ||
@@ -494,10 +513,7 @@ const Dashboard = () => {
       const serverStart = openBreak.created_at || openBreak.start_time;
       setBreakStartTime((prev) => {
         if (prev && prev.includes("T")) return prev;
-        localStorage.setItem(
-          "attendance-break-start-time",
-          serverStart,
-        );
+        localStorage.setItem("attendance-break-start-time", serverStart);
         return serverStart;
       });
       localStorage.setItem("attendance-on-break", "true");
@@ -573,6 +589,12 @@ const Dashboard = () => {
     return () => clearInterval(interval);
   }, [workTimezone]);
 
+  useEffect(() => {
+    if (!isBeforeOpenTime) return;
+    const id = setInterval(() => dispatch(fetchPunchStatus()), 60000);
+    return () => clearInterval(id);
+  }, [isBeforeOpenTime, dispatch]);
+
   // Handle location confirmation
   const handleLocationConfirm = async (locationData) => {
     setShowLocationModal(false);
@@ -610,6 +632,16 @@ const Dashboard = () => {
         ]);
       } else {
         const payload = result.payload;
+
+        if (payload?.before_open_time) {
+          showToastMessage(
+            payload.message ||
+              `Punch-in opens at ${payload.punch_in_enabled_from}`,
+            "info",
+          );
+          dispatch(fetchPunchStatus());
+          return;
+        }
         // Check if server rejected because user is late and reason is required (exempt if on leave today)
         if (
           !hasLeaveToday &&
@@ -704,6 +736,10 @@ const Dashboard = () => {
   // Handle Punch In/Out
   const handlePunch = async () => {
     if (!isActuallyPunchedIn) {
+      if (isBeforeOpenTime) {
+        showToastMessage(`Punch-in opens at ${punchInEnabledFrom}`, "info");
+        return;
+      }
       if (hasLeaveToday) {
         showToastMessage(
           "You have applied for leave today. Punch-in is not permitted.",
@@ -722,7 +758,10 @@ const Dashboard = () => {
 
       // If user is late and not yet approved by HR, open Late Punch-In Notice Modal (exempt if on leave today or morning-leave afternoon shift)
       const isLateArrival =
-        !hasLeaveToday && !isExemptFromLate && isLateFromStatus === true && !isLateApproved;
+        !hasLeaveToday &&
+        !isExemptFromLate &&
+        isLateFromStatus === true &&
+        !isLateApproved;
       if (isLateArrival) {
         setShowLatePunchNoticeModal(true);
         return;
@@ -1379,9 +1418,16 @@ const Dashboard = () => {
   const isButtonDisabled = () => {
     if (loading || isSubmitting || punchStatusLoading) return true;
     if (hasLeaveToday && !isActuallyPunchedIn) return true;
+    if (!isActuallyPunchedIn && isBeforeOpenTime) return true;
     if (isWaitingForApproval) return true;
     if (!isActuallyPunchedIn && isLatePending) return true;
-    if (!isActuallyPunchedIn && !canPunch && !isLateApproved && !isLateFromStatus) return true;
+    if (
+      !isActuallyPunchedIn &&
+      !canPunch &&
+      !isLateApproved &&
+      !isLateFromStatus
+    )
+      return true;
     return false;
   };
 
@@ -1392,6 +1438,8 @@ const Dashboard = () => {
     if (isWaitingForApproval || (!isActuallyPunchedIn && isLatePending))
       return "Pending HR Approval";
     if (isActuallyPunchedIn) return "Punch Out";
+    if (!isActuallyPunchedIn && isBeforeOpenTime)
+      return `Opens at ${punchInEnabledFrom}`;
     return "Punch In";
   };
 
@@ -1417,6 +1465,9 @@ const Dashboard = () => {
     }
     if (todayAttendance.punched_out === true) {
       return { text: "Punched Out ✓", color: "text-blue-500" };
+    }
+    if (!isActuallyPunchedIn && isBeforeOpenTime) {
+      return { text: "Punch-in not open", color: "text-gray-400" };
     }
     return { text: "Not Punched In", color: "text-gray-400" };
   };
@@ -1485,7 +1536,9 @@ const Dashboard = () => {
       startTime = parsePunchTime(rawPunchIn);
       if (!startTime || isNaN(startTime.getTime())) {
         const isoRaw =
-          typeof rawPunchIn === "string" ? rawPunchIn.replace(" ", "T") : rawPunchIn;
+          typeof rawPunchIn === "string"
+            ? rawPunchIn.replace(" ", "T")
+            : rawPunchIn;
         const parsedRaw = new Date(isoRaw);
         if (!isNaN(parsedRaw.getTime())) {
           startTime = parsedRaw;
@@ -1594,26 +1647,28 @@ const Dashboard = () => {
             )}
           </div>
           <div className="welcome-text">
-  <h2 className="text-xl md:text-2xl font-bold text-white">
-    Welcome, {getEmployeeName()}! 👋
-  </h2>
-  <p className="text-white/90 text-xs md:text-sm">
-    {getEmployeeRole()}
-  </p>
-  {(() => {
-    const dailyQuote = getDailyQuote(getTodayInTimezone(workTimezone));
-    return (
-      <p className="text-white/80 text-xs md:text-[13px] italic mt-2 max-w-xl leading-relaxed">
-        “{dailyQuote.text}”
-        {dailyQuote.author && (
-          <span className="not-italic font-medium ml-1">
-            — {dailyQuote.author}
-          </span>
-        )}
-      </p>
-    );
-  })()}
-</div>
+            <h2 className="text-xl md:text-2xl font-bold text-white">
+              Welcome, {getEmployeeName()}! 👋
+            </h2>
+            <p className="text-white/90 text-xs md:text-sm">
+              {getEmployeeRole()}
+            </p>
+            {(() => {
+              const dailyQuote = getDailyQuote(
+                getTodayInTimezone(workTimezone),
+              );
+              return (
+                <p className="text-white/80 text-xs md:text-[13px] italic mt-2 max-w-xl leading-relaxed">
+                  “{dailyQuote.text}”
+                  {dailyQuote.author && (
+                    <span className="not-italic font-medium ml-1">
+                      — {dailyQuote.author}
+                    </span>
+                  )}
+                </p>
+              );
+            })()}
+          </div>
         </div>
         <div className="datetime-info text-center md:text-right text-white">
           <div className="time text-2xl md:text-3xl font-bold">
@@ -1624,16 +1679,16 @@ const Dashboard = () => {
       </div>
 
       <DailyQuote
-  dateStr={getTodayInTimezone(workTimezone)}
-  name={dashboardData?.employee?.first_name}
-/>
+        dateStr={getTodayInTimezone(workTimezone)}
+        name={dashboardData?.employee?.first_name}
+      />
 
       {/* Location Info */}
       {renderLocationInfo()}
 
       {/* ─── Late Punch-In Status Banners ───────────────────────── */}
-      {isLateApproved && (
-        <div className="bg-emerald-500/10 border border-emerald-500/30 text-emerald-800 dark:text-emerald-200 rounded-xl p-4 mb-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-sm animate-in fade-in">
+      {showLateApprovedBanner && (
+        <div className="bg-emerald-500/10 border border-emerald-500/30 text-emerald-800 dark:text-emerald-200 rounded-xl p-4 mb-5 flex items-start justify-between gap-3 shadow-sm animate-in fade-in">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
               <i className="fas fa-check-circle text-xl"></i>
@@ -1652,6 +1707,14 @@ const Dashboard = () => {
               </div>
             </div>
           </div>
+
+          <button
+            onClick={handleDismissLateApproved}
+            aria-label="Dismiss"
+            className="shrink-0 w-7 h-7 rounded-lg flex items-center justify-center text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20 transition-colors cursor-pointer"
+          >
+            <i className="fas fa-times"></i>
+          </button>
         </div>
       )}
 
@@ -1819,7 +1882,8 @@ const Dashboard = () => {
             className={`punch-btn border-none text-white py-3 px-8 rounded-full font-semibold text-sm transition-all flex items-center justify-center gap-2 hover:-translate-y-0.5 hover:shadow-md disabled:opacity-50 disabled:cursor-not-allowed ${
               hasLeaveToday && !isActuallyPunchedIn
                 ? "bg-amber-600 hover:bg-amber-700 opacity-90 cursor-not-allowed"
-                : isWaitingForApproval || (!isActuallyPunchedIn && isLatePending)
+                : isWaitingForApproval ||
+                    (!isActuallyPunchedIn && isLatePending)
                   ? "bg-amber-500 hover:bg-amber-600 opacity-90 cursor-not-allowed"
                   : isActuallyPunchedIn
                     ? "bg-red-500 hover:bg-red-600"
@@ -1832,7 +1896,8 @@ const Dashboard = () => {
               className={`fas ${
                 hasLeaveToday && !isActuallyPunchedIn
                   ? "fa-calendar-minus"
-                  : isWaitingForApproval || (!isActuallyPunchedIn && isLatePending)
+                  : isWaitingForApproval ||
+                      (!isActuallyPunchedIn && isLatePending)
                     ? "fa-clock"
                     : isActuallyPunchedIn
                       ? "fa-sign-out-alt"

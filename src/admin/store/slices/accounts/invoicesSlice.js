@@ -204,11 +204,16 @@ export const createInvoice = createAsyncThunk(
   async (invoiceData, { rejectWithValue }) => {
     try {
       const payload = toBackendPayload(invoiceData);
-      const config = payload instanceof FormData ? { headers: { "Content-Type": "multipart/form-data" } } : {};
+      const config = payload instanceof FormData
+        ? { headers: { "Content-Type": "multipart/form-data" } }
+        : {};
       const { data } = await apiClient.post(BASE, payload, config);
       return fromBackendInvoice(data.data ?? data);
     } catch (err) {
-      return rejectWithValue(err.response?.data?.message || err.message);
+      // ✅ keep the full body so { message, errors } reach the form
+      return rejectWithValue(
+        err.response?.data || { message: err.message || "Save failed" }
+      );
     }
   }
 );
@@ -218,11 +223,15 @@ export const updateInvoice = createAsyncThunk(
   async ({ id, ...invoiceData }, { rejectWithValue }) => {
     try {
       const payload = toBackendPayload(invoiceData);
-      const config = payload instanceof FormData ? { headers: { "Content-Type": "multipart/form-data" } } : {};
+      const config = payload instanceof FormData
+        ? { headers: { "Content-Type": "multipart/form-data" } }
+        : {};
       const { data } = await apiClient.put(`${BASE}/${id}`, payload, config);
       return fromBackendInvoice(data.data ?? data);
     } catch (err) {
-      return rejectWithValue(err.response?.data?.message || err.message);
+      return rejectWithValue(
+        err.response?.data || { message: err.message || "Save failed" }
+      );
     }
   }
 );

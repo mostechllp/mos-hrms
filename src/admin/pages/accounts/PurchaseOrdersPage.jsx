@@ -331,18 +331,21 @@ const PurchaseOrdersPage = () => {
   };
 
   const handleConvertToBill = async (order) => {
-    try {
-      const res = await dispatch(convertPurchaseOrderToBill(order.id)).unwrap();
-      showToast(res?.message || "Converted to bill", "success");
-      if (res?.billId) {
-        navigate(`/admin/accounts/purchases/bills/${res.billId}`);
-      } else {
-        loadOrders();
-      }
-    } catch {
-      /* error shown in banner */
+  try {
+    const res = await dispatch(convertPurchaseOrderToBill(order.id)).unwrap();
+    showToast(res?.message || "Converted to bill", "success");
+
+    if (res?.billId) {
+      navigate("/admin/accounts/purchases/bills", {
+        state: { openBillId: res.billId },
+      });
+      return;
     }
-  };
+    loadOrders();
+  } catch {
+    /* error shown in banner */
+  }
+};
 
   const handleExport = async (format) => {
     const result = await dispatch(

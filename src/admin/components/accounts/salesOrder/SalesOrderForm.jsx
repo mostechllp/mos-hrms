@@ -1,6 +1,5 @@
 // src/admin/pages/accounts/SalesOrderForm.jsx
 import React, { useState, useEffect, useMemo, useRef } from "react";
-import { createPortal } from "react-dom";
 import { useNavigate, useParams, Link, useLocation } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import {
@@ -13,7 +12,6 @@ import {
   updateSalesOrderNumberPreferences,
   uploadSalesOrderAttachments,
   deleteSalesOrderAttachment,
-  createCustomer,
   clearSelectedOrder,
   clearError,
 } from "../../../store/slices/accounts/salesOrdersSlice";
@@ -34,6 +32,10 @@ import SearchableSelect from "../../../../components/common/SearchableSelect";
 import TransactionNumberSettingsModal from "../common/TransactionNumberSettingsModal";
 import DateInput from "../../common/DateInput";
 import { showToast } from "../../../components/common/Toast";
+
+/* ---------- shared validation ---------- */
+import { createSalesOrderSchema } from "../../../../validation/schemas/salesOrderSchema";
+import { useFormValidation } from "../../../../validation/useFormValidation";
 
 /* ---------- helpers ---------- */
 
@@ -68,10 +70,8 @@ const emptyItem = (currency = "INR") => ({
   tax: 0,
 });
 
-// find an option whose value or label matches (case-insensitive)
 const matchOption = (options, wanted) => {
-  if (wanted === undefined || wanted === null || wanted === "")
-    return undefined;
+  if (wanted === undefined || wanted === null || wanted === "") return undefined;
   const w = String(wanted).toLowerCase();
   const hit = options.find(
     (o) =>
@@ -139,148 +139,6 @@ const SummaryRow = ({ label, value }) => (
   </div>
 );
 
-/* ---------- quick-add customer (the "+ New" button) ---------- */
-
-const QuickCustomerModal = ({ currency, onClose, onCreated }) => {
-  const dispatch = useDispatch();
-  const [saving, setSaving] = useState(false);
-  const [errorMsg, setErrorMsg] = useState("");
-  const [f, setF] = useState({
-    customerType: "Business",
-    displayName: "",
-    companyName: "",
-    email: "",
-    mobile: "",
-  });
-  const set = (k, v) => setF((p) => ({ ...p, [k]: v }));
-
-  const submit = async (e) => {
-    e.preventDefault();
-    // this modal is portaled, but React still bubbles submit to the parent form
-    e.stopPropagation();
-    if (saving) return;
-    if (!f.displayName.trim()) {
-      setErrorMsg("Display name is required");
-      return;
-    }
-    setSaving(true);
-    setErrorMsg("");
-    try {
-      const customer = await dispatch(
-        createCustomer({
-          customer_type: f.customerType,
-          display_name: f.displayName.trim(),
-          company_name: f.companyName.trim() || null,
-          email: f.email.trim() || null,
-          mobile: f.mobile.trim() || null,
-          base_currency: currency,
-          currencies: [currency],
-        }),
-      ).unwrap();
-      showToast("Customer created", "success");
-      onCreated(customer);
-    } catch (err) {
-      setErrorMsg(typeof err === "string" ? err : "Failed to create customer");
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return createPortal(
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-4">
-      <div className="w-full max-w-lg my-12 rounded-xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 shadow-xl">
-        <div className="flex items-center justify-between px-5 py-4 border-b border-gray-200 dark:border-gray-700">
-          <h3 className="text-sm font-semibold text-gray-800 dark:text-gray-100">
-            New customer
-          </h3>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-full"
-            aria-label="Close"
-          >
-            <X size={16} />
-          </button>
-        </div>
-
-        <form onSubmit={submit} className="px-5 py-5 space-y-4">
-          {errorMsg && (
-            <div className="flex items-start gap-2 px-3 py-2 rounded-lg bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 text-xs text-red-700 dark:text-red-300">
-              <AlertCircle size={14} className="shrink-0 mt-0.5" />
-              <span>{errorMsg}</span>
-            </div>
-          )}
-
-          <Field label="Customer type">
-            <select
-              className={inputCls}
-              value={f.customerType}
-              onChange={(e) => set("customerType", e.target.value)}
-            >
-              <option value="Business">Business</option>
-              <option value="Individual">Individual</option>
-            </select>
-          </Field>
-          <Field label="Display name" required>
-            <input
-              type="text"
-              className={inputCls}
-              value={f.displayName}
-              onChange={(e) => set("displayName", e.target.value)}
-              autoFocus
-            />
-          </Field>
-          <Field label="Company name">
-            <input
-              type="text"
-              className={inputCls}
-              value={f.companyName}
-              onChange={(e) => set("companyName", e.target.value)}
-            />
-          </Field>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <Field label="Email">
-              <input
-                type="email"
-                className={inputCls}
-                value={f.email}
-                onChange={(e) => set("email", e.target.value)}
-              />
-            </Field>
-            <Field label="Mobile">
-              <input
-                type="text"
-                className={inputCls}
-                value={f.mobile}
-                onChange={(e) => set("mobile", e.target.value)}
-              />
-            </Field>
-          </div>
-
-          <div className="flex items-center justify-end gap-2 pt-1">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-1.5 text-xs md:text-sm font-medium text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-full hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs md:text-sm font-semibold text-white bg-green-500 hover:bg-green-600 rounded-full shadow-md transition-all disabled:opacity-60"
-            >
-              {saving && <Loader2 size={14} className="animate-spin" />}
-              Create customer
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>,
-    document.body,
-  );
-};
-
 /* ---------- page ---------- */
 
 const SalesOrderForm = () => {
@@ -308,14 +166,14 @@ const SalesOrderForm = () => {
 
   const [initialized, setInitialized] = useState(false);
   const [isNumberSettingsOpen, setIsNumberSettingsOpen] = useState(false);
-  const [isCustomerModalOpen, setIsCustomerModalOpen] = useState(false);
   const [newFiles, setNewFiles] = useState([]);
   const [existingAttachments, setExistingAttachments] = useState([]);
   const [saving, setSaving] = useState(false);
   const fileInputRef = useRef(null);
   const defaultsApplied = useRef(false);
+  const optionsFetchedRef = useRef(false);
 
-  /* ---- option lists (safe while options are still loading) ---- */
+  /* ---- option lists ---- */
   const customerOptions = useMemo(
     () => formOptions.customers || [],
     [formOptions.customers],
@@ -373,12 +231,20 @@ const SalesOrderForm = () => {
   const setField = (key, value) =>
     setFormData((prev) => ({ ...prev, [key]: value }));
 
-  /* ---- load form options once ---- */
-  useEffect(() => {
-    if (!formOptions.loaded) dispatch(fetchSalesOrderFormOptions());
-  }, [dispatch, formOptions.loaded]);
+  /* ---- shared zod validation ---- */
+  const { liveErrors, markTouched, validateAll } = useFormValidation(
+    () => createSalesOrderSchema(),
+    formData,
+    [],
+  );
 
-  /* ---- if options didn't include number settings, fetch them ---- */
+  /* ---- load form options once per mount ---- */
+useEffect(() => {
+  if (optionsFetchedRef.current) return;
+  optionsFetchedRef.current = true;
+  dispatch(fetchSalesOrderFormOptions());
+}, [dispatch]);
+
   useEffect(() => {
     if (formOptions.loaded && !formOptions.numberPreferences) {
       dispatch(fetchSalesOrderNumberPreferences());
@@ -386,10 +252,11 @@ const SalesOrderForm = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dispatch, formOptions.loaded]);
 
-  /* ---- load order (edit) / reset (create) when the route changes ---- */
+  /* ---- load/reset on route change ---- */
   useEffect(() => {
     setInitialized(false);
     defaultsApplied.current = false;
+    optionsFetchedRef.current = false; 
     dispatch(clearError());
     if (isEdit) dispatch(fetchSalesOrderById(id));
     else dispatch(clearSelectedOrder());
@@ -399,7 +266,7 @@ const SalesOrderForm = () => {
     };
   }, [dispatch, id, isEdit]);
 
-  /* ---- create mode: apply API defaults + next number once ---- */
+  /* ---- create mode: apply API defaults ---- */
   useEffect(() => {
     if (isEdit || !formOptions.loaded || defaultsApplied.current) return;
     defaultsApplied.current = true;
@@ -444,7 +311,7 @@ const SalesOrderForm = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isEdit, formOptions.loaded]);
 
-  /* ---- edit mode: hydrate once the order is fetched ---- */
+  /* ---- edit mode: hydrate ---- */
   useEffect(() => {
     if (
       isEdit &&
@@ -477,6 +344,71 @@ const SalesOrderForm = () => {
       setInitialized(true);
     }
   }, [isEdit, selectedOrder, id, initialized, defaultCurrency]);
+
+  /* ---- preselect customer created via "+ New" ---- */
+  const pendingCustomerRef = useRef(null);
+
+  useEffect(() => {
+    const created = location.state?.createdCustomer;
+    if (created) pendingCustomerRef.current = created;
+  }, [location.state?.createdCustomer]);
+
+  useEffect(() => {
+    const created = pendingCustomerRef.current;
+    if (!created || !formOptions.loaded) return;
+
+    const createdId = created.id ?? created.customer?.id;
+    const createdName =
+      created.displayName ??
+      created.display_name ??
+      created.name ??
+      created.customer?.display_name ??
+      "";
+
+    if (!createdId) {
+      pendingCustomerRef.current = null;
+      return;
+    }
+
+    if (isEdit && !initialized) return;
+
+    const inOptions = customerOptions.some(
+      (c) => String(c.value) === String(createdId),
+    );
+
+    if (!inOptions) {
+      dispatch(fetchSalesOrderFormOptions());
+      return;
+    }
+
+    setFormData((prev) => ({
+      ...prev,
+      customerId: createdId,
+      customerName: createdName,
+    }));
+
+    dispatch(fetchSalesOrderCustomerDetails(createdId))
+      .unwrap()
+      .then((details) => {
+        const term = matchOption(paymentTermOptions, details?.payment_terms);
+        if (term) setField("paymentTerms", term);
+      })
+      .catch(() => {});
+
+    pendingCustomerRef.current = null;
+    navigate(location.pathname + location.search, {
+      replace: true,
+      state: {},
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    formOptions.loaded,
+    customerOptions,
+    isEdit,
+    initialized,
+    location.pathname,
+    location.search,
+  ]);
 
   /* ---- calculations ---- */
   const subtotal = formData.items.reduce(
@@ -541,7 +473,7 @@ const SalesOrderForm = () => {
           : prev.items,
     }));
 
-  /* ---- customer handlers ---- */
+  /* ---- customer handler ---- */
   const handleCustomerChange = async (val) => {
     const found = customerOptions.find((c) => String(c.value) === String(val));
     setFormData((prev) => ({
@@ -551,7 +483,6 @@ const SalesOrderForm = () => {
     }));
     if (!found) return;
 
-    // pull the customer's own defaults (payment terms etc.)
     try {
       const details = await dispatch(
         fetchSalesOrderCustomerDetails(found.value),
@@ -559,18 +490,8 @@ const SalesOrderForm = () => {
       const term = matchOption(paymentTermOptions, details?.payment_terms);
       if (term) setField("paymentTerms", term);
     } catch {
-      /* non-blocking: the order can still be saved */
+      /* non-blocking */
     }
-  };
-
-  const handleCustomerCreated = (customer) => {
-    dispatch(fetchSalesOrderFormOptions()); // refresh the dropdown list
-    setFormData((prev) => ({
-      ...prev,
-      customerId: customer.id,
-      customerName: customer.display_name || "",
-    }));
-    setIsCustomerModalOpen(false);
   };
 
   /* ---- attachments ---- */
@@ -602,14 +523,11 @@ const SalesOrderForm = () => {
       ).unwrap();
       setExistingAttachments((prev) => prev.filter((a) => a.id !== att.id));
     } catch (err) {
-      showToast(
-        typeof err === "string" ? err : "Could not remove file",
-        "error",
-      );
+      showToast(typeof err === "string" ? err : "Could not remove file", "error");
     }
   };
 
-  /* ---- order number settings ---- */
+  /* ---- number settings ---- */
   const handleSaveNumberSettings = async (data) => {
     try {
       const saved = await dispatch(
@@ -634,25 +552,17 @@ const SalesOrderForm = () => {
   const submit = async (statusOverride) => {
     if (submitting || saving) return;
 
-    if (!formData.customerId) {
-      showToast("Please select a customer", "error");
+    // ✅ Shared Zod validation
+    const errors = validateAll();
+    const firstKey = Object.keys(errors)[0];
+    if (firstKey) {
+      showToast(errors[firstKey], "error");
       return;
     }
-    if (!formData.orderNumber.trim()) {
-      showToast("Sales order number is required", "error");
-      return;
-    }
-    if (!formData.orderDate) {
-      showToast("Order date is required", "error");
-      return;
-    }
+
     const lines = formData.items.filter(
       (it) => it.itemId || (it.name || "").trim(),
     );
-    if (lines.length === 0) {
-      showToast("Add at least one line item", "error");
-      return;
-    }
 
     const payload = {
       ...formData,
@@ -716,7 +626,7 @@ const SalesOrderForm = () => {
 
   return (
     <div className="w-full overflow-x-hidden pb-24">
-      {/* ---- Header ---- */}
+      {/* Header */}
       <div className="flex flex-wrap justify-between items-start mb-4 md:mb-6 gap-3">
         <div className="min-w-0">
           <nav className="flex items-center gap-1.5 text-[11px] text-gray-500 mb-1.5 flex-wrap">
@@ -758,7 +668,7 @@ const SalesOrderForm = () => {
         </button>
       </div>
 
-      {/* ---- Error banner ---- */}
+      {/* Error banner */}
       {error && (
         <div className="mb-4 flex items-start gap-2 px-4 py-2.5 rounded-xl bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 text-xs md:text-sm text-red-700 dark:text-red-300">
           <AlertCircle size={16} className="shrink-0 mt-0.5" />
@@ -771,7 +681,7 @@ const SalesOrderForm = () => {
       )}
 
       <form onSubmit={handleSubmit} className="space-y-4">
-        {/* ---- Customer & meta ---- */}
+        {/* Customer & meta */}
         <Card
           title="Customer & details"
           description="Who the order is for and its reference numbers"
@@ -795,22 +705,41 @@ const SalesOrderForm = () => {
                   </div>
                   <button
                     type="button"
-                    onClick={() => setIsCustomerModalOpen(true)}
+                    onClick={() =>
+                      navigate("/admin/accounts/sales/customers/new", {
+                        state: { returnTo: location.pathname },
+                      })
+                    }
                     className="px-4 py-2 text-xs md:text-sm font-medium text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-full hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors whitespace-nowrap"
                   >
                     + New
                   </button>
                 </div>
+                {liveErrors.customerId && (
+                  <p className="text-[11px] text-red-600 dark:text-red-400 mt-1">
+                    {liveErrors.customerId}
+                  </p>
+                )}
               </Field>
 
               <Field label="Reference #">
                 <input
                   type="text"
-                  className={inputCls}
+                  className={`${inputCls} ${
+                    liveErrors.reference
+                      ? "!border-red-400 focus:!ring-red-400/30 focus:!border-red-400"
+                      : ""
+                  }`}
                   placeholder="Optional reference number"
                   value={formData.reference}
                   onChange={(e) => setField("reference", e.target.value)}
+                  onBlur={() => markTouched("reference")}
                 />
+                {liveErrors.reference && (
+                  <p className="text-[11px] text-red-600 dark:text-red-400 mt-1">
+                    {liveErrors.reference}
+                  </p>
+                )}
               </Field>
             </div>
 
@@ -819,9 +748,14 @@ const SalesOrderForm = () => {
                 <div className="relative">
                   <input
                     type="text"
-                    className={`${inputCls} pr-10`}
+                    className={`${inputCls} pr-10 ${
+                      liveErrors.orderNumber
+                        ? "!border-red-400 focus:!ring-red-400/30 focus:!border-red-400"
+                        : ""
+                    }`}
                     value={formData.orderNumber}
                     onChange={(e) => setField("orderNumber", e.target.value)}
+                    onBlur={() => markTouched("orderNumber")}
                   />
                   <button
                     type="button"
@@ -832,6 +766,11 @@ const SalesOrderForm = () => {
                     <Settings size={16} />
                   </button>
                 </div>
+                {liveErrors.orderNumber && (
+                  <p className="text-[11px] text-red-600 dark:text-red-400 mt-1">
+                    {liveErrors.orderNumber}
+                  </p>
+                )}
               </Field>
 
               <div className="grid grid-cols-2 gap-3">
@@ -848,6 +787,11 @@ const SalesOrderForm = () => {
                     onChange={(val) => setField("expectedShipmentDate", val)}
                     placeholder="dd/mm/yyyy"
                   />
+                  {liveErrors.expectedShipmentDate && (
+                    <p className="text-[11px] text-red-600 dark:text-red-400 mt-1">
+                      {liveErrors.expectedShipmentDate}
+                    </p>
+                  )}
                 </Field>
               </div>
             </div>
@@ -882,7 +826,7 @@ const SalesOrderForm = () => {
           </div>
         </Card>
 
-        {/* ---- Line items ---- */}
+        {/* Line items */}
         <Card
           title="Line items"
           description="Add the products or services being ordered"
@@ -1029,7 +973,7 @@ const SalesOrderForm = () => {
           </div>
         </Card>
 
-        {/* ---- Notes & totals ---- */}
+        {/* Notes & totals */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <Card title="Notes & terms">
             <div className="space-y-4">
@@ -1123,7 +1067,7 @@ const SalesOrderForm = () => {
           </Card>
         </div>
 
-        {/* ---- Attachments ---- */}
+        {/* Attachments */}
         <Card
           title="Attachments"
           description={`Up to ${MAX_FILES} files, 5 MB each`}
@@ -1209,7 +1153,7 @@ const SalesOrderForm = () => {
           </div>
         )}
 
-        {/* ---- Footer ---- */}
+        {/* Footer */}
         <div className="sticky bottom-0 -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 py-3 bg-gradient-to-t from-gray-50 dark:from-gray-900 via-gray-50/95 dark:via-gray-900/95 to-transparent">
           <div className="flex items-center justify-end gap-2 pt-2 flex-wrap">
             <button
@@ -1249,14 +1193,6 @@ const SalesOrderForm = () => {
         initialData={numberSettings}
         onSave={handleSaveNumberSettings}
       />
-
-      {isCustomerModalOpen && (
-        <QuickCustomerModal
-          currency={formData.currency || defaultCurrency}
-          onClose={() => setIsCustomerModalOpen(false)}
-          onCreated={handleCustomerCreated}
-        />
-      )}
     </div>
   );
 };
