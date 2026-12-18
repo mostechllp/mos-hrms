@@ -19,6 +19,10 @@ import TransactionNumberSettingsModal from "../common/TransactionNumberSettingsM
 import DateInput from "../../common/DateInput";
 import { showToast } from "../../../components/common/Toast";
 
+/* ---------- shared validation ---------- */
+import { createQuoteSchema } from "../../../../validation/schemas/quoteSchema";
+import { useFormValidation } from "../../../../validation/useFormValidation";
+
 /* ---------- helpers ---------- */
 
 const getTaxLabel = (currency) => {
@@ -133,7 +137,6 @@ const QuoteForm = () => {
     restartFiscalYear: false,
   });
 
-  // Currencies come from API; fall back to INR only (never a hardcoded mock list)
   const currencies = useMemo(() => {
     const raw = formOptions.currencies;
     if (!Array.isArray(raw) || raw.length === 0) {
@@ -164,7 +167,13 @@ const QuoteForm = () => {
   const setField = (key, value) =>
     setFormData((prev) => ({ ...prev, [key]: value }));
 
-  // derive the next quote number from the settings + existing quoteNumber
+  /* ---- shared zod validation ---- */
+  const { liveErrors, markTouched, validateAll } = useFormValidation(
+    () => createQuoteSchema(),
+    formData,
+    [],
+  );
+
   const computedQuoteNumber = useMemo(() => {
     if (!numberSettings.autoGenerate) return "";
     const prefix = numberSettings.prefix || "";
@@ -172,9 +181,8 @@ const QuoteForm = () => {
     return `${prefix}${n}`;
   }, [numberSettings]);
 
-  // keep formData.quoteNumber in sync while auto-generate is ON
   useEffect(() => {
-    if (isEdit) return; // never override a loaded quote number
+    if (isEdit) return;
     if (numberSettings.autoGenerate) {
       setField("quoteNumber", computedQuoteNumber);
     }
@@ -195,13 +203,10 @@ const QuoteForm = () => {
     }
   }, [numberPreferences, isEdit]);
 
-  /* ---- fetch options + existing quote ---- */
-  /* ---- load form options once ---- */
   useEffect(() => {
     if (!formOptions.loaded) dispatch(fetchQuoteFormOptions());
   }, [dispatch, formOptions.loaded]);
 
-  /* ---- load quote (edit) / reset (create) when the route changes ---- */
   useEffect(() => {
     setInitialized(false);
     if (isEdit) dispatch(fetchQuoteById(id));
@@ -211,7 +216,6 @@ const QuoteForm = () => {
     };
   }, [dispatch, id, isEdit]);
 
-  /* ---- prefill status from options once available (new mode) ---- */
   useEffect(() => {
     if (
       !isEdit &&
@@ -223,7 +227,6 @@ const QuoteForm = () => {
     }
   }, [isEdit, formOptions.statuses, formData.status]);
 
-  /* ---- prefill from API on edit ---- */
   useEffect(() => {
     if (
       isEdit &&
@@ -254,7 +257,6 @@ const QuoteForm = () => {
       });
       setNumberSettings((prev) => ({
         ...prev,
-        // keep autoGenerate as-is; if the loaded number starts with the prefix, retain it
         prefix: selectedQuote.quoteNumber?.startsWith(prev.prefix)
           ? prev.prefix
           : prev.prefix,
@@ -345,15 +347,15 @@ const QuoteForm = () => {
     e?.preventDefault();
     if (submitting) return;
 
-    if (!formData.customerId) {
-      showToast("Please select a customer", "error");
+    // ✅ Zod validation
+    const errors = validateAll();
+    const firstKey = Object.keys(errors)[0];
+    if (firstKey) {
+      showToast(errors[firstKey], "error");
       return;
     }
+
     const lines = formData.items.filter((it) => it.itemId || it.name?.trim());
-    if (lines.length === 0) {
-      showToast("Add at least one line item", "error");
-      return;
-    }
 
     const payload = {
       ...formData,
@@ -466,16 +468,31 @@ const QuoteForm = () => {
                     + New
                   </button>
                 </div>
+                {liveErrors.customerId && (
+                  <p className="text-[11px] text-red-600 dark:text-red-400 mt-1">
+                    {liveErrors.customerId}
+                  </p>
+                )}
               </Field>
 
               <Field label="Reference #">
                 <input
                   type="text"
-                  className={inputCls}
+                  className={`${inputCls} ${
+                    liveErrors.referenceNumber
+                      ? "!border-red-400 focus:!ring-red-400/30 focus:!border-red-400"
+                      : ""
+                  }`}
                   placeholder="Optional reference or PO number"
                   value={formData.referenceNumber}
                   onChange={(e) => setField("referenceNumber", e.target.value)}
+                  onBlur={() => markTouched("referenceNumber")}
                 />
+                {liveErrors.referenceNumber && (
+                  <p className="text-[11px] text-red-600 dark:text-red-400 mt-1">
+                    {liveErrors.referenceNumber}
+                  </p>
+                )}
               </Field>
             </div>
 
@@ -484,9 +501,14 @@ const QuoteForm = () => {
                 <div className="relative">
                   <input
                     type="text"
-                    className={`${inputCls} pr-10`}
+                    className={`${inputCls} pr-10 ${
+                      liveErrors.quoteNumber
+                        ? "!border-red-400 focus:!ring-red-400/30 focus:!border-red-400"
+                        : ""
+                    }`}
                     value={formData.quoteNumber}
                     onChange={(e) => setField("quoteNumber", e.target.value)}
+                    onBlur={() => markTouched("quoteNumber")}
                     placeholder="QT-000001"
                   />
                   <button
@@ -498,6 +520,11 @@ const QuoteForm = () => {
                     <Settings size={16} />
                   </button>
                 </div>
+                {liveErrors.quoteNumber && (
+                  <p className="text-[11px] text-red-600 dark:text-red-400 mt-1">
+                    {liveErrors.quoteNumber}
+                  </p>
+                )}
               </Field>
               <div className="grid grid-cols-2 gap-3">
                 <Field label="Quote date">
@@ -513,6 +540,11 @@ const QuoteForm = () => {
                     onChange={(val) => setField("expiryDate", val)}
                     placeholder="dd/mm/yyyy"
                   />
+                  {liveErrors.expiryDate && (
+                    <p className="text-[11px] text-red-600 dark:text-red-400 mt-1">
+                      {liveErrors.expiryDate}
+                    </p>
+                  )}
                 </Field>
               </div>
             </div>
@@ -697,7 +729,6 @@ const QuoteForm = () => {
             <div className="space-y-3 text-xs md:text-[12.5px]">
               <SummaryRow label="Subtotal" value={subtotal.toFixed(2)} />
 
-              {/* Discount */}
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5 flex-1">
                   <span className="text-gray-600 dark:text-gray-300 whitespace-nowrap">
@@ -737,7 +768,6 @@ const QuoteForm = () => {
                 value={taxTotal.toFixed(2)}
               />
 
-              {/* Adjustment */}
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5">
                   <span className="text-gray-600 dark:text-gray-300">
@@ -821,7 +851,7 @@ const QuoteForm = () => {
         initialData={numberSettings}
         onSave={async (data) => {
           setNumberSettings(data);
-          await dispatch(saveNumberPreferences(data)); // persist to backend
+          await dispatch(saveNumberPreferences(data));
           if (data.autoGenerate) {
             const generated = `${data.prefix || ""}${data.nextNumber || ""}`;
             setField("quoteNumber", generated);
