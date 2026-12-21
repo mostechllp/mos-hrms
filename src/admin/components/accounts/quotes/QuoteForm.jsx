@@ -12,7 +12,15 @@ import {
   fetchNumberPreferences,
   saveNumberPreferences,
 } from "../../../store/slices/accounts/quotesSlice";
-import { X, ChevronRight, Plus, Trash2, Settings, FileText } from "lucide-react";
+import {
+  X,
+  ChevronRight,
+  Plus,
+  Trash2,
+  Settings,
+  FileText,
+  UserPlus,
+} from "lucide-react";
 import { inputCls } from "../ui";
 import SearchableSelect from "../../../../components/common/SearchableSelect";
 import TransactionNumberSettingsModal from "../common/TransactionNumberSettingsModal";
@@ -128,6 +136,8 @@ const QuoteForm = () => {
   const numberPreferences = useSelector((s) => s.quotes.numberPreferences);
 
   const [isNumberSettingsOpen, setIsNumberSettingsOpen] = useState(false);
+  const [createdCustomer, setCreatedCustomer] = useState(null);
+  const [createdItems, setCreatedItems] = useState([]);
   const [initialized, setInitialized] = useState(false);
 
   const [numberSettings, setNumberSettings] = useState({
@@ -146,6 +156,38 @@ const QuoteForm = () => {
   }, [formOptions.currencies]);
 
   const defaultCurrency = currencies[0]?.value || "INR";
+
+  
+
+  const customerOptions = useMemo(() => {
+    const base = Array.isArray(formOptions.customers)
+      ? formOptions.customers
+      : [];
+    if (!createdCustomer) return base;
+    const exists = base.some(
+      (c) => String(c.value) === String(createdCustomer.value),
+    );
+    return exists ? base : [...base, createdCustomer];
+  }, [formOptions.customers, createdCustomer]);
+
+  const itemOptions = useMemo(() => {
+    const base = Array.isArray(formOptions.items) ? formOptions.items : [];
+    if (!createdItems.length) return base;
+    const seen = new Set(base.map((b) => String(b.value)));
+    const extras = createdItems
+      .filter((c) => c && c.value != null && !seen.has(String(c.value)))
+      .map((c) => ({
+        value: c.value ?? c.id,
+        label: c.label ?? c.name ?? "",
+        rate: Number(c.rate ?? c.cost_price ?? c.selling_price ?? 0) || 0,
+        description: c.description ?? c.purchase_description ?? "",
+        currency: c.currency ?? c.cost_currency ?? defaultCurrency,
+        tax: Number(c.tax ?? c.tax_rate ?? 0) || 0,
+      }));
+    return [...base, ...extras];
+  }, [formOptions.items, createdItems, defaultCurrency]);
+
+  
 
   const [formData, setFormData] = useState({
     quoteNumber: "",
@@ -192,6 +234,86 @@ const QuoteForm = () => {
     dispatch(fetchNumberPreferences());
   }, [dispatch]);
 
+  // Return from customer creation → pre-select the new customer.
+  useEffect(() => {
+    const created = location.state?.createdCustomer;
+    if (!created) return;
+
+    const value = created.id ?? created.value ?? created.customerId;
+    const label =
+      created.displayName ||
+      created.name ||
+      created.customerName ||
+      created.companyName ||
+      "";
+
+    if (value != null) {
+      setCreatedCustomer({ value, label: label || String(value) });
+      setFormData((prev) => ({
+        ...prev,
+        customerId: value,
+        customerName: label,
+      }));
+      // Fetch details (address/terms etc.) like a normal selection does.
+      dispatch(fetchCustomerDetails(value));
+    }
+
+    // Clear nav state so a refresh doesn't re-apply.
+    navigate(location.pathname + location.search, { replace: true, state: {} });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.state]);
+
+  // Return from item creation → pre-select the new item into the right row.
+  useEffect(() => {
+    const created = location.state?.createdItem;
+    if (!created) return;
+
+    const newOpt = {
+      value: created.id ?? created.value,
+      label: created.name ?? created.label ?? "",
+      rate:
+        Number(
+          created.selling_price ?? created.cost_price ?? created.rate ?? 0,
+        ) || 0,
+      description:
+        created.sales_description ??
+        created.purchase_description ??
+        created.description ??
+        "",
+      currency:
+        created.selling_currency ?? created.cost_currency ?? defaultCurrency,
+      tax: Number(created.tax ?? created.tax_rate ?? 0) || 0,
+    };
+
+    setCreatedItems((prev) => {
+      const exists = prev.some((c) => String(c.value) === String(newOpt.value));
+      return exists ? prev : [...prev, newOpt];
+    });
+
+    const rowIndex =
+      typeof location.state?.returnForRowIndex === "number"
+        ? location.state.returnForRowIndex
+        : 0;
+
+    setFormData((prev) => {
+      const items = [...prev.items];
+      const current = items[rowIndex] || {};
+      items[rowIndex] = {
+        ...current,
+        itemId: newOpt.value,
+        name: newOpt.label,
+        rate: newOpt.rate,
+        description: current.description || newOpt.description,
+        currency: newOpt.currency || prev.currency,
+        tax: newOpt.tax,
+      };
+      return { ...prev, items };
+    });
+
+    navigate(location.pathname + location.search, { replace: true, state: {} });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.state]);
+
   useEffect(() => {
     if (numberPreferences && !isEdit) {
       setNumberSettings({
@@ -204,8 +326,8 @@ const QuoteForm = () => {
   }, [numberPreferences, isEdit]);
 
   useEffect(() => {
-    if (!formOptions.loaded) dispatch(fetchQuoteFormOptions());
-  }, [dispatch, formOptions.loaded]);
+    dispatch(fetchQuoteFormOptions());
+  }, [dispatch]);
 
   useEffect(() => {
     setInitialized(false);
@@ -328,6 +450,21 @@ const QuoteForm = () => {
       "items",
       formData.items.filter((_, i) => i !== index),
     );
+
+  const handleCreateCustomer = () => {
+    navigate("/admin/accounts/sales/customers/new", {
+      state: { returnTo: location.pathname + location.search },
+    });
+  };
+
+  const handleCreateItem = (index) => {
+    navigate("/admin/accounts/items/new", {
+      state: {
+        returnTo: location.pathname + location.search,
+        returnForRowIndex: index,
+      },
+    });
+  };
 
   /* ---- customer handler ---- */
   const handleCustomerChange = (val) => {
@@ -454,18 +591,18 @@ const QuoteForm = () => {
                     <SearchableSelect
                       value={formData.customerId ?? ""}
                       onChange={handleCustomerChange}
-                      options={formOptions.customers}
+                      options={customerOptions}
                       placeholder="Select or type customer…"
                     />
                   </div>
                   <button
                     type="button"
-                    onClick={() =>
-                      navigate("/admin/accounts/sales/customers/new")
-                    }
-                    className="px-4 py-2 text-xs md:text-sm font-medium text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-full hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors whitespace-nowrap"
+                    onClick={handleCreateCustomer}
+                    title="Create new customer"
+                    aria-label="Create new customer"
+                    className="inline-flex items-center justify-center px-3 py-2 text-xs md:text-sm font-medium text-white bg-green-500 hover:bg-green-600 border border-green-500 rounded-full shadow-sm hover:shadow transition-colors shrink-0"
                   >
-                    + New
+                    <UserPlus size={14} />
                   </button>
                 </div>
                 {liveErrors.customerId && (
@@ -600,8 +737,10 @@ const QuoteForm = () => {
                       <SearchableSelect
                         value={item.itemId ?? ""}
                         onChange={(val) => handleItemSelect(index, val)}
-                        options={formOptions.items}
+                        options={itemOptions}
                         placeholder="Select item…"
+                        onAddNew={() => handleCreateItem(index)}
+                        addNewLabel="Add new item"
                       />
                       <input
                         type="text"

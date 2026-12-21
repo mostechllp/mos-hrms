@@ -26,6 +26,7 @@ import {
   AlertCircle,
   Paperclip,
   FileText,
+  UserPlus,
 } from "lucide-react";
 import { inputCls } from "../ui";
 import SearchableSelect from "../../../../components/common/SearchableSelect";
@@ -71,7 +72,8 @@ const emptyItem = (currency = "INR") => ({
 });
 
 const matchOption = (options, wanted) => {
-  if (wanted === undefined || wanted === null || wanted === "") return undefined;
+  if (wanted === undefined || wanted === null || wanted === "")
+    return undefined;
   const w = String(wanted).toLowerCase();
   const hit = options.find(
     (o) =>
@@ -173,15 +175,38 @@ const SalesOrderForm = () => {
   const defaultsApplied = useRef(false);
   const optionsFetchedRef = useRef(false);
 
+  const [createdItems, setCreatedItems] = useState([]);
+  const pendingItemRef = useRef(null);
+
   /* ---- option lists ---- */
   const customerOptions = useMemo(
     () => formOptions.customers || [],
     [formOptions.customers],
   );
-  const itemOptions = useMemo(
-    () => formOptions.items || [],
-    [formOptions.items],
-  );
+  const currencies = useMemo(() => {
+    const c = formOptions.currencies;
+    return c && c.length ? c : [{ value: "INR", label: "INR" }];
+  }, [formOptions.currencies]);
+  const defaultCurrency = currencies[0]?.value || "INR";
+
+  const itemOptions = useMemo(() => {
+    const base = Array.isArray(formOptions.items) ? formOptions.items : [];
+    if (!createdItems.length) return base;
+
+    const seen = new Set(base.map((b) => String(b.value)));
+    const extras = createdItems
+      .filter((c) => c && c.value != null && !seen.has(String(c.value)))
+      .map((c) => ({
+        value: c.value ?? c.id,
+        label: c.label ?? c.name ?? "",
+        rate: num(c.rate ?? c.cost_price ?? c.selling_price),
+        description: c.description ?? c.sales_description ?? "",
+        currency: c.currency ?? c.selling_currency ?? defaultCurrency,
+        tax: num(c.tax ?? c.tax_rate),
+      }));
+
+    return [...base, ...extras];
+  }, [formOptions.items, createdItems, defaultCurrency]);
   const salespersonOptions = useMemo(
     () => formOptions.salespersons || [],
     [formOptions.salespersons],
@@ -194,11 +219,6 @@ const SalesOrderForm = () => {
     () => formOptions.deliveryMethods || [],
     [formOptions.deliveryMethods],
   );
-  const currencies = useMemo(() => {
-    const c = formOptions.currencies;
-    return c && c.length ? c : [{ value: "INR", label: "INR" }];
-  }, [formOptions.currencies]);
-  const defaultCurrency = currencies[0]?.value || "INR";
 
   const numberSettings = formOptions.numberPreferences || {
     autoGenerate: true,
@@ -239,11 +259,11 @@ const SalesOrderForm = () => {
   );
 
   /* ---- load form options once per mount ---- */
-useEffect(() => {
-  if (optionsFetchedRef.current) return;
-  optionsFetchedRef.current = true;
-  dispatch(fetchSalesOrderFormOptions());
-}, [dispatch]);
+  useEffect(() => {
+    if (optionsFetchedRef.current) return;
+    optionsFetchedRef.current = true;
+    dispatch(fetchSalesOrderFormOptions());
+  }, [dispatch]);
 
   useEffect(() => {
     if (formOptions.loaded && !formOptions.numberPreferences) {
@@ -256,7 +276,7 @@ useEffect(() => {
   useEffect(() => {
     setInitialized(false);
     defaultsApplied.current = false;
-    optionsFetchedRef.current = false; 
+    optionsFetchedRef.current = false;
     dispatch(clearError());
     if (isEdit) dispatch(fetchSalesOrderById(id));
     else dispatch(clearSelectedOrder());
@@ -410,6 +430,78 @@ useEffect(() => {
     location.search,
   ]);
 
+  // Capture createdItem from navigation state and stash it until options load.
+  useEffect(() => {
+    const created = location.state?.createdItem;
+    if (!created) return;
+
+    pendingItemRef.current = {
+      ...(pendingItemRef.current || {}),
+      item: created,
+      rowIndex:
+        typeof location.state?.returnForRowIndex === "number"
+          ? location.state.returnForRowIndex
+          : 0,
+    };
+  }, [location.state?.createdItem, location.state?.returnForRowIndex]);
+
+  // Apply the pending created item once options are available (or regardless —
+  // we hydrate the row directly and also push the item into createdItems).
+  useEffect(() => {
+    const pending = pendingItemRef.current;
+    if (!pending?.item) return;
+    if (isEdit && !initialized) return;
+
+    const created = pending.item;
+    const newOpt = {
+      value: created.id ?? created.value,
+      label: created.name ?? created.label ?? "",
+      rate: num(created.selling_price ?? created.cost_price ?? created.rate),
+      description:
+        created.sales_description ??
+        created.purchase_description ??
+        created.description ??
+        "",
+      currency:
+        created.selling_currency ?? created.cost_currency ?? defaultCurrency,
+      tax: num(created.tax ?? created.tax_rate),
+    };
+
+    if (newOpt.value == null) {
+      pendingItemRef.current = null;
+      return;
+    }
+
+    setCreatedItems((prev) => {
+      const exists = prev.some((c) => String(c.value) === String(newOpt.value));
+      return exists ? prev : [...prev, newOpt];
+    });
+
+    const rowIndex = pending.rowIndex ?? 0;
+
+    setFormData((prev) => {
+      const items = [...prev.items];
+      const current = items[rowIndex] || {};
+      items[rowIndex] = {
+        ...current,
+        itemId: newOpt.value,
+        name: newOpt.label,
+        rate: newOpt.rate,
+        description: current.description || newOpt.description,
+        currency: newOpt.currency || prev.currency,
+        tax: newOpt.tax,
+      };
+      return { ...prev, items };
+    });
+
+    pendingItemRef.current = null;
+    navigate(location.pathname + location.search, {
+      replace: true,
+      state: {},
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isEdit, initialized, location.pathname, location.search]);
+
   /* ---- calculations ---- */
   const subtotal = formData.items.reduce(
     (a, i) => a + num(i.qty) * num(i.rate),
@@ -494,6 +586,16 @@ useEffect(() => {
     }
   };
 
+  const handleCreateItem = (index) => {
+    pendingItemRef.current = { rowIndex: index };
+    navigate("/admin/accounts/items/new", {
+      state: {
+        returnTo: location.pathname + location.search,
+        returnForRowIndex: index,
+      },
+    });
+  };
+
   /* ---- attachments ---- */
   const handlePickFiles = (e) => {
     const picked = Array.from(e.target.files || []);
@@ -523,7 +625,10 @@ useEffect(() => {
       ).unwrap();
       setExistingAttachments((prev) => prev.filter((a) => a.id !== att.id));
     } catch (err) {
-      showToast(typeof err === "string" ? err : "Could not remove file", "error");
+      showToast(
+        typeof err === "string" ? err : "Could not remove file",
+        "error",
+      );
     }
   };
 
@@ -710,9 +815,9 @@ useEffect(() => {
                         state: { returnTo: location.pathname },
                       })
                     }
-                    className="px-4 py-2 text-xs md:text-sm font-medium text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-full hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors whitespace-nowrap"
+                    className="inline-flex items-center justify-center px-3 py-2 text-xs md:text-sm font-medium text-white bg-green-500 hover:bg-green-600 border border-green-500 rounded-full shadow-sm hover:shadow transition-colors shrink-0"
                   >
-                    + New
+                    <UserPlus size={14} />
                   </button>
                 </div>
                 {liveErrors.customerId && (
@@ -878,6 +983,8 @@ useEffect(() => {
                         options={itemOptions}
                         placeholder="Select item…"
                         searchPlaceholder="Search items..."
+                        onAddNew={() => handleCreateItem(index)}
+                        addNewLabel="Add new item"
                       />
                       <input
                         type="text"

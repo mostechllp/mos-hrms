@@ -1,6 +1,6 @@
 // src/admin/pages/accounts/CreditNoteForm.jsx
-import React, { useState, useEffect, useMemo } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import React, { useState, useEffect, useMemo, useRef } from "react";
+import { useNavigate, useParams, useLocation } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import {
   createCreditNote,
@@ -12,7 +12,14 @@ import {
   updateNumberPreferences,
   clearCustomerDetails,
 } from "../../../store/slices/accounts/creditNotesSlice";
-import { X, Plus, Trash2, Settings, Loader2 } from "lucide-react";
+import {
+  X,
+  Plus,
+  Trash2,
+  Settings,
+  Loader2,
+  UserPlus,
+} from "lucide-react";
 import { inputCls } from "../ui";
 import SearchableSelect from "../../../../components/common/SearchableSelect";
 import DateInput from "../../common/DateInput";
@@ -99,6 +106,7 @@ const CreditNoteForm = () => {
   const navigate = useNavigate();
   const dispatch = useDispatch();
   const { id } = useParams();
+  const location = useLocation();
 
   const selectedNote = useSelector((s) => s.creditNotes.selectedNote);
   const formOptions = useSelector((s) => s.creditNotes.formOptions);
@@ -109,6 +117,12 @@ const CreditNoteForm = () => {
   const error = useSelector((s) => s.creditNotes.error);
 
   const [isNumberSettingsOpen, setIsNumberSettingsOpen] = useState(false);
+
+  /* ---- newly-created entities coming back from their forms ---- */
+  const [createdCustomer, setCreatedCustomer] = useState(null);
+  const [createdItems, setCreatedItems] = useState([]);
+  const pendingCustomerRef = useRef(null);
+  const pendingItemRef = useRef(null);
 
   const [formData, setFormData] = useState({
     creditNoteNumber: "",
@@ -142,7 +156,7 @@ const CreditNoteForm = () => {
 
   /* ---- hydrate from existing note ---- */
   useEffect(() => {
-  if (id && selectedNote && String(selectedNote.id) === String(id)) {
+    if (id && selectedNote && String(selectedNote.id) === String(id)) {
       setFormData({
         creditNoteNumber: selectedNote.creditNoteNumber || "",
         customerId: selectedNote.customerId ?? "",
@@ -177,44 +191,43 @@ const CreditNoteForm = () => {
   }, [id, selectedNote]);
 
   /* ---- hydrate defaults for new form ---- */
- useEffect(() => {
-  if (id || !formOptions.loaded) return;
-  const d = formOptions.defaults || {};
-  const defaultAccount =
-    d.item_account ??
-    formOptions.accounts?.[0]?.value ??
-    formOptions.accounts?.[0] ??
-    "";
-  const defaultCurrency =
-    d.currency ?? formOptions.default_currency ?? "INR";
+  useEffect(() => {
+    if (id || !formOptions.loaded) return;
+    const d = formOptions.defaults || {};
+    const defaultAccount =
+      d.item_account ??
+      formOptions.accounts?.[0]?.value ??
+      formOptions.accounts?.[0] ??
+      "";
+    const defaultCurrency = d.currency ?? formOptions.default_currency ?? "INR";
 
-  setFormData((prev) => ({
-    ...prev,
-    creditNoteNumber:
-      prev.creditNoteNumber || formOptions.next_credit_note_number || "",
-    currency: prev.currency || defaultCurrency,
-    notes: prev.notes || d.customer_notes || formOptions.default_notes || "",
-    terms:
-      prev.terms ||
-      d.terms_and_conditions ||
-      formOptions.default_terms ||
-      "",
-    discountType:
-      d.discount_type === "percent"
-        ? "percentage"
-        : d.discount_type || prev.discountType,
-    items:
-      prev.items.length === 1 && !prev.items[0].account
-        ? [
-            {
-              ...prev.items[0],
-              account: defaultAccount,
-              currency: defaultCurrency,
-            },
-          ]
-        : prev.items,
-  }));
-}, [formOptions.loaded, id]); // eslint-disable-line react-hooks/exhaustive-deps
+    setFormData((prev) => ({
+      ...prev,
+      creditNoteNumber:
+        prev.creditNoteNumber || formOptions.next_credit_note_number || "",
+      currency: prev.currency || defaultCurrency,
+      notes: prev.notes || d.customer_notes || formOptions.default_notes || "",
+      terms:
+        prev.terms ||
+        d.terms_and_conditions ||
+        formOptions.default_terms ||
+        "",
+      discountType:
+        d.discount_type === "percent"
+          ? "percentage"
+          : d.discount_type || prev.discountType,
+      items:
+        prev.items.length === 1 && !prev.items[0].account
+          ? [
+              {
+                ...prev.items[0],
+                account: defaultAccount,
+                currency: defaultCurrency,
+              },
+            ]
+          : prev.items,
+    }));
+  }, [formOptions.loaded, id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* ---- fetch customer details when customerId changes ---- */
   useEffect(() => {
@@ -232,23 +245,150 @@ const CreditNoteForm = () => {
     }));
   }, [customerDetails]);
 
+  /* ---- capture createdCustomer / createdItem from nav state ---- */
+  useEffect(() => {
+    const created = location.state?.createdCustomer;
+    if (created) pendingCustomerRef.current = created;
+  }, [location.state?.createdCustomer]);
+
+  useEffect(() => {
+    const created = location.state?.createdItem;
+    if (created) {
+      pendingItemRef.current = {
+        ...(pendingItemRef.current || {}),
+        item: created,
+        rowIndex:
+          typeof location.state?.returnForRowIndex === "number"
+            ? location.state.returnForRowIndex
+            : pendingItemRef.current?.rowIndex ?? 0,
+      };
+    }
+  }, [location.state?.createdItem, location.state?.returnForRowIndex]);
+
+  /* ---- apply created customer once options are loaded ---- */
+  useEffect(() => {
+    const created = pendingCustomerRef.current;
+    if (!created) return;
+    if (!formOptions.loaded) return;
+
+    const value = created.id ?? created.value ?? created.customer?.id;
+    const label =
+      created.displayName ??
+      created.display_name ??
+      created.name ??
+      created.customerName ??
+      created.customer?.display_name ??
+      "";
+
+    if (value == null) {
+      pendingCustomerRef.current = null;
+      return;
+    }
+
+    setCreatedCustomer({ value, label: label || String(value) });
+    setFormData((prev) => ({
+      ...prev,
+      customerId: value,
+      customerName: label,
+    }));
+
+    pendingCustomerRef.current = null;
+    navigate(location.pathname + location.search, {
+      replace: true,
+      state: {},
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [formOptions.loaded, location.pathname, location.search]);
+
+  /* ---- apply created item into its target row ---- */
+  useEffect(() => {
+    const pending = pendingItemRef.current;
+    if (!pending?.item) return;
+
+    const created = pending.item;
+    const newOpt = {
+      value: created.id ?? created.value,
+      label: created.name ?? created.label ?? "",
+      rate:
+        Number(
+          created.selling_price ?? created.cost_price ?? created.rate ?? 0,
+        ) || 0,
+      description:
+        created.sales_description ??
+        created.purchase_description ??
+        created.description ??
+        "",
+      currency:
+        created.selling_currency ??
+        created.cost_currency ??
+        formData.currency ??
+        "INR",
+      account:
+        created.sales_account ??
+        created.purchase_account ??
+        created.account ??
+        "",
+      tax: Number(created.tax ?? created.tax_rate ?? 0) || 0,
+    };
+
+    if (newOpt.value == null) {
+      pendingItemRef.current = null;
+      return;
+    }
+
+    setCreatedItems((prev) => {
+      const exists = prev.some((c) => String(c.value) === String(newOpt.value));
+      return exists ? prev : [...prev, newOpt];
+    });
+
+    const rowIndex = pending.rowIndex ?? 0;
+
+    setFormData((prev) => {
+      const items = [...prev.items];
+      const current = items[rowIndex] || {};
+      items[rowIndex] = {
+        ...current,
+        itemId: newOpt.value,
+        name: newOpt.label,
+        rate: newOpt.rate,
+        description: current.description || newOpt.description,
+        currency: newOpt.currency || prev.currency,
+        account: current.account || newOpt.account,
+        tax: newOpt.tax,
+      };
+      return { ...prev, items };
+    });
+
+    pendingItemRef.current = null;
+    navigate(location.pathname + location.search, {
+      replace: true,
+      state: {},
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.pathname, location.search]);
+
   const setField = (key, value) =>
     setFormData((prev) => ({ ...prev, [key]: value }));
 
   /* ---- option lists from API ---- */
-  const customerOptions = useMemo(
-    () =>
-      (formOptions.customers || []).map((c) => ({
-        value: c.value,
-        label: c.label,
-      })),
-    [formOptions.customers],
-  );
+  const customerOptions = useMemo(() => {
+    const base = (formOptions.customers || []).map((c) => ({
+      value: c.value,
+      label: c.label,
+    }));
+    if (!createdCustomer) return base;
+    const exists = base.some(
+      (c) => String(c.value) === String(createdCustomer.value),
+    );
+    return exists ? base : [...base, createdCustomer];
+  }, [formOptions.customers, createdCustomer]);
+
   const currencyOptions = useMemo(
     () =>
       (formOptions.currencies || ["INR"]).map((c) => ({ value: c, label: c })),
     [formOptions.currencies],
   );
+
   const accountOptions = useMemo(
     () =>
       (formOptions.accounts || []).map((a) =>
@@ -258,6 +398,7 @@ const CreditNoteForm = () => {
       ),
     [formOptions.accounts],
   );
+
   const salespersonOptions = useMemo(
     () =>
       (formOptions.salespersons || []).map((s) =>
@@ -267,6 +408,7 @@ const CreditNoteForm = () => {
       ),
     [formOptions.salespersons],
   );
+
   const discountTypeOptions = useMemo(
     () => [
       { value: "percentage", label: "%" },
@@ -275,11 +417,18 @@ const CreditNoteForm = () => {
     [formData.currency],
   );
 
-  const itemOptions = useMemo(
-  () =>
-    (formOptions.items || []).map((it) =>
+  const itemOptions = useMemo(() => {
+    const base = (formOptions.items || []).map((it) =>
       typeof it === "string"
-        ? { value: it, label: it }
+        ? {
+            value: it,
+            label: it,
+            rate: 0,
+            description: "",
+            currency: "INR",
+            account: "",
+            tax: 0,
+          }
         : {
             value: it.value ?? it.id,
             label: it.label ?? it.name ?? "",
@@ -288,10 +437,27 @@ const CreditNoteForm = () => {
             currency: it.currency ?? it.selling_currency ?? "INR",
             account: it.account ?? it.sales_account ?? "",
             tax: Number(it.tax ?? 0),
-          }
-    ),
-  [formOptions.items]
-);
+          },
+    );
+
+    if (!createdItems.length) return base;
+
+    const seen = new Set(base.map((b) => String(b.value)));
+    const extras = createdItems
+      .filter((c) => c && c.value != null && !seen.has(String(c.value)))
+      .map((c) => ({
+        value: c.value ?? c.id,
+        label: c.label ?? c.name ?? "",
+        rate: Number(c.rate ?? c.cost_price ?? c.selling_price) || 0,
+        description:
+          c.sales_description ?? c.purchase_description ?? c.description ?? "",
+        currency: c.selling_currency ?? c.cost_currency ?? "INR",
+        account: c.sales_account ?? c.purchase_account ?? c.account ?? "",
+        tax: Number(c.tax ?? c.tax_rate) || 0,
+      }));
+
+    return [...base, ...extras];
+  }, [formOptions.items, createdItems]);
 
   /* ---- customer change ---- */
   const handleCustomerChange = (customerId) => {
@@ -306,31 +472,50 @@ const CreditNoteForm = () => {
     }));
   };
 
+  /* ---- create flows ---- */
+  const handleCreateCustomer = () => {
+    navigate("/admin/accounts/sales/customers/new", {
+      state: { returnTo: location.pathname + location.search },
+    });
+  };
+
+  const handleCreateItem = (index) => {
+    pendingItemRef.current = { rowIndex: index };
+    navigate("/admin/accounts/items/new", {
+      state: {
+        returnTo: location.pathname + location.search,
+        returnForRowIndex: index,
+      },
+    });
+  };
+
   /* ---- line item handlers ---- */
   const handleItemChange = (index, field, value) => {
     const next = [...formData.items];
     next[index] = { ...next[index], [field]: value };
     setFormData((prev) => ({ ...prev, items: next }));
   };
+
   const handleItemSelect = (index, val) => {
-  const match = itemOptions.find((it) => String(it.value) === String(val));
-  setFormData((prev) => {
-    const items = [...prev.items];
-    items[index] = match
-      ? {
-          ...items[index],
-          itemId: match.value,
-          name: match.label,
-          rate: Number(match.rate) || 0,
-          description: match.description || items[index].description || "",
-          currency: match.currency || items[index].currency || prev.currency,
-          account: match.account || items[index].account,
-          tax: Number(match.tax) || 0,
-        }
-      : { ...items[index], itemId: null, name: "" };
-    return { ...prev, items };
-  });
-};
+    const match = itemOptions.find((it) => String(it.value) === String(val));
+    setFormData((prev) => {
+      const items = [...prev.items];
+      items[index] = match
+        ? {
+            ...items[index],
+            itemId: match.value,
+            name: match.label,
+            rate: Number(match.rate) || 0,
+            description: match.description || items[index].description || "",
+            currency: match.currency || items[index].currency || prev.currency,
+            account: match.account || items[index].account,
+            tax: Number(match.tax) || 0,
+          }
+        : { ...items[index], itemId: null, name: "" };
+      return { ...prev, items };
+    });
+  };
+
   const addItem = () => {
     const account = accountOptions[0]?.value || "";
     setFormData((prev) => ({
@@ -338,6 +523,7 @@ const CreditNoteForm = () => {
       items: [...prev.items, emptyItem(prev.currency, account)],
     }));
   };
+
   const removeItem = (index) =>
     setFormData((prev) => ({
       ...prev,
@@ -451,12 +637,12 @@ const CreditNoteForm = () => {
                     </div>
                     <button
                       type="button"
-                      onClick={() =>
-                        navigate("/admin/accounts/sales/customers/new")
-                      }
-                      className="px-4 py-2 text-xs md:text-sm font-medium text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-full hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors whitespace-nowrap"
+                      onClick={handleCreateCustomer}
+                      title="Create new customer"
+                      aria-label="Create new customer"
+                      className="inline-flex items-center justify-center px-3 py-2 text-xs md:text-sm font-medium text-white bg-green-500 hover:bg-green-600 border border-green-500 rounded-full shadow-sm hover:shadow transition-colors shrink-0"
                     >
-                      + New
+                      <UserPlus size={14} />
                     </button>
                   </div>
                   {customerDetails && (
@@ -607,6 +793,8 @@ const CreditNoteForm = () => {
                           onChange={(val) => handleItemSelect(index, val)}
                           options={itemOptions}
                           placeholder="Select item…"
+                          onAddNew={() => handleCreateItem(index)}
+                          addNewLabel="Add new item"
                         />
                         <input
                           type="text"
@@ -865,8 +1053,21 @@ const CreditNoteForm = () => {
           const res = await dispatch(updateNumberPreferences(data));
           if (updateNumberPreferences.fulfilled.match(res)) {
             showToast("Number preferences saved", "success");
-            if (res.payload.nextNumber)
-              setField("creditNoteNumber", res.payload.nextNumber);
+            // Refetch so we get the authoritative next_number/prefix
+            try {
+              const fresh = await dispatch(fetchNumberPreferences()).unwrap();
+              const auto = fresh?.autoGenerate !== false;
+              const prefix = fresh?.prefix ?? "";
+              const nextNumber = fresh?.nextNumber ?? "";
+              setField(
+                "creditNoteNumber",
+                auto ? `${prefix}${nextNumber}`.trim() : "",
+              );
+            } catch {
+              // fallback to the PUT echo if the refetch fails
+              if (res.payload?.nextNumber)
+                setField("creditNoteNumber", res.payload.nextNumber);
+            }
             setIsNumberSettingsOpen(false);
           } else {
             showToast(res.payload || "Failed to save preferences", "error");

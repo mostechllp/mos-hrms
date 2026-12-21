@@ -1,6 +1,6 @@
 // src/admin/pages/accounts/RecurringExpenseForm.jsx
-import React, { useState, useEffect, useMemo } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import React, { useState, useEffect, useMemo, useRef } from "react";
+import { useNavigate, useParams, useLocation } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import {
   addRecurringProfile,
@@ -9,7 +9,7 @@ import {
   fetchRecurringFormOptions,
   clearError,
 } from "../../../store/slices/accounts/recurringExpensesSlice";
-import { X, Search, Settings, Info, Loader2 } from "lucide-react";
+import { X, Settings, Info, Loader2, UserPlus } from "lucide-react";
 import { inputCls } from "../ui";
 import SearchableSelect from "../../../../components/common/SearchableSelect";
 import DateInput from "../../../components/common/DateInput";
@@ -67,7 +67,7 @@ const CurrencyInput = ({ value, onChange, currency = "INR", readOnly }) => (
 /* Convert plain string arrays → [{value,label}] for SearchableSelect */
 const toOptions = (arr = []) =>
   (arr || []).map((v) =>
-    typeof v === "string" ? { value: v, label: v } : v
+    typeof v === "string" ? { value: v, label: v } : v,
   );
 
 /* ---------- page ---------- */
@@ -77,14 +77,15 @@ const RecurringExpenseForm = () => {
   const dispatch = useDispatch();
   const { id } = useParams();
   const isEdit = Boolean(id);
+  const location = useLocation();
 
   // ---- Redux state ----
   const formOptions = useSelector((s) => s.recurringExpenses.formOptions);
   const selectedProfile = useSelector(
-    (s) => s.recurringExpenses.selectedProfile
+    (s) => s.recurringExpenses.selectedProfile,
   );
   const detailLoading = useSelector(
-    (s) => s.recurringExpenses.detailLoading
+    (s) => s.recurringExpenses.detailLoading,
   );
   const submitting = useSelector((s) => s.recurringExpenses.submitting);
   const error = useSelector((s) => s.recurringExpenses.error);
@@ -102,6 +103,12 @@ const RecurringExpenseForm = () => {
   } = formOptions;
 
   const currency = defaultCurrency || "INR";
+
+  // ---- newly-created entities coming back from their forms ----
+  const [createdVendors, setCreatedVendors] = useState([]);
+  const [createdCustomers, setCreatedCustomers] = useState([]);
+  const pendingVendorRef = useRef(null);
+  const pendingCustomerRef = useRef(null);
 
   // ---- Form state ----
   const [formData, setFormData] = useState({
@@ -172,9 +179,125 @@ const RecurringExpenseForm = () => {
     return () => clearTimeout(t);
   }, [error, dispatch]);
 
+  /* ---- capture createdVendor / createdCustomer from nav state ---- */
+  useEffect(() => {
+    const created = location.state?.createdVendor;
+    if (created) pendingVendorRef.current = created;
+  }, [location.state?.createdVendor]);
+
+  useEffect(() => {
+    const created = location.state?.createdCustomer;
+    if (created) pendingCustomerRef.current = created;
+  }, [location.state?.createdCustomer]);
+
+  /* ---- apply created vendor once options are loaded ---- */
+  useEffect(() => {
+    const created = pendingVendorRef.current;
+    if (!created) return;
+    if (!optionsLoaded) return;
+
+    const value = created.id ?? created.value ?? created.vendorId;
+    const label =
+      created.displayName ??
+      created.display_name ??
+      created.name ??
+      created.vendorName ??
+      created.companyName ??
+      "";
+
+    if (value == null) {
+      pendingVendorRef.current = null;
+      return;
+    }
+
+    setCreatedVendors((prev) => {
+      const exists = prev.some((v) => String(v.value) === String(value));
+      return exists ? prev : [...prev, { value, label: label || String(value) }];
+    });
+
+    setFormData((prev) => ({
+      ...prev,
+      vendorId: value,
+      vendor: label || String(value),
+    }));
+
+    pendingVendorRef.current = null;
+    navigate(location.pathname + location.search, {
+      replace: true,
+      state: {},
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [optionsLoaded, location.pathname, location.search]);
+
+  /* ---- apply created customer once options are loaded ---- */
+  useEffect(() => {
+    const created = pendingCustomerRef.current;
+    if (!created) return;
+    if (!optionsLoaded) return;
+
+    const value = created.id ?? created.value ?? created.customer?.id;
+    const label =
+      created.displayName ??
+      created.display_name ??
+      created.name ??
+      created.customerName ??
+      created.customer?.display_name ??
+      "";
+
+    if (value == null) {
+      pendingCustomerRef.current = null;
+      return;
+    }
+
+    setCreatedCustomers((prev) => {
+      const exists = prev.some((c) => String(c.value) === String(value));
+      return exists ? prev : [...prev, { value, label: label || String(value) }];
+    });
+
+    setFormData((prev) => ({
+      ...prev,
+      customerId: value,
+      customerName: label || String(value),
+    }));
+
+    pendingCustomerRef.current = null;
+    navigate(location.pathname + location.search, {
+      replace: true,
+      state: {},
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [optionsLoaded, location.pathname, location.search]);
+
+  // ---- Merged option lists ----
+  const vendorOptions = useMemo(() => {
+    const base = (vendors || []).map((v) => ({
+      value: v.value,
+      label: v.label,
+    }));
+    if (!createdVendors.length) return base;
+    const seen = new Set(base.map((v) => String(v.value)));
+    const extras = createdVendors
+      .filter((v) => v && v.value != null && !seen.has(String(v.value)))
+      .map((v) => ({ value: v.value, label: v.label ?? v.value }));
+    return [...base, ...extras];
+  }, [vendors, createdVendors]);
+
+  const customerOptions = useMemo(() => {
+    const base = (customers || []).map((c) => ({
+      value: c.value,
+      label: c.label,
+    }));
+    if (!createdCustomers.length) return base;
+    const seen = new Set(base.map((c) => String(c.value)));
+    const extras = createdCustomers
+      .filter((c) => c && c.value != null && !seen.has(String(c.value)))
+      .map((c) => ({ value: c.value, label: c.label ?? c.value }));
+    return [...base, ...extras];
+  }, [customers, createdCustomers]);
+
   // ---- Vendor / customer select handlers (id ↔ label) ----
   const handleVendorSelect = (val) => {
-    const match = vendors.find((v) => v.value === val);
+    const match = vendorOptions.find((v) => v.value === val);
     setFormData((prev) => ({
       ...prev,
       vendorId: val ?? null,
@@ -182,7 +305,7 @@ const RecurringExpenseForm = () => {
     }));
   };
   const handleCustomerSelect = (val) => {
-    const match = customers.find((c) => c.value === val);
+    const match = customerOptions.find((c) => c.value === val);
     setFormData((prev) => ({
       ...prev,
       customerId: val ?? null,
@@ -190,19 +313,29 @@ const RecurringExpenseForm = () => {
     }));
   };
 
+  /* ---- create flows ---- */
+  const handleCreateVendor = () => {
+    navigate("/admin/accounts/purchases/vendors/new", {
+      state: { returnTo: location.pathname + location.search },
+    });
+  };
+
+  const handleCreateCustomer = () => {
+    navigate("/admin/accounts/sales/customers/new", {
+      state: { returnTo: location.pathname + location.search },
+    });
+  };
+
   // ---- Option lists (memoized) ----
   const expenseAccountOptions = useMemo(
     () => toOptions(expenseAccounts),
-    [expenseAccounts]
+    [expenseAccounts],
   );
   const paidThroughOptions = useMemo(
     () => toOptions(paidThroughAccounts),
-    [paidThroughAccounts]
+    [paidThroughAccounts],
   );
-  const repeatOptions = useMemo(
-    () => toOptions(repeatEvery),
-    [repeatEvery]
-  );
+  const repeatOptions = useMemo(() => toOptions(repeatEvery), [repeatEvery]);
   const statusOptions = useMemo(() => toOptions(statuses), [statuses]);
   const currencyOptions = useMemo(() => toOptions(currencies), [currencies]);
 
@@ -424,13 +557,26 @@ const RecurringExpenseForm = () => {
               </Field>
 
               <Field label="Vendor">
-                <SearchableSelect
-                  options={vendors || []}
-                  value={formData.vendorId}
-                  onChange={handleVendorSelect}
-                  placeholder="Select vendor"
-                  searchPlaceholder="Search vendors…"
-                />
+                <div className="flex gap-2">
+                  <div className="flex-1">
+                    <SearchableSelect
+                      options={vendorOptions}
+                      value={formData.vendorId}
+                      onChange={handleVendorSelect}
+                      placeholder="Select vendor"
+                      searchPlaceholder="Search vendors…"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleCreateVendor}
+                    title="Create new vendor"
+                    aria-label="Create new vendor"
+                    className="inline-flex items-center justify-center px-3 py-2 text-xs md:text-sm font-medium text-white bg-green-500 hover:bg-green-600 border border-green-500 rounded-full shadow-sm hover:shadow transition-colors shrink-0"
+                  >
+                    <UserPlus size={14} />
+                  </button>
+                </div>
               </Field>
             </div>
           </Card>
@@ -445,7 +591,7 @@ const RecurringExpenseForm = () => {
                 <div className="flex gap-2">
                   <div className="flex-1">
                     <SearchableSelect
-                      options={customers || []}
+                      options={customerOptions}
                       value={formData.customerId}
                       onChange={handleCustomerSelect}
                       placeholder="Select customer"
@@ -454,9 +600,12 @@ const RecurringExpenseForm = () => {
                   </div>
                   <button
                     type="button"
-                    className="px-3 py-2 text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-full hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors"
+                    onClick={handleCreateCustomer}
+                    title="Create new customer"
+                    aria-label="Create new customer"
+                    className="inline-flex items-center justify-center px-3 py-2 text-xs md:text-sm font-medium text-white bg-green-500 hover:bg-green-600 border border-green-500 rounded-full shadow-sm hover:shadow transition-colors shrink-0"
                   >
-                    <Search size={14} />
+                    <UserPlus size={14} />
                   </button>
                 </div>
               </Field>
@@ -492,9 +641,7 @@ const RecurringExpenseForm = () => {
                 disabled={submitting}
                 className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs md:text-sm font-semibold text-white bg-green-500 hover:bg-green-600 rounded-full shadow-md hover:shadow-lg transition-all disabled:opacity-60"
               >
-                {submitting && (
-                  <Loader2 size={13} className="animate-spin" />
-                )}
+                {submitting && <Loader2 size={13} className="animate-spin" />}
                 {isEdit ? "Save changes" : "Create profile"}
               </button>
             </div>
