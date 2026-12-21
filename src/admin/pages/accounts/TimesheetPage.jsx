@@ -42,6 +42,8 @@ import {
 import ConfirmModal from "../../components/common/ConfirmModal";
 import ExportModal from "../../../components/common/ExportModal";
 import ImportModal from "../../../components/common/ImportModal";
+import DateInput from "../../components/common/DateInput";
+import SearchableSelect from "../../../components/common/SearchableSelect";
 
 /* ---------- primitives ---------- */
 
@@ -245,6 +247,45 @@ const TimesheetPage = () => {
     );
     return scoped.length > 0 ? scoped : tasks;
   }, [formOptions?.tasks, formData.projectId]);
+
+  /* ---- option lists for the SearchableSelect controls in the modal ---- */
+  const projectSelectOptions = useMemo(
+    () =>
+      (projects || []).map((p) => ({
+        value: String(p.id),
+        label: p.name || p.project_name || String(p.id),
+      })),
+    [projects],
+  );
+
+  const taskSelectOptions = useMemo(
+    () =>
+      (filteredTasks || []).map((t) => ({
+        value: String(t.id),
+        label: t.task_name || t.name || t.title || String(t.id),
+      })),
+    [filteredTasks],
+  );
+
+  const userSelectOptions = useMemo(
+    () =>
+      (users || []).map((u) => ({
+        value: String(u.id),
+        label: u.name || u.full_name || String(u.id),
+      })),
+    [users],
+  );
+
+  const statusSelectOptions = useMemo(
+    () =>
+      (statuses || []).map((s) => {
+        const val = typeof s === "string" ? s : s.value ?? s.name ?? s.id;
+        const label =
+          typeof s === "string" ? s : s.label ?? s.name ?? val;
+        return { value: String(val), label: String(label) };
+      }),
+    [statuses],
+  );
 
   /* ---- handlers ---- */
   const openDetail = (entry) => {
@@ -876,7 +917,7 @@ const TimesheetPage = () => {
         </>
       )}
 
-      {/* ---- Create / Edit modal (unchanged) ---- */}
+      {/* ---- Create / Edit modal ---- */}
       {isModalOpen && (
         <div className="fixed inset-0 bg-gray-900/50 backdrop-blur-[1px] z-[60] flex items-start justify-center pt-8 sm:pt-16 px-4 overflow-y-auto">
           <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl shadow-xl w-full max-w-lg overflow-hidden animate-fade-in">
@@ -902,11 +943,10 @@ const TimesheetPage = () => {
             <div className="px-5 py-5 space-y-4 max-h-[65vh] overflow-y-auto">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-4">
                 <Field label="Date" required>
-                  <input
-                    type="date"
+                  <DateInput
                     value={formData.date}
-                    onChange={(e) => handleFormChange("date", e.target.value)}
-                    className="w-full px-3 py-2 text-sm bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-green-500/20 focus:border-green-400 transition"
+                    onChange={(val) => handleFormChange("date", val)}
+                    placeholder="dd/mm/yyyy"
                   />
                 </Field>
 
@@ -922,71 +962,50 @@ const TimesheetPage = () => {
               </div>
 
               <Field label="Project" required>
-                <select
-                  value={formData.projectId}
-                  onChange={(e) => handleFormChange("projectId", e.target.value)}
-                  className="w-full px-3 py-2 text-sm bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-green-500/20 focus:border-green-400 transition"
-                >
-                  <option value="">Select a project…</option>
-                  {projects.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name || p.project_name}
-                    </option>
-                  ))}
-                </select>
+                <SearchableSelect
+                  value={formData.projectId || ""}
+                  onChange={(val) => handleFormChange("projectId", val)}
+                  options={projectSelectOptions}
+                  placeholder="Select a project…"
+                  searchPlaceholder="Search projects…"
+                  clearable={false}
+                />
               </Field>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-4">
                 <Field label="Task">
-                  <select
-                    value={formData.taskId}
-                    onChange={(e) => handleFormChange("taskId", e.target.value)}
-                    className="w-full px-3 py-2 text-sm bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-green-500/20 focus:border-green-400 transition"
-                  >
-                    <option value="">Select task…</option>
-                    {filteredTasks.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.task_name || t.name || t.title}
-                      </option>
-                    ))}
-                  </select>
+                  <SearchableSelect
+                    value={formData.taskId || ""}
+                    onChange={(val) => handleFormChange("taskId", val)}
+                    options={taskSelectOptions}
+                    placeholder="Select task…"
+                    searchPlaceholder="Search tasks…"
+                    clearable
+                  />
                 </Field>
 
                 <Field label="User">
-                  <select
-                    value={formData.userId}
-                    onChange={(e) => handleFormChange("userId", e.target.value)}
-                    className="w-full px-3 py-2 text-sm bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-green-500/20 focus:border-green-400 transition"
-                  >
-                    <option value="">Select user…</option>
-                    {users.map((u) => (
-                      <option key={u.id} value={u.id}>
-                        {u.name || u.full_name}
-                      </option>
-                    ))}
-                  </select>
+                  <SearchableSelect
+                    value={formData.userId || ""}
+                    onChange={(val) => handleFormChange("userId", val)}
+                    options={userSelectOptions}
+                    placeholder="Select user…"
+                    searchPlaceholder="Search users…"
+                    clearable
+                  />
                 </Field>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-4 items-center">
                 <Field label="Status">
-                  <select
-                    value={formData.status}
-                    onChange={(e) => handleFormChange("status", e.target.value)}
-                    className="w-full px-3 py-2 text-sm bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-green-500/20 focus:border-green-400 transition"
-                  >
-                    {statuses.map((s) => {
-                      const val =
-                        typeof s === "string" ? s : s.value ?? s.name ?? s.id;
-                      const label =
-                        typeof s === "string" ? s : s.label ?? s.name ?? val;
-                      return (
-                        <option key={val} value={val}>
-                          {label}
-                        </option>
-                      );
-                    })}
-                  </select>
+                  <SearchableSelect
+                    value={formData.status || ""}
+                    onChange={(val) => handleFormChange("status", val)}
+                    options={statusSelectOptions}
+                    placeholder="Select status…"
+                    searchPlaceholder="Search statuses…"
+                    clearable={false}
+                  />
                 </Field>
 
                 <label className="inline-flex items-center gap-2 text-xs md:text-[12.5px] text-gray-700 dark:text-gray-300 cursor-pointer pt-5">

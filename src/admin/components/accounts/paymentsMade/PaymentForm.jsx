@@ -1,6 +1,6 @@
 // src/admin/components/accounts/paymentsMade/PaymentForm.jsx
 import React, { useState, useEffect, useMemo, useRef } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams, useLocation } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import {
   addPayment,
@@ -22,6 +22,7 @@ import {
   Trash2,
   Loader2,
   Paperclip,
+  UserPlus,
 } from "lucide-react";
 import { inputCls } from "../ui";
 import DateInput from "../../common/DateInput";
@@ -126,6 +127,7 @@ const PaymentForm = () => {
   const navigate = useNavigate();
   const dispatch = useDispatch();
   const { id } = useParams();
+  const location = useLocation();
   const fileInputRef = useRef(null);
 
   const {
@@ -154,6 +156,11 @@ const PaymentForm = () => {
   const [payFullAmount, setPayFullAmount] = useState(false);
   const [newAttachments, setNewAttachments] = useState([]);
   const [isNumberSettingsOpen, setIsNumberSettingsOpen] = useState(false);
+
+  /* ---- newly-created vendor coming back from its form ---- */
+  const [createdVendors, setCreatedVendors] = useState([]);
+  const pendingVendorRef = useRef(null);
+
   const [numberSettings, setNumberSettings] = useState({
     autoGenerate: true,
     prefix: "PM-",
@@ -198,7 +205,7 @@ const PaymentForm = () => {
         prefix: src.prefix ?? "PM-",
         nextNumber: src.next_number ?? src.nextNumber ?? "0001",
         restartFiscalYear: Boolean(
-          src.restart_fiscal_year ?? src.restartFiscalYear
+          src.restart_fiscal_year ?? src.restartFiscalYear,
         ),
       });
     }
@@ -264,7 +271,7 @@ const PaymentForm = () => {
     setActiveTab(
       existingPayment.paymentType === "vendor_advance"
         ? "Vendor Advance"
-        : "Bill Payment"
+        : "Bill Payment",
     );
     if (existingPayment.vendorId) {
       dispatch(fetchVendorUnpaidBills(existingPayment.vendorId));
@@ -276,7 +283,7 @@ const PaymentForm = () => {
     if (activeTab !== "Bill Payment" || !formData.vendorId) return;
     setFormData((prev) => {
       const existingByBillId = new Map(
-        (prev.appliedBills || []).map((b) => [String(b.billId), b])
+        (prev.appliedBills || []).map((b) => [String(b.billId), b]),
       );
       const merged = unpaidBills.map((ub) => {
         const existing = existingByBillId.get(String(ub.billId));
@@ -293,7 +300,6 @@ const PaymentForm = () => {
           paymentAmount: existing ? Number(existing.paymentAmount) || 0 : 0,
         };
       });
-      // Keep any bills already applied on this payment that may now have 0 balance
       for (const b of prev.appliedBills || []) {
         if (!merged.some((m) => String(m.billId) === String(b.billId))) {
           merged.push(b);
@@ -302,6 +308,72 @@ const PaymentForm = () => {
       return { ...prev, appliedBills: merged };
     });
   }, [unpaidBills, activeTab, formData.vendorId]);
+
+  /* ---- capture createdVendor from nav state ---- */
+  useEffect(() => {
+    const created = location.state?.createdVendor;
+    if (created) pendingVendorRef.current = created;
+  }, [location.state?.createdVendor]);
+
+  /* ---- apply created vendor once options are loaded ---- */
+  useEffect(() => {
+    const created = pendingVendorRef.current;
+    if (!created) return;
+    if (!formOptions.loaded) return;
+
+    const value = created.id ?? created.value ?? created.vendorId;
+    const label =
+      created.displayName ??
+      created.display_name ??
+      created.name ??
+      created.vendorName ??
+      created.companyName ??
+      "";
+
+    if (value == null) {
+      pendingVendorRef.current = null;
+      return;
+    }
+
+    setCreatedVendors((prev) => {
+      const exists = prev.some((v) => String(v.value) === String(value));
+      return exists ? prev : [...prev, { value, label: label || String(value) }];
+    });
+
+    setPayFullAmount(false);
+    dispatch(clearUnpaidBills());
+    setFormData((prev) => ({
+      ...prev,
+      vendorId: value,
+      vendor: label || String(value),
+      appliedBills: [],
+    }));
+
+    if (activeTab === "Bill Payment") {
+      dispatch(fetchVendorUnpaidBills(value));
+    }
+
+    pendingVendorRef.current = null;
+    navigate(location.pathname + location.search, {
+      replace: true,
+      state: {},
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [formOptions.loaded, location.pathname, location.search]);
+
+  /* ---- merged vendor options ---- */
+  const vendorOptions = useMemo(() => {
+    const base = (formOptions.vendors || []).map((v) => ({
+      value: v.value,
+      label: v.label,
+    }));
+    if (!createdVendors.length) return base;
+    const seen = new Set(base.map((v) => String(v.value)));
+    const extras = createdVendors
+      .filter((v) => v && v.value != null && !seen.has(String(v.value)))
+      .map((v) => ({ value: v.value, label: v.label ?? v.value }));
+    return [...base, ...extras];
+  }, [formOptions.vendors, createdVendors]);
 
   const setField = (key, value) =>
     setFormData((prev) => ({ ...prev, [key]: value }));
@@ -320,9 +392,16 @@ const PaymentForm = () => {
     }
   }, [computedPaymentNumber, numberSettings.autoGenerate, id]);
 
+  /* ---- create vendor flow ---- */
+  const handleCreateVendor = () => {
+    navigate("/admin/accounts/purchases/vendors/new", {
+      state: { returnTo: location.pathname + location.search },
+    });
+  };
+
   const handleVendorChange = (vendorId) => {
-    const selected = formOptions.vendors.find(
-      (v) => String(v.value) === String(vendorId)
+    const selected = vendorOptions.find(
+      (v) => String(v.value) === String(vendorId),
     );
     setPayFullAmount(false);
     dispatch(clearUnpaidBills());
@@ -347,17 +426,20 @@ const PaymentForm = () => {
   const updateBillRow = (idx, patch) => {
     setFormData((prev) => {
       const nextBills = prev.appliedBills.map((b, i) =>
-        i === idx ? { ...b, ...patch } : b
+        i === idx ? { ...b, ...patch } : b,
       );
       const totalApplied = nextBills.reduce(
         (sum, b) => sum + (Number(b.paymentAmount) || 0),
-        0
+        0,
       );
       const currentAmount = Number(prev.amount) || 0;
       return {
         ...prev,
         appliedBills: nextBills,
-        amount: totalApplied > currentAmount || currentAmount === 0 ? totalApplied : currentAmount,
+        amount:
+          totalApplied > currentAmount || currentAmount === 0
+            ? totalApplied
+            : currentAmount,
       };
     });
   };
@@ -381,7 +463,7 @@ const PaymentForm = () => {
         }));
         const sum = nextBills.reduce(
           (acc, b) => acc + (Number(b.paymentAmount) || 0),
-          0
+          0,
         );
         return {
           ...prev,
@@ -410,7 +492,7 @@ const PaymentForm = () => {
     if (!id) return;
     try {
       await dispatch(
-        deletePaymentAttachment({ paymentId: id, attachmentId })
+        deletePaymentAttachment({ paymentId: id, attachmentId }),
       ).unwrap();
       setFormData((prev) => ({
         ...prev,
@@ -418,7 +500,9 @@ const PaymentForm = () => {
       }));
     } catch (err) {
       setSubmitError(
-        typeof err === "string" ? err : err?.message || "Failed to delete attachment."
+        typeof err === "string"
+          ? err
+          : err?.message || "Failed to delete attachment.",
       );
     }
   };
@@ -433,7 +517,7 @@ const PaymentForm = () => {
           prefix: res.prefix ?? "PM-",
           nextNumber: res.next_number ?? res.nextNumber ?? "0001",
           restartFiscalYear: Boolean(
-            res.restart_fiscal_year ?? res.restartFiscalYear
+            res.restart_fiscal_year ?? res.restartFiscalYear,
           ),
         });
       }
@@ -451,7 +535,7 @@ const PaymentForm = () => {
             "0001",
           restartFiscalYear: Boolean(
             storeNumberSettings.restart_fiscal_year ??
-              storeNumberSettings.restartFiscalYear
+              storeNumberSettings.restartFiscalYear,
           ),
         });
       }
@@ -460,7 +544,7 @@ const PaymentForm = () => {
 
   const handleTdsChange = (tdsId) => {
     const tax = formOptions.tdsTaxes.find(
-      (t) => String(t.value) === String(tdsId)
+      (t) => String(t.value) === String(tdsId),
     );
     const rate = Number(tax?.rate) || 0;
     const amt = Number(formData.amount) || 0;
@@ -484,7 +568,7 @@ const PaymentForm = () => {
     }
     if (activeTab === "Bill Payment" && amountUsedForPayments > amt) {
       setSubmitError(
-        "Total applied bill payments cannot exceed Amount paid."
+        "Total applied bill payments cannot exceed Amount paid.",
       );
       return;
     }
@@ -511,7 +595,7 @@ const PaymentForm = () => {
       setSubmitError(
         typeof err === "string"
           ? err
-          : err?.message || "Something went wrong."
+          : err?.message || "Something went wrong.",
       );
     } finally {
       setIsSubmitting(false);
@@ -532,23 +616,23 @@ const PaymentForm = () => {
     () =>
       formData.appliedBills.reduce(
         (sum, b) => sum + (Number(b.balanceDue ?? b.billAmount) || 0),
-        0
+        0,
       ) || unpaidBillsTotal,
-    [formData.appliedBills, unpaidBillsTotal]
+    [formData.appliedBills, unpaidBillsTotal],
   );
 
   const amountUsedForPayments = useMemo(
     () =>
       formData.appliedBills.reduce(
         (sum, b) => sum + (Number(b.paymentAmount) || 0),
-        0
+        0,
       ),
-    [formData.appliedBills]
+    [formData.appliedBills],
   );
 
   const amountInExcess = Math.max(
     0,
-    (Number(formData.amount) || 0) - amountUsedForPayments
+    (Number(formData.amount) || 0) - amountUsedForPayments,
   );
 
   const title = id ? "Edit payment" : "Record payment";
@@ -630,13 +714,28 @@ const PaymentForm = () => {
           >
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-x-6 gap-y-5">
               <Field label="Vendor" required className="lg:col-span-3">
-                <SearchableSelect
-                  value={formData.vendorId}
-                  onChange={handleVendorChange}
-                  options={formOptions.vendors}
-                  placeholder={optionsLoading ? "Loading vendors…" : "Select a vendor…"}
-                  loading={optionsLoading}
-                />
+                <div className="flex gap-2">
+                  <div className="flex-1">
+                    <SearchableSelect
+                      value={formData.vendorId}
+                      onChange={handleVendorChange}
+                      options={vendorOptions}
+                      placeholder={
+                        optionsLoading ? "Loading vendors…" : "Select a vendor…"
+                      }
+                      loading={optionsLoading}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleCreateVendor}
+                    title="Create new vendor"
+                    aria-label="Create new vendor"
+                    className="inline-flex items-center justify-center px-3 py-2 text-xs md:text-sm font-medium text-white bg-green-500 hover:bg-green-600 border border-green-500 rounded-full shadow-sm hover:shadow transition-colors shrink-0"
+                  >
+                    <UserPlus size={14} />
+                  </button>
+                </div>
               </Field>
 
               <Field label="Payment #" required>
@@ -688,13 +787,17 @@ const PaymentForm = () => {
                       setField("amount", nextAmt);
                       if (activeTab === "Vendor Advance" && formData.tdsId) {
                         const tax = formOptions.tdsTaxes.find(
-                          (t) => String(t.value) === String(formData.tdsId)
+                          (t) => String(t.value) === String(formData.tdsId),
                         );
                         const rate = Number(tax?.rate) || 0;
                         if (rate > 0) {
                           setField(
                             "tdsAmount",
-                            Number((((Number(nextAmt) || 0) * rate) / 100).toFixed(2))
+                            Number(
+                              (((Number(nextAmt) || 0) * rate) / 100).toFixed(
+                                2,
+                              ),
+                            ),
                           );
                         }
                       }
@@ -824,7 +927,8 @@ const PaymentForm = () => {
                       </tr>
                     ) : formData.appliedBills.length ? (
                       formData.appliedBills.map((bill, idx) => {
-                        const due = Number(bill.balanceDue ?? bill.billAmount) || 0;
+                        const due =
+                          Number(bill.balanceDue ?? bill.billAmount) || 0;
                         return (
                           <tr
                             key={bill.billId ?? idx}
@@ -993,7 +1097,7 @@ const PaymentForm = () => {
                             type="button"
                             onClick={() =>
                               setNewAttachments((prev) =>
-                                prev.filter((_, i) => i !== idx)
+                                prev.filter((_, i) => i !== idx),
                               )
                             }
                             className="text-gray-400 hover:text-red-600 p-1"
@@ -1050,7 +1154,11 @@ const PaymentForm = () => {
                 disabled={isSubmitting}
                 className="px-4 py-1.5 text-xs md:text-sm font-semibold text-white bg-green-500 hover:bg-green-600 rounded-full shadow-md hover:shadow-lg transition-all disabled:opacity-50"
               >
-                {isSubmitting ? "Saving…" : id ? "Save changes" : "Save as draft"}
+                {isSubmitting
+                  ? "Saving…"
+                  : id
+                    ? "Save changes"
+                    : "Save as draft"}
               </button>
               {!id && (
                 <button
@@ -1073,28 +1181,64 @@ const PaymentForm = () => {
         title="Configure Payment Number Preferences"
         initialData={numberSettings}
         onSave={async (data) => {
-          setNumberSettings(data);
           try {
+            // 1) Save the settings
             await dispatch(
               updatePaymentNumberSettings({
                 auto_generate: data.autoGenerate,
                 prefix: data.prefix,
                 next_number: data.nextNumber,
-              })
+                restart_fiscal_year: data.restartFiscalYear,
+              }),
             ).unwrap();
+
+            // 2) Refetch so we get the authoritative next_number/prefix
+            let fresh = null;
+            try {
+              fresh = await dispatch(fetchPaymentNumberSettings()).unwrap();
+            } catch {
+              /* fall through to the local payload */
+            }
+
+            // 3) Also refresh form options (nextPaymentNumber fallback, etc.)
             dispatch(fetchPaymentFormOptions());
+
+            // 4) Apply the authoritative values to local state + field
+            const resolved = fresh || {
+              auto_generate: data.autoGenerate,
+              prefix: data.prefix,
+              next_number: data.nextNumber,
+              restart_fiscal_year: data.restartFiscalYear,
+            };
+
+            const nextSettings = {
+              autoGenerate:
+                resolved.auto_generate ?? resolved.autoGenerate ?? true,
+              prefix: resolved.prefix ?? "PM-",
+              nextNumber:
+                resolved.next_number ?? resolved.nextNumber ?? "0001",
+              restartFiscalYear: Boolean(
+                resolved.restart_fiscal_year ?? resolved.restartFiscalYear,
+              ),
+            };
+            setNumberSettings(nextSettings);
+
+            if (nextSettings.autoGenerate) {
+              setField(
+                "paymentNumber",
+                `${nextSettings.prefix || ""}${nextSettings.nextNumber || ""}`.trim(),
+              );
+            } else {
+              setField("paymentNumber", "");
+            }
           } catch (err) {
             setSubmitError(
               typeof err === "string"
                 ? err
-                : err?.message || "Failed to update number settings."
+                : err?.message || "Failed to update number settings.",
             );
-          }
-          if (data.autoGenerate) {
-            const generated = `${data.prefix || ""}${data.nextNumber || ""}`;
-            setField("paymentNumber", generated);
-          } else {
-            setField("paymentNumber", "");
+          } finally {
+            setIsNumberSettingsOpen(false);
           }
         }}
       />

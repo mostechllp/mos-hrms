@@ -1,5 +1,5 @@
 // src/admin/pages/accounts/ProjectForm.jsx
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import { useNavigate, useParams, useLocation, Link } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import {
@@ -16,6 +16,7 @@ import {
   ChevronRight,
   Sparkles,
   Loader2,
+  UserPlus,
 } from "lucide-react";
 import { inputCls } from "../ui";
 import SearchableSelect from "../../../../components/common/SearchableSelect";
@@ -97,6 +98,10 @@ const ProjectForm = () => {
   const [submitError, setSubmitError] = useState(null);
   const [selectedUserId, setSelectedUserId] = useState("");
 
+  /* ---- newly-created customer coming back from its form ---- */
+  const [createdCustomers, setCreatedCustomers] = useState([]);
+  const pendingCustomerRef = useRef(null);
+
   const [formData, setFormData] = useState({
     projectName: "",
     projectCode: "",
@@ -159,19 +164,73 @@ const ProjectForm = () => {
     }
   }, [existingProject, id]);
 
+  /* ---- capture createdCustomer from nav state ---- */
+  useEffect(() => {
+    const created = location.state?.createdCustomer;
+    if (created) pendingCustomerRef.current = created;
+  }, [location.state?.createdCustomer]);
+
+  /* ---- apply created customer once options are loaded ---- */
+  useEffect(() => {
+    const created = pendingCustomerRef.current;
+    if (!created) return;
+    if (!formOptions.loaded) return;
+
+    const value = created.id ?? created.value ?? created.customer?.id;
+    const label =
+      created.displayName ??
+      created.display_name ??
+      created.name ??
+      created.customerName ??
+      created.customer?.display_name ??
+      "";
+
+    if (value == null) {
+      pendingCustomerRef.current = null;
+      return;
+    }
+
+    setCreatedCustomers((prev) => {
+      const exists = prev.some((c) => String(c.value) === String(value));
+      return exists ? prev : [...prev, { value, label: label || String(value) }];
+    });
+
+    setFormData((prev) => ({
+      ...prev,
+      customerId: value,
+      customerName: label || String(value),
+      currency:
+        created.baseCurrency ??
+        created.currency ??
+        created.base_currency ??
+        prev.currency,
+    }));
+
+    pendingCustomerRef.current = null;
+    navigate(location.pathname + location.search, {
+      replace: true,
+      state: {},
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [formOptions.loaded, location.pathname, location.search]);
+
   const setField = (key, value) =>
     setFormData((prev) => ({ ...prev, [key]: value }));
 
   const handleCustomerChange = (val) => {
-    const found = formOptions.customers.find(
-      (c) => String(c.value) === String(val),
-    );
+    const found = customerOptions.find((c) => String(c.value) === String(val));
     setFormData((prev) => ({
       ...prev,
       customerId: found ? found.value : val,
       customerName: found ? found.label : prev.customerName,
       currency: found?.currency || prev.currency,
     }));
+  };
+
+  const handleCreateCustomer = () => {
+    navigate("/admin/accounts/sales/customers/new", {
+      state: { returnTo: location.pathname + location.search },
+    });
   };
 
   const handleBudgetChange = (key, value) =>
@@ -287,18 +346,27 @@ const ProjectForm = () => {
 
   /* ---------- option lists for SearchableSelect ---------- */
 
-  // Customers — SearchableSelect expects [{ value, label }]
-  const customerOptions = React.useMemo(() => {
-    const list = formOptions.customers || [];
-    if (list.length > 0) {
-      return list.map((c) => ({
+  // Customers — base from API + any newly-created one
+  const customerOptions = useMemo(() => {
+    const base = (formOptions.customers || []).map((c) => ({
+      value: String(c.value),
+      label: c.label ?? String(c.value),
+      currency: c.currency,
+    }));
+
+    const seen = new Set(base.map((c) => String(c.value)));
+    const extras = createdCustomers
+      .filter((c) => c && c.value != null && !seen.has(String(c.value)))
+      .map((c) => ({
         value: String(c.value),
         label: c.label ?? String(c.value),
       }));
-    }
-    // Fallback: if the project is loaded but the customer list hasn't
-    // arrived yet, keep the current customer selectable.
-    if (formData.customerName) {
+
+    const all = [...base, ...extras];
+
+    // Fallback: keep the currently-selected customer selectable if options
+    // haven't arrived yet.
+    if (all.length === 0 && formData.customerName) {
       return [
         {
           value: String(formData.customerId || formData.customerName),
@@ -306,15 +374,16 @@ const ProjectForm = () => {
         },
       ];
     }
-    return [];
+    return all;
   }, [
     formOptions.customers,
+    createdCustomers,
     formData.customerId,
     formData.customerName,
   ]);
 
   // Billing methods — keep API list when available, fallback to defaults
-  const billingOptions = React.useMemo(() => {
+  const billingOptions = useMemo(() => {
     const api = formOptions.billingMethods || [];
     const raw =
       api.length > 0
@@ -339,7 +408,7 @@ const ProjectForm = () => {
   }, [formOptions.billingMethods]);
 
   // Users — SearchableSelect list; exclude already-assigned ones
-  const assignableUserOptions = React.useMemo(() => {
+  const assignableUserOptions = useMemo(() => {
     const assigned = new Set(
       formData.users.map((u) => String(u.userId ?? u.id)),
     );
@@ -431,18 +500,31 @@ const ProjectForm = () => {
             </Field>
 
             <Field label="Customer" required>
-              <SearchableSelect
-                value={formData.customerId || ""}
-                onChange={handleCustomerChange}
-                options={customerOptions}
-                placeholder={
-                  optionsLoading ? "Loading customers…" : "Select customer…"
-                }
-                loading={optionsLoading}
-                searchPlaceholder="Search customers…"
-                emptyMessage="No customers found"
-                clearable={false}
-              />
+              <div className="flex gap-2">
+                <div className="flex-1">
+                  <SearchableSelect
+                    value={formData.customerId || ""}
+                    onChange={handleCustomerChange}
+                    options={customerOptions}
+                    placeholder={
+                      optionsLoading ? "Loading customers…" : "Select customer…"
+                    }
+                    loading={optionsLoading}
+                    searchPlaceholder="Search customers…"
+                    emptyMessage="No customers found"
+                    clearable={false}
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={handleCreateCustomer}
+                  title="Create new customer"
+                  aria-label="Create new customer"
+                  className="inline-flex items-center justify-center px-3 py-2 text-xs md:text-sm font-medium text-white bg-green-500 hover:bg-green-600 border border-green-500 rounded-full shadow-sm hover:shadow transition-colors shrink-0"
+                >
+                  <UserPlus size={14} />
+                </button>
+              </div>
             </Field>
 
             <Field label="Billing method" required>

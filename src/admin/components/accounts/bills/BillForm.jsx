@@ -15,7 +15,7 @@ import {
   X,
   Plus,
   Trash2,
-  Search,
+  UserPlus,
   Upload,
   Settings,
   Info,
@@ -25,6 +25,8 @@ import {
 } from "lucide-react";
 import { inputCls } from "../ui";
 import SearchableSelect from "../../../../components/common/SearchableSelect";
+import DateInput from "../../common/DateInput";
+import TransactionNumberSettingsModal from "../common/TransactionNumberSettingsModal";
 
 const toOptions = (arr = []) =>
   (arr || []).map((v) => (typeof v === "string" ? { value: v, label: v } : v));
@@ -155,9 +157,24 @@ const BillForm = () => {
     loaded: optionsLoaded = false,
   } = formOptions || {};
 
+  const [isNumberSettingsOpen, setIsNumberSettingsOpen] = useState(false);
   const [localError, setLocalError] = useState(null);
   const [newAttachments, setNewAttachments] = useState([]);
   const [deletingAttachmentId, setDeletingAttachmentId] = useState(null);
+
+  /* ---- newly-created entities coming back from their forms ---- */
+  const [createdVendors, setCreatedVendors] = useState([]);
+  const [createdItems, setCreatedItems] = useState([]);
+  const pendingVendorRef = useRef(null);
+  const pendingItemRef = useRef(null);
+
+  /* ---- local number settings (no thunk in billsSlice) ---- */
+  const [numberSettings, setNumberSettings] = useState({
+    autoGenerate: true,
+    prefix: "BILL-",
+    nextNumber: "",
+    restartFiscalYear: false,
+  });
 
   const today = new Date().toISOString().split("T")[0];
 
@@ -184,11 +201,11 @@ const BillForm = () => {
     status: "Draft",
   }));
 
+  /* ---- always fetch fresh options on mount ---- */
   useEffect(() => {
-    if (!optionsLoaded) {
-      dispatch(fetchBillFormOptions());
-    }
-  }, [dispatch, optionsLoaded]);
+    dispatch(fetchBillFormOptions());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dispatch]);
 
   useEffect(() => {
     if (isEdit) {
@@ -199,6 +216,28 @@ const BillForm = () => {
     };
   }, [dispatch, id, isEdit]);
 
+  /* ---- seed bill number from API (new mode) ---- */
+  useEffect(() => {
+    if (isEdit) return;
+    if (!optionsLoaded) return;
+    if (!nextBillNumber) return;
+
+    // Try to split "BILL-0001" into prefix + next number.
+    const match = String(nextBillNumber).match(/^(.*?)(\d+)$/);
+    const prefix = match ? match[1] || "BILL-" : "BILL-";
+    const nextNumber = match ? match[2] : "";
+
+    setNumberSettings((prev) => ({
+      ...prev,
+      prefix: prefix || prev.prefix,
+      nextNumber: nextNumber || prev.nextNumber,
+    }));
+    setFormData((prev) =>
+      prev.billNumber ? prev : { ...prev, billNumber: nextBillNumber },
+    );
+  }, [isEdit, optionsLoaded, nextBillNumber]);
+
+  /* ---- apply default values when options arrive ---- */
   useEffect(() => {
     if (!isEdit && optionsLoaded) {
       setFormData((prev) => ({
@@ -224,14 +263,13 @@ const BillForm = () => {
     if (!isEdit || !existingBill) return;
     const hydratedItems = existingBill.items?.length
       ? existingBill.items.map((it, idx) => {
-          // Find the item in the catalog by matching the name (since item_id is null in your API response)
           const matchedCatalogItem = itemCatalog.find(
             (c) => c.label === it.name || c.name === it.name,
           );
 
           return {
             id: it.id ?? `item-${idx}`,
-            itemId: it.itemId || matchedCatalogItem?.value || null, // <-- Fallback to matched catalog ID
+            itemId: it.itemId || matchedCatalogItem?.value || null,
             name: it.name || "",
             description: it.description || "",
             account: it.account || "",
@@ -288,6 +326,7 @@ const BillForm = () => {
     defaultCurrency,
     defaultAccountsPayable,
     defaultPaymentTerms,
+    itemCatalog,
   ]);
 
   useEffect(() => {
@@ -296,7 +335,154 @@ const BillForm = () => {
     return () => clearTimeout(t);
   }, [sliceError, dispatch]);
 
-  const vendorOptions = useMemo(() => toOptions(vendors), [vendors]);
+  /* ---- consume createdVendor / createdItem from nav state ---- */
+  useEffect(() => {
+    const created = location.state?.createdVendor;
+    if (created) pendingVendorRef.current = created;
+  }, [location.state?.createdVendor]);
+
+  useEffect(() => {
+    const created = location.state?.createdItem;
+    if (created) {
+      pendingItemRef.current = {
+        ...(pendingItemRef.current || {}),
+        item: created,
+        rowIndex:
+          typeof location.state?.returnForRowIndex === "number"
+            ? location.state.returnForRowIndex
+            : pendingItemRef.current?.rowIndex ?? 0,
+      };
+    }
+  }, [location.state?.createdItem, location.state?.returnForRowIndex]);
+
+  useEffect(() => {
+    const created = pendingVendorRef.current;
+    if (!created) return;
+    if (!optionsLoaded) return;
+
+    const value = created.id ?? created.value ?? created.vendorId;
+    const label =
+      created.displayName ??
+      created.display_name ??
+      created.name ??
+      created.vendorName ??
+      created.companyName ??
+      "";
+
+    if (value == null) {
+      pendingVendorRef.current = null;
+      return;
+    }
+
+    setCreatedVendors((prev) => {
+      const exists = prev.some((v) => String(v.value) === String(value));
+      return exists ? prev : [...prev, { value, label: label || String(value) }];
+    });
+
+    setFormData((prev) => ({
+      ...prev,
+      vendorId: value,
+      vendor: label || String(value),
+    }));
+
+    pendingVendorRef.current = null;
+    navigate(location.pathname + location.search, {
+      replace: true,
+      state: {},
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [optionsLoaded, location.pathname, location.search]);
+
+  useEffect(() => {
+    const pending = pendingItemRef.current;
+    if (!pending?.item) return;
+
+    const created = pending.item;
+    const newOpt = {
+      value: created.id ?? created.value,
+      label: created.name ?? created.label ?? "",
+      rate:
+        Number(
+          created.selling_price ?? created.cost_price ?? created.rate ?? 0,
+        ) || 0,
+      description:
+        created.sales_description ??
+        created.purchase_description ??
+        created.description ??
+        "",
+      account:
+        created.sales_account ??
+        created.purchase_account ??
+        created.account ??
+        "",
+      currency:
+        created.selling_currency ??
+        created.cost_currency ??
+        formData.currency ??
+        defaultCurrency,
+      tax: Number(created.tax ?? created.tax_rate ?? 0) || 0,
+    };
+
+    if (newOpt.value == null) {
+      pendingItemRef.current = null;
+      return;
+    }
+
+    setCreatedItems((prev) => {
+      const exists = prev.some((c) => String(c.value) === String(newOpt.value));
+      return exists ? prev : [...prev, newOpt];
+    });
+
+    const rowIndex = pending.rowIndex ?? 0;
+
+    setFormData((prev) => {
+      const items = [...prev.items];
+      const current = items[rowIndex] || {};
+      const updated = {
+        ...current,
+        itemId: newOpt.value,
+        name: newOpt.label,
+        rate: newOpt.rate,
+        description: current.description || newOpt.description,
+        account: current.account || newOpt.account,
+        currency: newOpt.currency || prev.currency,
+        quantity: Number(current.quantity) || 1,
+      };
+      updated.amount =
+        Number(updated.quantity) *
+        Number(updated.rate) *
+        (1 - (Number(updated.discount) || 0) / 100);
+      items[rowIndex] = updated;
+
+      const { subTotal, total } = computeTotals(
+        items,
+        prev.taxType,
+        prev.taxRate,
+        prev.adjustment,
+      );
+      return { ...prev, items, subTotal, total, balanceDue: total };
+    });
+
+    pendingItemRef.current = null;
+    navigate(location.pathname + location.search, {
+      replace: true,
+      state: {},
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.pathname, location.search]);
+
+  /* ---- derived options ---- */
+
+  const vendorOptions = useMemo(() => {
+    const base = toOptions(vendors);
+    if (!createdVendors.length) return base;
+    const seen = new Set(base.map((v) => String(v.value)));
+    const extras = createdVendors
+      .filter((v) => v && v.value != null && !seen.has(String(v.value)))
+      .map((v) => ({ value: v.value, label: v.label ?? v.value }));
+    return [...base, ...extras];
+  }, [vendors, createdVendors]);
+
   const accountOptions = useMemo(() => {
     const opts = toOptions(accounts);
     return opts.length
@@ -324,17 +510,27 @@ const BillForm = () => {
       : [{ value: "Accounts Payable", label: "Accounts Payable" }];
   }, [accountsPayable]);
 
-  // Item catalog mapped to SearchableSelect option shape
-  const itemOptions = useMemo(
-    () =>
-      (itemCatalog || []).map((it) => ({
-        ...it,
-        currency: it.currency || defaultCurrency,
-      })),
-    [itemCatalog, defaultCurrency],
-  );
+  const itemOptions = useMemo(() => {
+    const base = (itemCatalog || []).map((it) => ({
+      ...it,
+      currency: it.currency || defaultCurrency,
+    }));
 
-  // Currency options for line items
+    if (!createdItems.length) return base;
+
+    const seen = new Set(base.map((b) => String(b.value)));
+    const extras = createdItems
+      .filter((c) => c && c.value != null && !seen.has(String(c.value)))
+      .map((c) => ({
+        ...c,
+        value: c.value ?? c.id,
+        label: c.label ?? c.name ?? "",
+        currency: c.currency || defaultCurrency,
+      }));
+
+    return [...base, ...extras];
+  }, [itemCatalog, createdItems, defaultCurrency]);
+
   const currencyOptions = useMemo(() => {
     const raw = Array.isArray(currencies) ? currencies : [];
     if (!raw.length)
@@ -355,6 +551,23 @@ const BillForm = () => {
       vendorId: match ? match.value : null,
       vendor: match ? match.label : val || "",
     }));
+  };
+
+  /* ---- create flows ---- */
+  const handleCreateVendor = () => {
+    navigate("/admin/accounts/purchases/vendors/new", {
+      state: { returnTo: location.pathname + location.search },
+    });
+  };
+
+  const handleCreateItem = (index) => {
+    pendingItemRef.current = { rowIndex: index };
+    navigate("/admin/accounts/items/new", {
+      state: {
+        returnTo: location.pathname + location.search,
+        returnForRowIndex: index,
+      },
+    });
   };
 
   const setField = (key, value) => {
@@ -407,7 +620,6 @@ const BillForm = () => {
     }));
   };
 
-  // Select from item catalog (mirrors QuoteForm's handleItemSelect)
   const handleItemSelect = (index, val) => {
     const match = itemOptions.find((it) => String(it.value) === String(val));
     setFormData((prev) => {
@@ -601,21 +813,34 @@ const BillForm = () => {
                     </div>
                     <button
                       type="button"
-                      className="px-3 py-2 text-xs md:text-sm font-medium text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-full hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors"
+                      onClick={handleCreateVendor}
+                      title="Create new vendor"
+                      aria-label="Create new vendor"
+                      className="inline-flex items-center justify-center px-3 py-2 text-xs md:text-sm font-medium text-white bg-green-500 hover:bg-green-600 border border-green-500 rounded-full shadow-sm hover:shadow transition-colors shrink-0"
                     >
-                      <Search size={14} />
+                      <UserPlus size={14} />
                     </button>
                   </div>
                 </Field>
               </div>
 
               <Field label="Bill #" required>
-                <input
-                  type="text"
-                  className={inputCls}
-                  value={formData.billNumber}
-                  onChange={(e) => setField("billNumber", e.target.value)}
-                />
+                <div className="relative">
+                  <input
+                    type="text"
+                    className={`${inputCls} pr-10`}
+                    value={formData.billNumber}
+                    onChange={(e) => setField("billNumber", e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setIsNumberSettingsOpen(true)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-green-500 hover:text-green-700 transition-colors"
+                    title="Configure Bill Number"
+                  >
+                    <Settings size={16} />
+                  </button>
+                </div>
               </Field>
               <Field label="Order number">
                 <input
@@ -626,11 +851,10 @@ const BillForm = () => {
                 />
               </Field>
               <Field label="Bill date" required>
-                <input
-                  type="date"
-                  className={inputCls}
+                <DateInput
                   value={formData.date}
-                  onChange={(e) => setField("date", e.target.value)}
+                  onChange={(val) => setField("date", val)}
+                  placeholder="dd/mm/yyyy"
                 />
               </Field>
               <Field label="Payment terms">
@@ -647,11 +871,10 @@ const BillForm = () => {
                 </select>
               </Field>
               <Field label="Due date">
-                <input
-                  type="date"
-                  className={inputCls}
+                <DateInput
                   value={formData.dueDate}
-                  onChange={(e) => setField("dueDate", e.target.value)}
+                  onChange={(val) => setField("dueDate", val)}
+                  placeholder="dd/mm/yyyy"
                 />
               </Field>
               <Field label="Accounts payable">
@@ -745,6 +968,8 @@ const BillForm = () => {
                           onChange={(val) => handleItemSelect(index, val)}
                           options={itemOptions}
                           placeholder="Select item…"
+                          onAddNew={() => handleCreateItem(index)}
+                          addNewLabel="Add new item"
                         />
                         <input
                           type="text"
@@ -1106,6 +1331,23 @@ const BillForm = () => {
           </div>
         </form>
       )}
+
+      {/* Number Settings Modal */}
+      <TransactionNumberSettingsModal
+        isOpen={isNumberSettingsOpen}
+        onClose={() => setIsNumberSettingsOpen(false)}
+        title="Configure Bill Number Preferences"
+        initialData={numberSettings}
+        onSave={(data) => {
+          setNumberSettings(data);
+          if (data.autoGenerate) {
+            const generated = `${data.prefix || ""}${data.nextNumber || ""}`;
+            setField("billNumber", generated);
+          } else {
+            setField("billNumber", "");
+          }
+        }}
+      />
     </div>
   );
 };

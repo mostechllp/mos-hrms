@@ -342,14 +342,6 @@ const BudgetForm = () => {
         </button>
       </div>
 
-      {/* ---- Info banner ---- */}
-      <div className="mb-4 flex items-start gap-2.5 px-4 py-2.5 rounded-xl bg-green-50 dark:bg-green-900/20 border border-green-200/80 dark:border-green-800/60 text-xs md:text-[12.5px] text-gray-700 dark:text-gray-300">
-        <Sparkles size={14} className="text-green-600 dark:text-green-400 mt-0.5 shrink-0" />
-        <p className="leading-relaxed">
-          Budgets help you forecast income and expenses, and auto-fill amounts across
-          periods.
-        </p>
-      </div>
 
       {(validationError || error) && (
         <div className="mb-4 flex items-center gap-2 px-4 py-3 rounded-xl bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 text-xs md:text-sm text-red-700 dark:text-red-300">
