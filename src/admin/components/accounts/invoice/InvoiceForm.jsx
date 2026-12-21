@@ -17,14 +17,17 @@ import {
   Trash2,
   Settings,
   Upload,
-  RefreshCw,
-  File,
   FileText,
 } from "lucide-react";
 import { inputCls } from "../ui";
 import SearchableSelect from "../../../../components/common/SearchableSelect";
 import TransactionNumberSettingsModal from "../common/TransactionNumberSettingsModal";
 import DateInput from "../../common/DateInput";
+import { showToast } from "../../../components/common/Toast";
+
+/* ---------- shared validation ---------- */
+import { createInvoiceSchema } from "../../../../validation/schemas/invoiceSchema";
+import { useFormValidation } from "../../../../validation/useFormValidation";
 
 /* ---------- helpers ---------- */
 const getTaxLabel = (currency) => {
@@ -161,14 +164,24 @@ const InvoiceForm = () => {
   const setField = (key, value) =>
     setFormData((prev) => ({ ...prev, [key]: value }));
 
-  // Fetch options + invoice on mount
+  /* ---- shared zod validation ---- */
+  const existingNumbers = (formOptions.invoices || []).map((inv) => ({
+  id: inv.id,
+  invoiceNumber: inv.invoiceNumber ?? inv.invoice_number,
+}));
+
+const { liveErrors, markTouched, validateAll } = useFormValidation(
+  () => createInvoiceSchema({ existingNumbers, currentId: id }),
+  formData,
+  [existingNumbers, id],
+);
+
   useEffect(() => {
     if (!formOptions.loaded) dispatch(fetchInvoiceFormOptions());
     if (isEdit) dispatch(fetchInvoiceById(id));
     else dispatch(clearSelectedInvoice());
   }, [dispatch, id, isEdit, formOptions.loaded]);
 
-  // Prefill from API on edit
   useEffect(() => {
     if (!isEdit) {
       initializedRef.current = false;
@@ -213,7 +226,6 @@ const InvoiceForm = () => {
     initializedRef.current = true;
   }, [isEdit, selectedInvoice, id, defaultCurrency]);
 
-  // Prefill next invoice number on create
   useEffect(() => {
     if (!isEdit && formOptions.nextInvoiceNumber && !formData.invoiceNumber) {
       setField("invoiceNumber", formOptions.nextInvoiceNumber);
@@ -260,7 +272,7 @@ const InvoiceForm = () => {
             ...items[index],
             itemId: match.value,
             name: match.label,
-            rate: Number(match.rate) || 0, // ← auto-fills rate
+            rate: Number(match.rate) || 0,
             description: match.description || items[index].description || "",
             currency: match.currency || prev.currency,
             tax: Number(match.tax) || 0,
@@ -296,8 +308,8 @@ const InvoiceForm = () => {
 
   const handleFileUpload = (e) => {
     const files = Array.from(e.target.files);
-    if (formData.newFiles?.length + files.length > 10) {
-      alert("You can only upload up to 10 files.");
+    if (newFiles.length + files.length > 10) {
+      showToast("You can only upload up to 10 files.", "error");
       return;
     }
     setNewFiles((prev) => [...prev, ...files]);
@@ -314,28 +326,77 @@ const InvoiceForm = () => {
   };
 
   const handleSubmit = async (e, saveStatus) => {
-    e?.preventDefault();
-    if (submitting) return;
+  e?.preventDefault();
+  if (submitting) return;
 
-    const payload = {
-      ...formData,
-      status: saveStatus,
-      subtotal,
-      taxTotal,
-      total: finalTotal,
-      balanceDue: finalTotal,
-      newFiles,
-      attachment_document_id: attachmentId,
-    };
+  // client-side zod validation
+  const errors = validateAll();
+  const firstKey = Object.keys(errors)[0];
+  if (firstKey) {
+    showToast(errors[firstKey], "error");
+    return;
+  }
 
-    const result = isEdit
-      ? await dispatch(updateInvoice({ id, ...payload }))
-      : await dispatch(createInvoice(payload));
-
-    if (result.meta.requestStatus === "fulfilled") {
-      navigate("/admin/accounts/sales/invoices");
-    }
+  const payload = {
+    ...formData,
+    status: saveStatus,
+    subtotal,
+    taxTotal,
+    total: finalTotal,
+    balanceDue: finalTotal,
+    newFiles,
+    attachment_document_id: attachmentId,
   };
+
+  const result = isEdit
+    ? await dispatch(updateInvoice({ id, ...payload }))
+    : await dispatch(createInvoice(payload));
+
+  if (result.meta.requestStatus === "fulfilled") {
+    navigate("/admin/accounts/sales/invoices");
+    return;
+  }
+
+  // ✅ Map backend validation errors (Laravel-style { errors: { field: [msg] } })
+  const backendErrors =
+  result.payload?.errors ?? result.payload?.data?.errors ?? null;
+
+if (backendErrors && typeof backendErrors === "object") {
+  const camelMap = {
+    invoice_number: "invoiceNumber",
+    order_number: "orderNumber",
+    customer_id: "customerId",
+    invoice_date: "invoiceDate",
+    due_date: "dueDate",
+    payment_terms: "paymentTerms",
+    salesperson: "salesperson",
+    subject: "subject",
+    discount: "discount",
+    adjustment: "adjustment",
+    items: "items",
+  };
+
+  Object.keys(backendErrors).forEach((k) => {
+    markTouched(camelMap[k] || k);
+  });
+
+  const firstVal = Object.values(backendErrors)[0];
+  const firstMsg =
+    (Array.isArray(firstVal) ? firstVal[0] : firstVal) ||
+    result.payload?.message ||
+    "Validation failed";
+
+  showToast(String(firstMsg), "error");
+  return;
+}
+
+  // fallback: generic error message
+  const fallback =
+    typeof result.payload === "string"
+      ? result.payload
+      : result.payload?.message || "Save failed";
+  showToast(fallback, "error");
+};
 
   if (isEdit && loading && !initializedRef.current) {
     return (
@@ -417,24 +478,49 @@ const InvoiceForm = () => {
                     + New
                   </button>
                 </div>
+                {liveErrors.customerId && (
+                  <p className="text-[11px] text-red-600 dark:text-red-400 mt-1">
+                    {liveErrors.customerId}
+                  </p>
+                )}
               </Field>
               <Field label="Order #">
                 <input
                   type="text"
-                  className={inputCls}
+                  className={`${inputCls} ${
+                    liveErrors.orderNumber
+                      ? "!border-red-400 focus:!ring-red-400/30 focus:!border-red-400"
+                      : ""
+                  }`}
                   placeholder="Optional order number"
                   value={formData.orderNumber}
                   onChange={(e) => setField("orderNumber", e.target.value)}
+                  onBlur={() => markTouched("orderNumber")}
                 />
+                {liveErrors.orderNumber && (
+                  <p className="text-[11px] text-red-600 dark:text-red-400 mt-1">
+                    {liveErrors.orderNumber}
+                  </p>
+                )}
               </Field>
               <Field label="Subject">
                 <textarea
                   rows={2}
-                  className={inputCls}
+                  className={`${inputCls} ${
+                    liveErrors.subject
+                      ? "!border-red-400 focus:!ring-red-400/30 focus:!border-red-400"
+                      : ""
+                  }`}
                   placeholder="Let your customer know what this invoice is for"
                   value={formData.subject}
                   onChange={(e) => setField("subject", e.target.value)}
+                  onBlur={() => markTouched("subject")}
                 />
+                {liveErrors.subject && (
+                  <p className="text-[11px] text-red-600 dark:text-red-400 mt-1">
+                    {liveErrors.subject}
+                  </p>
+                )}
               </Field>
             </div>
 
@@ -443,9 +529,14 @@ const InvoiceForm = () => {
                 <div className="relative">
                   <input
                     type="text"
-                    className={`${inputCls} pr-10`}
+                    className={`${inputCls} pr-10 ${
+                      liveErrors.invoiceNumber
+                        ? "!border-red-400 focus:!ring-red-400/30 focus:!border-red-400"
+                        : ""
+                    }`}
                     value={formData.invoiceNumber}
                     onChange={(e) => setField("invoiceNumber", e.target.value)}
+                    onBlur={() => markTouched("invoiceNumber")}
                   />
                   <button
                     type="button"
@@ -456,6 +547,11 @@ const InvoiceForm = () => {
                     <Settings size={16} />
                   </button>
                 </div>
+                {liveErrors.invoiceNumber && (
+                  <p className="text-[11px] text-red-600 dark:text-red-400 mt-1">
+                    {liveErrors.invoiceNumber}
+                  </p>
+                )}
               </Field>
               <div className="grid grid-cols-2 gap-3">
                 <Field label="Invoice date" required>
@@ -471,6 +567,11 @@ const InvoiceForm = () => {
                     onChange={(val) => setField("dueDate", val)}
                     placeholder="dd/mm/yyyy"
                   />
+                  {liveErrors.dueDate && (
+                    <p className="text-[11px] text-red-600 dark:text-red-400 mt-1">
+                      {liveErrors.dueDate}
+                    </p>
+                  )}
                 </Field>
               </div>
             </div>
@@ -558,6 +659,11 @@ const InvoiceForm = () => {
                         options={formOptions.items}
                         placeholder="Select item…"
                       />
+                      {liveErrors[`items.${index}.itemId`] && (
+                        <p className="text-[11px] text-red-600 dark:text-red-400 mt-1">
+                          {liveErrors[`items.${index}.itemId`]}
+                        </p>
+                      )}
                       <input
                         type="text"
                         placeholder="Description (optional)"

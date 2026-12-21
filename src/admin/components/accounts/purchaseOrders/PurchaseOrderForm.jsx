@@ -18,7 +18,7 @@ import {
   X,
   Plus,
   Trash2,
-  Search,
+  UserPlus,
   Upload,
   Settings,
   ChevronRight,
@@ -41,7 +41,7 @@ const computeTotals = (
   discountType = "percentage",
   taxType = "TDS",
   taxRate = 0,
-  adjustment = 0
+  adjustment = 0,
 ) => {
   const subTotal = items.reduce((s, i) => s + (Number(i.amount) || 0), 0);
   const discVal = Number(discount) || 0;
@@ -125,6 +125,8 @@ const PurchaseOrderForm = () => {
   const { id } = useParams();
   const isEdit = Boolean(id);
   const fileInputRef = useRef(null);
+    const lastAutoPoRef = useRef("");
+    const poNumberManualRef = useRef(false);
 
   const location = useLocation();
   const sourceDocument = location.state?.sourceDocument || null;
@@ -139,10 +141,10 @@ const PurchaseOrderForm = () => {
 
   const formOptions = useSelector((state) => state.purchaseOrders.formOptions);
   const storeSelected = useSelector(
-    (state) => state.purchaseOrders.selectedOrder
+    (state) => state.purchaseOrders.selectedOrder,
   );
   const listOrder = useSelector((state) =>
-    state.purchaseOrders.orders?.find((o) => String(o.id) === String(id))
+    state.purchaseOrders.orders?.find((o) => String(o.id) === String(id)),
   );
   const existingOrder =
     isEdit && storeSelected && String(storeSelected.id) === String(id)
@@ -150,10 +152,10 @@ const PurchaseOrderForm = () => {
       : listOrder;
 
   const numberSettings = useSelector(
-    (state) => state.purchaseOrders.numberSettings
+    (state) => state.purchaseOrders.numberSettings,
   );
   const detailLoading = useSelector(
-    (state) => state.purchaseOrders.detailLoading
+    (state) => state.purchaseOrders.detailLoading,
   );
   const submitting = useSelector((state) => state.purchaseOrders.submitting);
   const sliceError = useSelector((state) => state.purchaseOrders.error);
@@ -176,6 +178,8 @@ const PurchaseOrderForm = () => {
   const [localError, setLocalError] = useState(null);
   const [newAttachments, setNewAttachments] = useState([]);
   const [deletingAttachmentId, setDeletingAttachmentId] = useState(null);
+  const [createdItems, setCreatedItems] = useState([]);
+  const [createdVendors, setCreatedVendors] = useState([]);
 
   const today = new Date().toISOString().split("T")[0];
 
@@ -202,12 +206,13 @@ const PurchaseOrderForm = () => {
     currency: defaultCurrency || "INR",
   }));
 
-  useEffect(() => {
-    if (!optionsLoaded) {
-      dispatch(fetchPurchaseOrderFormOptions());
-    }
+    useEffect(() => {
+    // Always fetch fresh form options on mount so vendor/item/account
+    // dropdowns are never empty or stale.
+    dispatch(fetchPurchaseOrderFormOptions());
     dispatch(fetchPurchaseOrderNumberSettings());
-  }, [dispatch, optionsLoaded]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dispatch]);
 
   useEffect(() => {
     if (isEdit) {
@@ -218,24 +223,88 @@ const PurchaseOrderForm = () => {
     };
   }, [dispatch, id, isEdit]);
 
-  useEffect(() => {
+    // Normalize whatever the number-settings API returns into { autoGenerate, prefix, nextNumber }.
+  const poNumberSettings = useMemo(() => {
+    const ns = numberSettings || {};
+    const s = ns.settings || ns.data || ns; // handle nested payloads
+    const auto =
+      s.auto_generate ??
+      s.autoGenerate ??
+      ns.auto_generate ??
+      ns.autoGenerate;
+    const prefix = s.prefix ?? ns.prefix ?? "";
+    const nextRaw =
+      s.next_number ?? s.nextNumber ?? ns.next_number ?? ns.nextNumber ?? "";
+    return {
+      autoGenerate: auto === undefined ? true : Boolean(auto),
+      prefix: String(prefix ?? ""),
+      nextNumber: String(nextRaw ?? ""),
+    };
+  }, [numberSettings]);
+
+      useEffect(() => {
+    // Fresh form instance (new or switching between orders) — forget any
+    // previous auto number / manual override so settings can fill it.
+    lastAutoPoRef.current = "";
+    poNumberManualRef.current = false;
+  }, [id]);
+
+         useEffect(() => {
+    if (isEdit) return;
+
+    const { autoGenerate, prefix, nextNumber } = poNumberSettings;
+
+    if (!autoGenerate) return; // manual mode — leave the field alone
+
+    // The backend also returns a `preview` like "PO-0000044"; prefer that if present.
+    const derived = `${prefix}${nextNumber}`.trim();
+    const candidate = derived || nextPoNumber || "";
+    if (!candidate) return;
+
+    // If the user hand-edited the number, never overwrite it.
+    if (poNumberManualRef.current) return;
+
+    // Apply the latest auto number if it differs from what's shown.
+    setFormData((prev) =>
+      prev.orderNumber === candidate
+        ? prev
+        : { ...prev, orderNumber: candidate },
+    );
+
+    lastAutoPoRef.current = candidate;
+  }, [isEdit, poNumberSettings, nextPoNumber]);
+
+   useEffect(() => {
     if (!isEdit && optionsLoaded) {
       setFormData((prev) => ({
         ...prev,
-        orderNumber: prev.orderNumber || nextPoNumber || "",
+        // orderNumber is handled by the number-settings effect (Edit 2);
+        // only fill it here if nothing else has and there are no settings yet.
+        orderNumber:
+          prev.orderNumber ||
+          (!numberSettings && nextPoNumber) ||
+          prev.orderNumber ||
+          "",
         currency: prev.currency || defaultCurrency || "INR",
         paymentTerms:
           prev.paymentTerms || defaultPaymentTerms || "Due on receipt",
       }));
     }
-  }, [isEdit, optionsLoaded, nextPoNumber, defaultCurrency, defaultPaymentTerms]);
+  }, [
+    isEdit,
+    optionsLoaded,
+    nextPoNumber,
+    defaultCurrency,
+    defaultPaymentTerms,
+    numberSettings,
+  ]);
 
   useEffect(() => {
     if (!isEdit || !existingOrder) return;
     const hydratedItems = existingOrder.items?.length
       ? existingOrder.items.map((it, idx) => {
           const matchedCatalogItem = itemCatalog.find(
-            (c) => c.label === it.name || c.name === it.name
+            (c) => c.label === it.name || c.name === it.name,
           );
           return {
             id: it.id ?? `item-${idx}`,
@@ -278,7 +347,14 @@ const PurchaseOrderForm = () => {
       status: existingOrder.status || "Draft",
       currency: existingOrder.currency || defaultCurrency || "INR",
     });
-  }, [isEdit, existingOrder, today, defaultCurrency, defaultPaymentTerms, itemCatalog]);
+  }, [
+    isEdit,
+    existingOrder,
+    today,
+    defaultCurrency,
+    defaultPaymentTerms,
+    itemCatalog,
+  ]);
 
   useEffect(() => {
     if (!sliceError) return;
@@ -286,7 +362,96 @@ const PurchaseOrderForm = () => {
     return () => clearTimeout(t);
   }, [sliceError, dispatch]);
 
-  const vendorOptions = useMemo(() => toOptions(vendors), [vendors]);
+  // When returning from the item creation form, add the item to the catalog
+  // and pre-select it into the row that requested it.
+  useEffect(() => {
+    const created = location.state?.createdItem;
+    if (!created) return;
+
+    const newOpt = {
+      value: created.id ?? created.value,
+      label: created.name ?? created.label ?? "",
+      rate:
+        Number(
+          created.selling_price ?? created.cost_price ?? created.rate ?? 0,
+        ) || 0,
+      description: created.purchase_description ?? created.description ?? "",
+      account: created.purchase_account ?? created.account ?? "",
+      currency:
+        created.cost_currency ?? created.selling_currency ?? defaultCurrency,
+      // keep the raw item too, in case other fields are needed later
+      raw: created,
+    };
+
+    setCreatedItems((prev) => {
+      const exists = prev.some((c) => String(c.value) === String(newOpt.value));
+      return exists ? prev : [...prev, newOpt];
+    });
+
+    const rowIndex =
+      typeof location.state?.returnForRowIndex === "number"
+        ? location.state.returnForRowIndex
+        : 0;
+
+    // Hydrate the target row with the newly created item's defaults
+    setFormData((prev) => {
+      const items = [...prev.items];
+      const current = items[rowIndex] || {};
+      const updated = {
+        ...current,
+        itemId: newOpt.value,
+        name: newOpt.label,
+        rate: newOpt.rate,
+        description: current.description || newOpt.description,
+        account: current.account || newOpt.account,
+        currency: newOpt.currency || prev.currency,
+        quantity: Number(current.quantity) || 1,
+      };
+      updated.amount = recomputeItemAmount(updated);
+      items[rowIndex] = updated;
+      return { ...prev, items };
+    });
+
+    // Clear nav state so a refresh doesn't re-apply it
+    navigate(location.pathname + location.search, { replace: true, state: {} });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.state]);
+
+  // When returning from the vendor creation form, pre-select the new vendor.
+  useEffect(() => {
+    const created = location.state?.createdVendor;
+    if (!created) return;
+
+    const vendorValue = created.id ?? created.value ?? created.vendorId;
+    const vendorLabel =
+      created.displayName || created.name || created.vendor || "";
+
+    setCreatedVendors((prev) => {
+      const exists = prev.some((v) => String(v.value) === String(vendorValue));
+      return exists
+        ? prev
+        : [...prev, { value: vendorValue, label: vendorLabel }];
+    });
+
+    setFormData((prev) => ({
+      ...prev,
+      vendorId: vendorValue ?? null,
+      vendor: vendorLabel,
+    }));
+
+    // Clear the navigation state so a refresh doesn't re-apply it
+    navigate(location.pathname + location.search, { replace: true, state: {} });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.state]);
+
+  const vendorOptions = useMemo(() => {
+    const base = toOptions(vendors);
+    const seen = new Set(base.map((v) => String(v.value)));
+    const extras = createdVendors
+      .filter((v) => v && v.value != null && !seen.has(String(v.value)))
+      .map((v) => ({ value: v.value, label: v.label ?? v.value }));
+    return [...base, ...extras];
+  }, [vendors, createdVendors]);
   const accountOptions = useMemo(() => {
     const opts = toOptions(accounts);
     return opts.length
@@ -309,7 +474,7 @@ const PurchaseOrderForm = () => {
   }, [paymentTerms]);
   const shipmentPreferenceOptions = useMemo(
     () => toOptions(shipmentPreferences),
-    [shipmentPreferences]
+    [shipmentPreferences],
   );
 
   /**
@@ -319,9 +484,8 @@ const PurchaseOrderForm = () => {
    * `account`, `currency` so `handleItemSelect` can prefill in one shot —
    * same shape BillForm uses.
    */
- const itemOptions = useMemo(
-  () =>
-    (itemCatalog || []).map((it) => ({
+  const itemOptions = useMemo(() => {
+    const base = (itemCatalog || []).map((it) => ({
       ...it,
       value: it.value ?? it.id,
       label: it.label ?? it.name ?? "",
@@ -329,13 +493,27 @@ const PurchaseOrderForm = () => {
       description: it.description ?? it.purchase_description ?? "",
       account: it.account ?? it.purchase_account ?? "",
       currency: it.currency ?? it.cost_currency ?? defaultCurrency,
-    })),
-  [itemCatalog, defaultCurrency]
-);
+    }));
+
+    const seen = new Set(base.map((b) => String(b.value)));
+    const extras = createdItems
+      .filter((c) => c && c.value != null && !seen.has(String(c.value)))
+      .map((c) => ({
+        value: c.value ?? c.id,
+        label: c.label ?? c.name ?? "",
+        rate: Number(c.rate ?? c.cost_price ?? c.selling_price ?? 0) || 0,
+        description: c.description ?? c.purchase_description ?? "",
+        account: c.account ?? c.purchase_account ?? "",
+        currency: c.currency ?? c.cost_currency ?? defaultCurrency,
+      }));
+
+    return [...base, ...extras];
+  }, [itemCatalog, createdItems, defaultCurrency]);
 
   const currencyOptions = useMemo(() => {
     const raw = Array.isArray(currencies) ? currencies : [];
-    if (!raw.length) return [{ value: defaultCurrency, label: defaultCurrency }];
+    if (!raw.length)
+      return [{ value: defaultCurrency, label: defaultCurrency }];
     return raw.map((c) => (typeof c === "string" ? { value: c, label: c } : c));
   }, [currencies, defaultCurrency]);
 
@@ -354,6 +532,22 @@ const PurchaseOrderForm = () => {
     }));
   };
 
+  const handleCreateVendor = () => {
+    navigate("/admin/accounts/purchases/vendors/new", {
+      state: { returnTo: location.pathname + location.search },
+    });
+  };
+
+  const handleCreateItem = (index) => {
+    navigate("/admin/accounts/items/new", {
+      state: {
+        returnTo: location.pathname + location.search,
+        // remember which row we were on so we can select into the right line
+        returnForRowIndex: index,
+      },
+    });
+  };
+
   const setField = (key, value) =>
     setFormData((prev) => ({ ...prev, [key]: value }));
 
@@ -366,7 +560,7 @@ const PurchaseOrderForm = () => {
 
   const handleItemChange = (index, field, value) => {
     const next = formData.items.map((item, i) =>
-      i === index ? { ...item } : item
+      i === index ? { ...item } : item,
     );
     next[index][field] = value;
     if (["quantity", "rate", "discount"].includes(field)) {
@@ -384,36 +578,72 @@ const PurchaseOrderForm = () => {
    * catalog.
    */
   const handleItemSelect = (index, val) => {
-  // Accept either a raw value or an option object from SearchableSelect
-  const rawValue =
-    val && typeof val === "object" && "value" in val ? val.value : val;
-  const match = itemOptions.find(
-    (it) => String(it.value) === String(rawValue)
-  );
+    // Accept either a raw value or an option object from SearchableSelect
+    const rawValue =
+      val && typeof val === "object" && "value" in val ? val.value : val;
+    const match = itemOptions.find(
+      (it) => String(it.value) === String(rawValue),
+    );
 
-  setFormData((prev) => {
-    const items = [...prev.items];
-    if (match) {
+    setFormData((prev) => {
+      const items = [...prev.items];
+      if (match) {
+        const current = items[index] || {};
+        const updated = {
+          ...current,
+          itemId: match.value,
+          name: match.label,
+          rate: Number(match.rate) || 0,
+          description: match.description || current.description || "",
+          account: match.account || current.account || "",
+          currency: match.currency || prev.currency,
+          quantity: Number(current.quantity) || 1,
+        };
+        updated.amount = recomputeItemAmount(updated);
+        items[index] = updated;
+      } else {
+        items[index] = { ...items[index], itemId: null, name: "" };
+      }
+      return { ...prev, items };
+    });
+  };
+
+  const handleAddNewItem = (index, typedName) => {
+    const name = String(typedName ?? "").trim();
+    if (!name) return;
+
+    const newItem = {
+      value: `new-item-${Date.now()}`,
+      id: `new-item-${Date.now()}`,
+      label: name,
+      name,
+      rate: 0,
+      description: "",
+      account: "",
+      currency: formData.currency || defaultCurrency,
+    };
+
+    setCreatedItems((prev) => [...prev, newItem]);
+
+    // Directly hydrate the row (avoids waiting for itemOptions to update)
+    setFormData((prev) => {
+      const items = [...prev.items];
       const current = items[index] || {};
       const updated = {
         ...current,
-        itemId: match.value,
-        name: match.label,
-        rate: Number(match.rate) || 0,
-        description:
-          match.description || current.description || "",
-        account: match.account || current.account || "",
-        currency: match.currency || prev.currency,
+        itemId: newItem.value,
+        name: newItem.label,
+        rate: newItem.rate,
+        description: current.description || "",
+        account: current.account || "",
+        currency: newItem.currency || prev.currency,
         quantity: Number(current.quantity) || 1,
       };
       updated.amount = recomputeItemAmount(updated);
       items[index] = updated;
-    } else {
-      items[index] = { ...items[index], itemId: null, name: "" };
-    }
-    return { ...prev, items };
-  });
-};
+      return { ...prev, items };
+    });
+  };
 
   const addItemRow = () =>
     setFormData((prev) => ({
@@ -433,7 +663,7 @@ const PurchaseOrderForm = () => {
     formData.discountType,
     formData.taxType,
     formData.taxRate,
-    formData.adjustment
+    formData.adjustment,
   );
 
   const handleFilesSelected = (e) => {
@@ -452,7 +682,7 @@ const PurchaseOrderForm = () => {
     setDeletingAttachmentId(attachmentId);
     try {
       await dispatch(
-        deletePurchaseOrderAttachment({ purchaseOrderId: id, attachmentId })
+        deletePurchaseOrderAttachment({ purchaseOrderId: id, attachmentId }),
       ).unwrap();
     } catch {
       /* error stored in slice */
@@ -482,7 +712,7 @@ const PurchaseOrderForm = () => {
       let savedOrder;
       if (isEdit) {
         savedOrder = await dispatch(
-          updatePurchaseOrder({ id, ...finalData })
+          updatePurchaseOrder({ id, ...finalData }),
         ).unwrap();
       } else {
         savedOrder = await dispatch(addPurchaseOrder(finalData)).unwrap();
@@ -493,14 +723,14 @@ const PurchaseOrderForm = () => {
           uploadPurchaseOrderAttachments({
             purchaseOrderId: savedOrder.id,
             files: newAttachments,
-          })
+          }),
         ).unwrap();
       }
 
       navigate("/admin/accounts/purchases/purchase-orders");
     } catch (err) {
       setLocalError(
-        typeof err === "string" ? err : err?.message || "Something went wrong."
+        typeof err === "string" ? err : err?.message || "Something went wrong.",
       );
     }
   };
@@ -593,9 +823,12 @@ const PurchaseOrderForm = () => {
                     </div>
                     <button
                       type="button"
-                      className="px-3 py-2 text-xs md:text-sm font-medium text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-full hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors"
+                      onClick={handleCreateVendor}
+                      title="Create new vendor"
+                      aria-label="Create new vendor"
+                      className="inline-flex items-center justify-center px-3 py-2 text-xs md:text-sm font-medium text-white bg-green-500 hover:bg-green-600 border border-green-500 rounded-full shadow-sm hover:shadow transition-colors shrink-0"
                     >
-                      <Search size={14} />
+                      <UserPlus size={14} />
                     </button>
                   </div>
                 </Field>
@@ -615,13 +848,14 @@ const PurchaseOrderForm = () => {
               <div className="space-y-4">
                 <Field label="Purchase order #" required>
                   <div className="relative">
-                    <input
+                                       <input
                       type="text"
                       className={`${inputCls} pr-10`}
                       value={formData.orderNumber}
-                      onChange={(e) =>
-                        setField("orderNumber", e.target.value)
-                      }
+                      onChange={(e) => {
+                        poNumberManualRef.current = true;
+                        setField("orderNumber", e.target.value);
+                      }}
                     />
                     <button
                       type="button"
@@ -741,6 +975,8 @@ const PurchaseOrderForm = () => {
                           onChange={(val) => handleItemSelect(index, val)}
                           options={itemOptions}
                           placeholder="Select item…"
+                          onAddNew={() => handleCreateItem(index)}
+                          addNewLabel="Add new item"
                         />
                         <input
                           type="text"
@@ -751,7 +987,7 @@ const PurchaseOrderForm = () => {
                             handleItemChange(
                               index,
                               "description",
-                              e.target.value
+                              e.target.value,
                             )
                           }
                         />
@@ -778,7 +1014,7 @@ const PurchaseOrderForm = () => {
                             handleItemChange(
                               index,
                               "quantity",
-                              Number(e.target.value)
+                              Number(e.target.value),
                             )
                           }
                         />
@@ -794,7 +1030,7 @@ const PurchaseOrderForm = () => {
                             handleItemChange(
                               index,
                               "rate",
-                              Number(e.target.value)
+                              Number(e.target.value),
                             )
                           }
                         />
@@ -821,7 +1057,7 @@ const PurchaseOrderForm = () => {
                             handleItemChange(
                               index,
                               "discount",
-                              Number(e.target.value)
+                              Number(e.target.value),
                             )
                           }
                         />
@@ -1109,7 +1345,11 @@ const PurchaseOrderForm = () => {
                 disabled={submitting}
                 className="px-4 py-1.5 text-xs md:text-sm font-semibold text-white bg-green-500 hover:bg-green-600 rounded-full shadow-md hover:shadow-lg transition-all disabled:opacity-50"
               >
-                {submitting ? "Saving…" : isEdit ? "Save changes" : "Save & Issue"}
+                {submitting
+                  ? "Saving…"
+                  : isEdit
+                    ? "Save changes"
+                    : "Save & Issue"}
               </button>
             </div>
           </div>
@@ -1127,8 +1367,17 @@ const PurchaseOrderForm = () => {
           nextNumber: numberSettings?.next_number ?? "00001",
           restartFiscalYear: numberSettings?.restart_fiscal_year ?? false,
         }}
-        onSave={(data) => {
-          dispatch(updatePurchaseOrderNumberSettings(data));
+                       onSave={async (data) => {
+          try {
+            await dispatch(updatePurchaseOrderNumberSettings(data)).unwrap();
+            // Pull the authoritative latest settings from the server so the
+            // PO number field reflects exactly what the backend will generate.
+            await dispatch(fetchPurchaseOrderNumberSettings()).unwrap();
+            // Also refresh form options (nextPoNumber fallback, defaults, lists).
+            dispatch(fetchPurchaseOrderFormOptions());
+          } catch {
+            /* error stored in slice; banner will show it */
+          }
         }}
       />
     </div>

@@ -1610,7 +1610,7 @@ export const exportRecurringInvoiceDetails = createAsyncThunk(
    PAYABLES REPORTS
    ===================================================================== */
 
-const PAYABLES_BASE = "/admin/accounts/payables";
+const PAYABLES_BASE = "/admin/accounts/reports/payables";
 
 // Shared export helper: slug -> /export | /export/excel | /export/pdf
 const fetchPayablesBlob = (slug, params = {}, format = "csv") => {

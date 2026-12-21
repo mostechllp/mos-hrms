@@ -827,16 +827,13 @@ const buildProjectsParams = (filters, reportName) => {
     date_range: normalizeDateRange(filters.dateRange),
     date_from: filters.dateFrom,
     date_to: filters.dateTo,
-    status: filters.status,
+    status: filters.status, // "all" | "active" | ...
     customer_id: filters.customerId,
     project_id: filters.projectId,
     currency: filters.currency,
     group_by: filters.groupBy || "none",
     search: filters.search,
   };
-  if (reportName === "Project Details") {
-    return { ...base, project_id: filters.projectId };
-  }
   return base;
 };
 
@@ -3200,6 +3197,60 @@ const ReportViewer = ({
             />
           </div>
 
+          {isProjectsReport && (
+            <>
+              <div className="flex-1 min-w-[180px]">
+                <label className="block text-[11px] text-gray-500 mb-1">
+                  Project
+                </label>
+                <SearchableSelect
+                  value={draftFilters.projectId || ""}
+                  onChange={(v) => handleDraftFilterChange("projectId", v)}
+                  options={[
+                    { value: "", label: "All Projects" },
+                    ...(currentOptions?.projects || []).map((p) => ({
+                      value: p.id,
+                      label:
+                        p.project_name +
+                        (p.project_code ? ` (${p.project_code})` : ""),
+                    })),
+                  ]}
+                />
+              </div>
+
+              <div className="flex-1 min-w-[180px]">
+                <label className="block text-[11px] text-gray-500 mb-1">
+                  Customer
+                </label>
+                <SearchableSelect
+                  value={draftFilters.customerId || ""}
+                  onChange={(v) => handleDraftFilterChange("customerId", v)}
+                  options={[
+                    { value: "", label: "All Customers" },
+                    ...(currentOptions?.customers || []).map((c) => ({
+                      value: c.id,
+                      label: c.name,
+                    })),
+                  ]}
+                />
+              </div>
+
+              <div className="flex-1 min-w-[140px]">
+                <label className="block text-[11px] text-gray-500 mb-1">
+                  Status
+                </label>
+                <SearchableSelect
+                  value={draftFilters.status || "all"}
+                  onChange={(v) => handleDraftFilterChange("status", v)}
+                  options={(currentOptions?.statuses || ["all"]).map((s) => ({
+                    value: s,
+                    label: s.charAt(0).toUpperCase() + s.slice(1),
+                  }))}
+                />
+              </div>
+            </>
+          )}
+
           {!isSalesReport &&
             !isReceivablesReport &&
             !isRetentionReport &&
@@ -3527,6 +3578,9 @@ const ReportViewer = ({
                   dateRange: "this_month",
                   reportBasis: "accrual",
                   compareWith: "none",
+                  projectId: "",
+                  customerId: "",
+                  status: "all",
                 };
                 setDraftFilters(reset);
                 setAppliedFilters(reset);

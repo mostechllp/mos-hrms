@@ -27,265 +27,18 @@ import {
 import { inputCls } from "../ui";
 import SearchableSelect from "../../../../components/common/SearchableSelect";
 
+/* ---------- shared validation ---------- */
+import {
+  getCountryConfig,
+  resolveCountryCode,
+  maxPhoneDigits,
+} from "../../../../validation/countryConfig";
+import { stripDialCode, formatPhone } from "../../../../validation/primitives";
+import { createCustomerSchema } from "../../../../validation/schemas/customerSchema";
+import { useFormValidation } from "../../../../validation/useFormValidation"
+
 /* ---------- tabs ---------- */
 const TABS = ["Other details", "Address", "Contact persons", "Remarks"];
-
-/* ---------- country name → ISO code ---------- */
-const COUNTRY_NAME_TO_CODE = {
-  India: "IN",
-  "United Arab Emirates": "AE",
-  "United States": "US",
-  "Saudi Arabia": "SA",
-  Qatar: "QA",
-  Oman: "OM",
-  Kuwait: "KW",
-  Bahrain: "BH",
-  "United Kingdom": "GB",
-  Canada: "CA",
-  Australia: "AU",
-  Singapore: "SG",
-};
-
-const getCountryConfig = (countryCode) => {
-  switch (countryCode) {
-    case "IN":
-      return {
-        dialCode: "+91",
-        taxLabel: "GSTIN / PAN",
-        stateLabel: "State",
-        zipLabel: "Pin Code",
-        phoneLength: [10],
-      };
-    case "US":
-      return {
-        dialCode: "+1",
-        taxLabel: "EIN / SSN",
-        stateLabel: "State",
-        zipLabel: "ZIP Code",
-        phoneLength: [10],
-      };
-    case "AE":
-      return {
-        dialCode: "+971",
-        taxLabel: "TRN (VAT)",
-        stateLabel: "Emirates",
-        zipLabel: "P.O. Box",
-        phoneLength: [8, 9],
-      };
-    case "GB":
-      return {
-        dialCode: "+44",
-        taxLabel: "VAT Number",
-        stateLabel: "County",
-        zipLabel: "Postcode",
-        phoneLength: [10, 11],
-      };
-    case "SA":
-      return {
-        dialCode: "+966",
-        taxLabel: "VAT Number",
-        stateLabel: "Province",
-        zipLabel: "Postal Code",
-        phoneLength: [9],
-      };
-    case "CA":
-      return {
-        dialCode: "+1",
-        taxLabel: "BN / SIN",
-        stateLabel: "Province",
-        zipLabel: "Postal Code",
-        phoneLength: [10],
-      };
-    case "AU":
-      return {
-        dialCode: "+61",
-        taxLabel: "ABN",
-        stateLabel: "State",
-        zipLabel: "Postcode",
-        phoneLength: [9],
-      };
-    case "QA":
-      return {
-        dialCode: "+974",
-        taxLabel: "Tax ID",
-        stateLabel: "Municipality",
-        zipLabel: "Postal Code",
-        phoneLength: [8],
-      };
-    case "OM":
-      return {
-        dialCode: "+968",
-        taxLabel: "Tax ID",
-        stateLabel: "Governorate",
-        zipLabel: "Postal Code",
-        phoneLength: [8],
-      };
-    case "KW":
-      return {
-        dialCode: "+965",
-        taxLabel: "Tax ID",
-        stateLabel: "Governorate",
-        zipLabel: "Postal Code",
-        phoneLength: [8],
-      };
-    case "BH":
-      return {
-        dialCode: "+973",
-        taxLabel: "Tax ID",
-        stateLabel: "Governorate",
-        zipLabel: "Postal Code",
-        phoneLength: [8],
-      };
-    case "SG":
-      return {
-        dialCode: "+65",
-        taxLabel: "UEN / GST",
-        stateLabel: "Region",
-        zipLabel: "Postal Code",
-        phoneLength: [8],
-      };
-    default:
-      return {
-        dialCode: "+1",
-        taxLabel: "Tax ID",
-        stateLabel: "State / Province",
-        zipLabel: "Postal Code",
-        phoneLength: [10],
-      };
-  }
-};
-
-const resolveCountryCode = (country) => {
-  if (!country) return "IN";
-  if (COUNTRY_NAME_TO_CODE[country]) return COUNTRY_NAME_TO_CODE[country];
-  if (country.length === 2) return country.toUpperCase();
-  return "IN";
-};
-
-/* ---------- validation helpers ---------- */
-
-/* ---------- validation helpers ---------- */
-
-const maxPhoneDigits = (config) =>
-  Array.isArray(config?.phoneLength) && config.phoneLength.length
-    ? Math.max(...config.phoneLength)
-    : 15;
-
-const isValidPhone = (value, config) => {
-  const digits = String(value ?? "").replace(/\D/g, "");
-  if (!digits) return true;
-  if (config?.phoneLength?.length) {
-    return config.phoneLength.includes(digits.length);
-  }
-  return /^[0-9]{4,15}$/.test(digits);
-};
-
-const isValidPinCode = (value, config) => {
-  const v = String(value ?? "").trim();
-  if (!v) return true;
-  if (config?.phoneLength?.length) {
-    const numeric = v.replace(/\s+/g, "");
-    if (/^\d+$/.test(numeric))
-      return config.phoneLength.includes(numeric.length);
-  }
-  return v.length <= 12 && /^[A-Za-z0-9\s-]+$/.test(v);
-};
-
-// Accepts formData + countryConfig, returns a flat { "billingAddress.pinCode": "…" } map
-const buildFieldErrors = (data, countryConfig) => {
-  const errs = {};
-
-  if (data.workPhone && !isValidPhone(data.workPhone, countryConfig)) {
-    errs.workPhone =
-      countryConfig.phoneLength?.length === 1
-        ? `Must be ${countryConfig.phoneLength[0]} digits.`
-        : `Must be ${countryConfig.phoneLength?.join(" or ")} digits.`;
-  }
-  if (data.mobile && !isValidPhone(data.mobile, countryConfig)) {
-    errs.mobile =
-      countryConfig.phoneLength?.length === 1
-        ? `Must be ${countryConfig.phoneLength[0]} digits.`
-        : `Must be ${countryConfig.phoneLength?.join(" or ")} digits.`;
-  }
-
-  if (
-    data.billingAddress.pinCode &&
-    !isValidPinCode(data.billingAddress.pinCode, countryConfig)
-  ) {
-    errs["billingAddress.pinCode"] = `Enter a valid ${countryConfig.zipLabel}.`;
-  }
-  if (
-    data.billingAddress.phone &&
-    !isValidPhone(data.billingAddress.phone, countryConfig)
-  ) {
-    errs["billingAddress.phone"] =
-      countryConfig.phoneLength?.length === 1
-        ? `Must be ${countryConfig.phoneLength[0]} digits.`
-        : `Must be ${countryConfig.phoneLength?.join(" or ")} digits.`;
-  }
-
-  if (
-    data.shippingAddress.pinCode &&
-    !isValidPinCode(data.shippingAddress.pinCode, countryConfig)
-  ) {
-    errs["shippingAddress.pinCode"] =
-      `Enter a valid ${countryConfig.zipLabel}.`;
-  }
-  if (
-    data.shippingAddress.phone &&
-    !isValidPhone(data.shippingAddress.phone, countryConfig)
-  ) {
-    errs["shippingAddress.phone"] =
-      countryConfig.phoneLength?.length === 1
-        ? `Must be ${countryConfig.phoneLength[0]} digits.`
-        : `Must be ${countryConfig.phoneLength?.join(" or ")} digits.`;
-  }
-
-  return errs;
-};
-
-const validateForm = () => {
-  const errs = {};
-
-  // top-level phones
-  if (formData.workPhone && !isValidPhone(formData.workPhone, countryConfig)) {
-    errs.workPhone = `Enter a valid ${countryConfig.phoneLength?.length === 1 ? countryConfig.phoneLength[0] : "phone"} number.`;
-  }
-  if (formData.mobile && !isValidPhone(formData.mobile, countryConfig)) {
-    errs.mobile = `Enter a valid ${countryConfig.phoneLength?.length === 1 ? countryConfig.phoneLength[0] : "mobile"} number.`;
-  }
-
-  // billing
-  if (
-    formData.billingAddress.pinCode &&
-    !isValidPinCode(formData.billingAddress.pinCode, countryConfig)
-  ) {
-    errs["billingAddress.pinCode"] = `Enter a valid ${countryConfig.zipLabel}.`;
-  }
-  if (
-    formData.billingAddress.phone &&
-    !isValidPhone(formData.billingAddress.phone, countryConfig)
-  ) {
-    errs["billingAddress.phone"] = "Enter a valid phone number.";
-  }
-
-  // shipping
-  if (
-    formData.shippingAddress.pinCode &&
-    !isValidPinCode(formData.shippingAddress.pinCode, countryConfig)
-  ) {
-    errs["shippingAddress.pinCode"] =
-      `Enter a valid ${countryConfig.zipLabel}.`;
-  }
-  if (
-    formData.shippingAddress.phone &&
-    !isValidPhone(formData.shippingAddress.phone, countryConfig)
-  ) {
-    errs["shippingAddress.phone"] = "Enter a valid phone number.";
-  }
-
-  return errs;
-};
 
 const emptyAddress = () => ({
   attention: "",
@@ -344,10 +97,12 @@ const PhoneInput = ({
 }) => {
   const handleChange = (e) => {
     const digits = e.target.value.replace(/\D/g, "").slice(0, maxDigits);
-    // Preserve the shape of the parent's `onChange` call — some parents
-    // expect an event, some expect a string. We pass an event-like object.
     onChange({ target: { value: digits } });
   };
+
+  const displayValue = String(value ?? "")
+    .replace(/\D/g, "")
+    .slice(0, maxDigits);
 
   return (
     <div className="flex flex-col gap-1">
@@ -359,7 +114,7 @@ const PhoneInput = ({
           type="text"
           inputMode="numeric"
           autoComplete="tel-national"
-          value={value}
+          value={displayValue}
           onChange={handleChange}
           placeholder={placeholder}
           maxLength={maxDigits}
@@ -395,6 +150,7 @@ const AddressBlock = ({
   onCopyBilling,
   config,
   errors = {},
+  onBlurField,
 }) => {
   const maxPhone = maxPhoneDigits(config);
 
@@ -404,7 +160,6 @@ const AddressBlock = ({
   };
 
   const handlePinCode = (e) => {
-    // Keep alphanumerics (UK, Canada, etc. allow letters); cap at 12.
     const v = e.target.value.replace(/[^A-Za-z0-9\s-]/g, "").slice(0, 12);
     onChange("pinCode", v);
   };
@@ -425,8 +180,6 @@ const AddressBlock = ({
       }
     >
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-4">
-        {/* …attention, street1, street2, city, state unchanged… */}
-
         <Field label={config.zipLabel}>
           <input
             type="text"
@@ -439,6 +192,7 @@ const AddressBlock = ({
             }`}
             value={address.pinCode}
             onChange={handlePinCode}
+            onBlur={() => onBlurField?.("pinCode")}
           />
           {errors.pinCode && (
             <p className="text-[11px] text-red-600 dark:text-red-400 mt-1">
@@ -463,6 +217,7 @@ const AddressBlock = ({
               }`}
               value={address.phone}
               onChange={handlePhone}
+              onBlur={() => onBlurField?.("phone")}
             />
           </div>
           {errors.phone && (
@@ -485,6 +240,7 @@ const CustomerForm = () => {
 
   const location = useLocation();
   const sourceDocument = location.state?.sourceDocument || null;
+  const returnTo = location.state?.returnTo || null;
 
   const [attachmentId, setAttachmentId] = useState(sourceDocument?.id || null);
   const [attachmentMeta, setAttachmentMeta] = useState(sourceDocument);
@@ -514,9 +270,6 @@ const CustomerForm = () => {
     return customers.find((c) => String(c.id) === String(id)) || null;
   }, [customers, selectedCustomer, id]);
 
-  const [touched, setTouched] = useState({});
-  const markTouched = (key) => setTouched((t) => ({ ...t, [key]: true }));
-
   const [activeTab, setActiveTab] = useState("Other details");
   const [submitError, setSubmitError] = useState(null);
   const [formData, setFormData] = useState({
@@ -541,13 +294,11 @@ const CustomerForm = () => {
     portalAccess: false,
     billingAddress: emptyAddress(),
     shippingAddress: emptyAddress(),
-    // ✅ NEW required fields
     accountManagerId: "",
     contactPersonName: "",
     remarks: "",
   });
 
-  // Local mirror of contact persons (hydrated from Redux when editing)
   const [localContactPersons, setLocalContactPersons] = useState([]);
 
   /* ---- dropdown option lists ---- */
@@ -564,19 +315,17 @@ const CustomerForm = () => {
       : { value: c.code ?? c.value, label: c.name ?? c.label },
   );
   const ACCOUNT_MANAGERS = formOptions.account_managers ?? [];
+
   const countryConfig = useMemo(
     () => getCountryConfig(resolveCountryCode(formData.country)),
     [formData.country],
   );
 
-  const liveErrors = useMemo(() => {
-    const all = buildFieldErrors(formData, countryConfig);
-    const visible = {};
-    for (const k of Object.keys(all)) {
-      if (touched[k]) visible[k] = all[k];
-    }
-    return visible;
-  }, [formData, countryConfig, touched]);
+  const { liveErrors, markTouched, validateAll } = useFormValidation(
+    () => createCustomerSchema(countryConfig),
+    formData,
+    [countryConfig],
+  );
 
   const setField = (key, value) =>
     setFormData((prev) => ({ ...prev, [key]: value }));
@@ -622,6 +371,9 @@ const CustomerForm = () => {
     if (!isEdit || !id) return;
     const list = contactPersons[id];
     if (Array.isArray(list)) {
+      const dialCode = getCountryConfig(
+        resolveCountryCode(existingCustomer?.country ?? ""),
+      ).dialCode;
       setLocalContactPersons(
         list.map((cp) => ({
           id: cp.id,
@@ -629,12 +381,12 @@ const CustomerForm = () => {
           firstName: cp.firstName ?? cp.first_name ?? "",
           lastName: cp.lastName ?? cp.last_name ?? "",
           email: cp.email ?? "",
-          workPhone: cp.workPhone ?? cp.work_phone ?? "",
-          mobile: cp.mobile ?? "",
+          workPhone: stripDialCode(cp.workPhone ?? cp.work_phone ?? "", dialCode),
+          mobile: stripDialCode(cp.mobile ?? "", dialCode),
         })),
       );
     }
-  }, [isEdit, id, contactPersons]);
+  }, [isEdit, id, contactPersons, existingCustomer?.country]);
 
   /* ---- Hydrate form when existingCustomer AND options are ready ---- */
   useEffect(() => {
@@ -648,6 +400,11 @@ const CustomerForm = () => {
       return hit?.value ?? v;
     };
 
+    const country = existingCustomer.country ?? "";
+    const { dialCode } = getCountryConfig(resolveCountryCode(country));
+
+    const cleanPhone = (val) => stripDialCode(val, dialCode);
+
     const mapAddress = (snakeObj, camelObj) => {
       const src = camelObj || snakeObj || {};
       return {
@@ -657,7 +414,7 @@ const CustomerForm = () => {
         city: src.city ?? "",
         state: src.state ?? "",
         pinCode: src.pinCode ?? src.pin_code ?? "",
-        phone: src.phone ?? "",
+        phone: cleanPhone(src.phone ?? ""),
         fax: src.fax ?? "",
       };
     };
@@ -665,23 +422,21 @@ const CustomerForm = () => {
     setFormData({
       type: existingCustomer.type ?? existingCustomer.customer_type ?? "",
       salutation: existingCustomer.salutation ?? "",
-      firstName:
-        existingCustomer.firstName ?? existingCustomer.first_name ?? "",
+      firstName: existingCustomer.firstName ?? existingCustomer.first_name ?? "",
       lastName: existingCustomer.lastName ?? existingCustomer.last_name ?? "",
       companyName:
         existingCustomer.companyName ?? existingCustomer.company_name ?? "",
       displayName:
         existingCustomer.displayName ?? existingCustomer.display_name ?? "",
       email: existingCustomer.email ?? "",
-      country: existingCustomer.country ?? "",
-      workPhone:
+      country,
+      workPhone: cleanPhone(
         existingCustomer.workPhone ?? existingCustomer.work_phone ?? "",
-      mobile: existingCustomer.mobile ?? "",
+      ),
+      mobile: cleanPhone(existingCustomer.mobile ?? ""),
       language: existingCustomer.language ?? "English",
       pan: existingCustomer.pan ?? "",
-      currencies: (existingCustomer.currencies ?? [])
-        .map(toCode)
-        .filter(Boolean),
+      currencies: (existingCustomer.currencies ?? []).map(toCode).filter(Boolean),
       exchangeRates: existingCustomer.exchangeRates ?? {},
       baseCurrency: toCode(
         existingCustomer.baseCurrency ?? existingCustomer.currency ?? "",
@@ -739,13 +494,12 @@ const CustomerForm = () => {
         paymentTerms: PAYMENT_TERMS[0]?.value ?? "",
         receivableAccount: RECEIVABLE_ACCOUNTS[0]?.value ?? "",
         accountManagerId: ACCOUNT_MANAGERS[0]?.value ?? "",
-        contactPersonName: prev.contactPersonName, // leave blank, auto-filled on submit
+        contactPersonName: prev.contactPersonName,
       };
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isEdit, formOptions.loaded]);
 
-  /* ---- Auto-sync display name ---- */
   /* ---- Auto-sync display name + contact person name ---- */
   useEffect(() => {
     const combinedName =
@@ -793,6 +547,7 @@ const CustomerForm = () => {
         [code]: rate === "" ? "" : Number(rate),
       },
     }));
+
   /* ---------- submit ---------- */
   const handleSubmit = async (e) => {
     e?.preventDefault();
@@ -804,25 +559,40 @@ const CustomerForm = () => {
     }
 
     const finalDisplayName =
-      `${formData.salutation ? formData.salutation + " " : ""}${formData.firstName} ${formData.lastName}`.trim();
-    if (!finalDisplayName) {
-      setSubmitError("Display name is required. Please enter a name.");
-      return;
-    }
-
-    // --- Validations ---
+      formData.type === "Business"
+        ? (formData.companyName || "").trim()
+        : `${formData.salutation ? formData.salutation + " " : ""}${formData.firstName} ${formData.lastName}`.trim();
 
     if (formData.type === "Business" && !formData.companyName.trim()) {
       setSubmitError("Company name is required for business customers.");
       return;
     }
 
+    // ✅ Shared validation (email, phones, pin codes, addresses)
+    const errors = validateAll();
+    const firstKey = Object.keys(errors)[0];
+    if (firstKey) {
+      setSubmitError(errors[firstKey]);
+      return;
+    }
+
+    const fp = (phone) => formatPhone(phone, countryConfig.dialCode);
+
     // --- Build payload ---
     const payload = {
       ...formData,
+      workPhone: fp(formData.workPhone),
+      mobile: fp(formData.mobile),
+      billingAddress: {
+        ...formData.billingAddress,
+        phone: fp(formData.billingAddress.phone),
+      },
+      shippingAddress: {
+        ...formData.shippingAddress,
+        phone: fp(formData.shippingAddress.phone),
+      },
       displayName: finalDisplayName,
       openingBalance: Number(formData.openingBalance) || 0,
-      // ✅ send contact persons inline for CREATE only
       contactPersons: isEdit ? undefined : localContactPersons,
       attachment_document_id: attachmentId,
     };
@@ -845,7 +615,16 @@ const CustomerForm = () => {
       const existingList = contactPersons[id] ?? [];
       const existingIds = existingList.map((p) => p.id);
 
-      const toCreate = localContactPersons.filter((cp) => !cp.id);
+      const toCreate = localContactPersons
+        .filter((cp) => !cp.id)
+        .map((cp) => ({
+          ...cp,
+          workPhone: fp(cp.workPhone),
+          mobile: fp(cp.mobile),
+        }));
+
+      const normPhone = (v) => stripDialCode(v, countryConfig.dialCode);
+
       const toUpdate = localContactPersons.filter((cp) => {
         if (!cp.id) return false;
         const original = existingList.find((p) => p.id === cp.id);
@@ -857,11 +636,16 @@ const CustomerForm = () => {
           (original.lastName ?? original.last_name ?? "") !==
             (cp.lastName ?? "") ||
           (original.email ?? "") !== (cp.email ?? "") ||
-          (original.workPhone ?? original.work_phone ?? "") !==
-            (cp.workPhone ?? "") ||
-          (original.mobile ?? "") !== (cp.mobile ?? "")
+          normPhone(original.workPhone ?? original.work_phone ?? "") !==
+            normPhone(cp.workPhone ?? "") ||
+          normPhone(original.mobile ?? "") !== normPhone(cp.mobile ?? "")
         );
-      });
+      }).map((cp) => ({
+        ...cp,
+        workPhone: fp(cp.workPhone),
+        mobile: fp(cp.mobile),
+      }));
+
       const localIds = new Set(
         localContactPersons.map((cp) => cp.id).filter(Boolean),
       );
@@ -869,9 +653,7 @@ const CustomerForm = () => {
 
       try {
         for (const cp of toCreate) {
-          await dispatch(
-            createContactPerson({ customerId: id, ...cp }),
-          ).unwrap();
+          await dispatch(createContactPerson({ customerId: id, ...cp })).unwrap();
         }
         for (const cp of toUpdate) {
           await dispatch(
@@ -895,8 +677,24 @@ const CustomerForm = () => {
       dispatch(clearContactPersons(id));
     }
 
+    const raw = result?.payload;
+    const createdCustomer = raw?.data ?? raw?.customer ?? raw ?? null;
+
+    if (returnTo) {
+      navigate(returnTo, {
+        replace: true,
+        state: {
+          createdCustomer: isEdit ? null : createdCustomer,
+          fromCustomerForm: true,
+        },
+      });
+      return;
+    }
     navigate("/admin/accounts/sales/customers");
   };
+
+  const handleCancel = () =>
+    navigate(returnTo || "/admin/accounts/sales/customers");
 
   /* ---- contact persons handlers (local only) ---- */
   const addContactPerson = () => {
@@ -966,7 +764,7 @@ const CustomerForm = () => {
           </p>
         </div>
         <button
-          onClick={() => navigate("/admin/accounts/sales/customers")}
+          onClick={handleCancel}
           className="p-2 text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-full transition-colors shrink-0"
         >
           <X size={18} />
@@ -1048,7 +846,11 @@ const CustomerForm = () => {
                 <input
                   type="text"
                   className={`${inputCls} bg-gray-50 dark:bg-gray-800/50 cursor-not-allowed`}
-                  value={`${formData.salutation ? formData.salutation + " " : ""}${formData.firstName} ${formData.lastName}`.trim()}
+                  value={
+                    formData.type === "Business"
+                      ? formData.companyName
+                      : `${formData.salutation ? formData.salutation + " " : ""}${formData.firstName} ${formData.lastName}`.trim()
+                  }
                   readOnly
                   placeholder="Auto-generated from name"
                 />
@@ -1059,10 +861,20 @@ const CustomerForm = () => {
               <Field label="Email address">
                 <input
                   type="email"
-                  className={inputCls}
+                  className={`${inputCls} ${
+                    liveErrors.email
+                      ? "!border-red-400 focus:!ring-red-400/30 focus:!border-red-400"
+                      : ""
+                  }`}
                   value={formData.email}
                   onChange={(e) => setField("email", e.target.value)}
+                  onBlur={() => markTouched("email")}
                 />
+                {liveErrors.email && (
+                  <p className="text-[11px] text-red-600 dark:text-red-400 mt-1">
+                    {liveErrors.email}
+                  </p>
+                )}
               </Field>
               <Field label="Country" required>
                 <SearchableSelect
@@ -1084,7 +896,7 @@ const CustomerForm = () => {
                   placeholder="Work phone"
                   maxDigits={maxPhoneDigits(countryConfig)}
                   error={liveErrors.workPhone}
-                  onBlur={() => markTouched?.("workPhone")}
+                  onBlur={() => markTouched("workPhone")}
                 />
               </Field>
               <Field label="Mobile">
@@ -1095,7 +907,7 @@ const CustomerForm = () => {
                   placeholder="Mobile"
                   maxDigits={maxPhoneDigits(countryConfig)}
                   error={liveErrors.mobile}
-                  onBlur={() => markTouched?.("mobile")}
+                  onBlur={() => markTouched("mobile")}
                 />
               </Field>
             </div>
@@ -1271,6 +1083,7 @@ const CustomerForm = () => {
                   address={formData.billingAddress}
                   onChange={(k, v) => setAddressField("billingAddress", k, v)}
                   config={countryConfig}
+                  onBlurField={(k) => markTouched(`billingAddress.${k}`)}
                   errors={{
                     pinCode: liveErrors["billingAddress.pinCode"],
                     phone: liveErrors["billingAddress.phone"],
@@ -1284,6 +1097,7 @@ const CustomerForm = () => {
                     setField("shippingAddress", { ...formData.billingAddress })
                   }
                   config={countryConfig}
+                  onBlurField={(k) => markTouched(`shippingAddress.${k}`)}
                   errors={{
                     pinCode: liveErrors["shippingAddress.pinCode"],
                     phone: liveErrors["shippingAddress.phone"],
@@ -1296,10 +1110,7 @@ const CustomerForm = () => {
               <div>
                 {contactPersonsLoading ? (
                   <div className="flex items-center justify-center py-10 text-gray-500 gap-2">
-                    <Loader2
-                      size={18}
-                      className="animate-spin text-green-500"
-                    />
+                    <Loader2 size={18} className="animate-spin text-green-500" />
                     <span className="text-sm">Loading contact persons…</span>
                   </div>
                 ) : (
@@ -1520,7 +1331,7 @@ const CustomerForm = () => {
           <div className="flex items-center justify-end gap-2 pt-2">
             <button
               type="button"
-              onClick={() => navigate("/admin/accounts/sales/customers")}
+              onClick={handleCancel}
               disabled={submitting || contactPersonSubmitting}
               className="px-4 py-1.5 text-xs md:text-sm font-medium text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-full hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors disabled:opacity-50"
             >

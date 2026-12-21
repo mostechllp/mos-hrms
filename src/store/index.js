@@ -68,6 +68,7 @@ import bulkUpdateReducer from "../admin/store/slices/accounts/bulkUpdateSlice";
 import transactionLockingReducer from "../admin/store/slices/accounts/transactionLockingSlice";
 import accountDocumentsReducer  from "../admin/store/slices/accounts/documentsSlice";
 import accountReportsReducer  from "../admin/store/slices/accounts/reportsSlice";
+import reportsHubReducer  from "../admin/store/slices/accounts/reportsHubSlice";
 import accountsDashboardReducer  from "../admin/store/slices/accounts/dashboardSlice";
 import subscriptionReducer  from "../admin/store/slices/subscriptionSlice";
 
@@ -156,6 +157,7 @@ export const store = configureStore({
     transactionLocking: transactionLockingReducer,
     accountDocuments: accountDocumentsReducer,
     accountReports: accountReportsReducer,
+    reportsHub: reportsHubReducer,
     accountsDashboard: accountsDashboardReducer,
     subscriptions: subscriptionReducer,
     

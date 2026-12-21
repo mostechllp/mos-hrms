@@ -1,6 +1,6 @@
 // src/admin/pages/accounts/BillsPage.jsx
 import React, { useState, useMemo, useEffect, useRef } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import {
   fetchBills,
@@ -197,6 +197,8 @@ const handleDownloadAttachment = async (url, filename) => {
 
 const BillsPage = () => {
   const navigate = useNavigate();
+  const location = useLocation();
+const openBillId = location.state?.openBillId ?? null;
   const dispatch = useDispatch();
   const fileInputRef = useRef(null);
   const attachmentsPopRef = useRef(null);
@@ -301,6 +303,40 @@ const BillsPage = () => {
     },
     [dispatch],
   );
+
+  useEffect(() => {
+  if (!openBillId) return;
+
+  let cancelled = false;
+  const run = async () => {
+    // try from the already-loaded list first
+    const inList = bills.find((b) => String(b.id) === String(openBillId));
+    if (inList) {
+      if (!cancelled) openBillDrawer(inList);
+      navigate(location.pathname, { replace: true, state: {} });
+      return;
+    }
+    // otherwise fetch it directly
+    try {
+      const full = await dispatch(fetchBillById(openBillId)).unwrap();
+      if (!cancelled && full) {
+        setSelectedBill(full);
+        setAttachmentsOpen(false);
+      }
+    } catch {
+      /* ignore */
+    }
+    if (!cancelled) {
+      navigate(location.pathname, { replace: true, state: {} });
+    }
+  };
+
+  run();
+  return () => {
+    cancelled = true;
+  };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+}, [openBillId]);
 
   // When a row is clicked, fetch full detail (items, payments, attachments)
   const openBillDrawer = async (bill) => {

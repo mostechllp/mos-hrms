@@ -296,7 +296,7 @@ export const updateExpense = createAsyncThunk(
       } else {
         body = payload;
       }
-      const { data } = await apiClient.post(`${BASE}/${id}`, body, config);
+      const { data } = await apiClient.put(`${BASE}/${id}`, body, config);
       return fromBackendExpense(data.data ?? data);
     } catch (err) {
       return rejectWithValue(apiError(err, "Failed to update expense"));

@@ -1,6 +1,9 @@
 import { createAsyncThunk, createSlice } from "@reduxjs/toolkit";
 import apiClient from "../../../utils/apiClient";
-import { setStoredWorkTimezone, getStoredWorkTimezone } from "../../utils/timezone";
+import {
+  setStoredWorkTimezone,
+  getStoredWorkTimezone,
+} from "../../utils/timezone";
 
 // Timezone fields sent with every punch. The timezone is the one of the punch
 // LOCATION (resolved from coordinates in LocationModal) - not the device's.
@@ -8,8 +11,12 @@ const timezoneFields = (location) => {
   const fields = {};
   if (location?.timezone) {
     fields.timezone = location.timezone;
-    if (location.timezone_offset) fields.timezone_offset = location.timezone_offset;
-    if (location.timezone_offset_minutes !== undefined && location.timezone_offset_minutes !== null) {
+    if (location.timezone_offset)
+      fields.timezone_offset = location.timezone_offset;
+    if (
+      location.timezone_offset_minutes !== undefined &&
+      location.timezone_offset_minutes !== null
+    ) {
       fields.timezone_offset_minutes = location.timezone_offset_minutes;
     }
   }
@@ -195,13 +202,41 @@ export const punchIn = createAsyncThunk(
 
       // Handle 403 Forbidden specifically for Late Approval workflow
       if (error.response?.status === 403) {
+        // Backend nests the flags inside `data`; support both shapes
+        const body = resData.data || {};
+
         const requiresReason =
           resData.requires_reason === true ||
           resData.requires_reason === "true" ||
-          resData.requiresReason === true;
+          resData.requiresReason === true ||
+          body.requires_reason === true ||
+          body.requires_reason === "true";
+
+        const beforeOpen =
+          !requiresReason &&
+          (resData.is_before_open_time === true ||
+            body.is_before_open_time === true);
+
+        if (beforeOpen) {
+          const openFrom =
+            resData.punch_in_enabled_from ||
+            body.punch_in_enabled_from ||
+            "10:00 AM";
+          return rejectWithValue({
+            is403: true,
+            status: 403,
+            before_open_time: true,
+            punch_in_enabled_from: openFrom,
+            message: resData.message || `Punch-in opens at ${openFrom}`,
+          });
+        }
+
         const requestStatus =
           resData.request_status ||
-          (resData.late_request ? resData.late_request.status : null);
+          body.request_status ||
+          resData.late_request?.status ||
+          body.late_request?.status ||
+          null;
 
         return rejectWithValue({
           is403: true,
@@ -230,18 +265,12 @@ export const punchIn = createAsyncThunk(
           );
         }
         if (errors && errors.reason) {
-          return rejectWithValue(
-            `Reason error: ${errors.reason.join(", ")}`,
-          );
+          return rejectWithValue(`Reason error: ${errors.reason.join(", ")}`);
         }
-        return rejectWithValue(
-          resData.message || "Validation error",
-        );
+        return rejectWithValue(resData.message || "Validation error");
       }
 
-      return rejectWithValue(
-        resData.message || "Punch in failed",
-      );
+      return rejectWithValue(resData.message || "Punch in failed");
     }
   },
 );
@@ -250,7 +279,15 @@ export const punchIn = createAsyncThunk(
 export const punchOut = createAsyncThunk(
   "attendance/punchOut",
   async (
-    { tasks_completed, plan_tomorrow, pending_works, pending_tasks, location, is_overtime, overtime_hours },
+    {
+      tasks_completed,
+      plan_tomorrow,
+      pending_works,
+      pending_tasks,
+      location,
+      is_overtime,
+      overtime_hours,
+    },
     { rejectWithValue },
   ) => {
     try {
@@ -610,7 +647,7 @@ const attendanceSlice = createSlice({
         state.loading = false;
         state.error = action.payload;
       })
-      
+
       // ✅ Fetch Employee Breaks
       .addCase(fetchEmployeeBreaks.pending, (state) => {
         state.loading = true;
