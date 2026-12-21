@@ -14,7 +14,8 @@ import Login from "./pages/Login";
 import { ThemeProvider } from "./context/ThemeContext";
 import NotFound from "./pages/NotFound";
 import OnboardingDashboard from "./admin/pages/Onboarding";
-import FeatureAnnouncement from "./components/common/FeatureAnnouncement";
+// import FeatureAnnouncement from "./components/common/FeatureAnnouncement";
+import { fetchRegionalSettings } from "./admin/store/slices/settingsSlice";
 
 // Lazy load layouts with prefetch
 const AdminLayout = lazy(() => import("./shared/layouts/AdminLayout"));
@@ -374,12 +375,19 @@ const LazyWrapper = ({ children }) => {
 function App() {
   const { theme } = useTheme();
   const dispatch = useDispatch();
-  const { loading: authLoading, user } = useSelector((state) => state.auth);
+  const { loading: authLoading, user, isAuthenticated } = useSelector((state) => state.auth);
   const [initialLoad, setInitialLoad] = useState(true);
 
   useEffect(() => {
     dispatch(initializeAuth());
   }, [dispatch]);
+
+  // Load default currency/country once the user is logged in
+  useEffect(() => {
+    if (isAuthenticated) {
+      dispatch(fetchRegionalSettings());
+    }
+  }, [isAuthenticated, dispatch]);
 
   useEffect(() => {
     if (theme === "dark") {
@@ -404,7 +412,7 @@ function App() {
 
   return (
     <ThemeProvider>
-      <FeatureAnnouncement />
+      {/* <FeatureAnnouncement /> */}
       <Routes>
         {/* Public Routes - No lazy loading for login */}
         <Route path="/" element={<Login />} />

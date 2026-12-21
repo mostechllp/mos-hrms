@@ -64,6 +64,7 @@ export const logoutUser = createAsyncThunk("auth/logout", async () => {
   localStorage.removeItem("employee-user");
   localStorage.removeItem("remember-me");
   localStorage.removeItem("remembered-email");
+  localStorage.removeItem("regional_settings");
 
   return null;
 });

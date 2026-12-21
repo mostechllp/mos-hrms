@@ -88,6 +88,8 @@ const COUNTRY_NAME_TO_CODE = {
   Singapore: "SG",
 };
 
+const getReturnTarget = (location) => location.state?.returnTo || null;
+
 const getCountryConfig = (countryCode) => {
   switch (countryCode) {
     case "IN":
@@ -443,14 +445,31 @@ const VendorForm = ({ embedded = false, onSaved, onCancel }) => {
         onSaved(result);
         return;
       }
+
+      const returnTo = getReturnTarget(location);
+      if (returnTo) {
+        navigate(returnTo, {
+          replace: true,
+          state: { createdVendor: result },
+        });
+        return;
+      }
+
       navigate("/admin/accounts/purchases/vendors");
     } catch (err) {
       showToast(typeof err === "string" ? err : "Save failed", "error");
     }
   };
 
-  const handleClose = () =>
-    onCancel ? onCancel() : navigate("/admin/accounts/purchases/vendors");
+  const handleClose = () => {
+    if (onCancel) return onCancel();
+    const returnTo = getReturnTarget(location);
+    if (returnTo) {
+      navigate(returnTo, { replace: true });
+      return;
+    }
+    navigate("/admin/accounts/purchases/vendors");
+  };
 
   const title = isEdit ? "Edit vendor" : "New vendor";
 

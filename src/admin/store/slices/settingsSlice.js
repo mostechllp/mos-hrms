@@ -1,68 +1,75 @@
 // settingsSlice.js - Updated version
 import { createSlice, createAsyncThunk } from "@reduxjs/toolkit";
 import apiClient from "../../../utils/apiClient";
+import { DEFAULT_REGIONAL } from "../../utils/currency";
 
 export const updateProfile = createAsyncThunk(
   "settings/updateProfile",
   async (profileData, { rejectWithValue, dispatch }) => {
     console.log("=== updateProfile thunk called ===");
-    
+
     try {
       const isFormData = profileData instanceof FormData;
-      const headers = isFormData ? { "Content-Type": "multipart/form-data" } : {};
-      
-      const response = await apiClient.post("/employee/update-profile", profileData, { headers });
-      
+      const headers = isFormData
+        ? { "Content-Type": "multipart/form-data" }
+        : {};
+
+      const response = await apiClient.post(
+        "/employee/update-profile",
+        profileData,
+        { headers },
+      );
+
       console.log("=== Update Profile Response ===");
       console.log("Response data:", response.data);
-      
+
       // After successful update, fetch fresh user data
       const userResponse = await apiClient.get("/auth/me");
       console.log("Raw user response:", userResponse.data);
-      
+
       const userDataFromResponse = userResponse.data.data || userResponse.data;
       const updatedUser = userDataFromResponse.user || userDataFromResponse;
-      
+
       console.log("Extracted user data:", updatedUser);
-      
+
       const userData = {
         id: updatedUser.id,
         name: updatedUser.name || updatedUser.employee?.name,
         email: updatedUser.email,
         username: updatedUser.username,
         avatar: updatedUser.avatar,
-        ...updatedUser
+        ...updatedUser,
       };
-      
+
       console.log("Formatted user data with avatar:", userData.avatar);
-      
+
       dispatch({
         type: "auth/updateUser",
-        payload: userData
+        payload: userData,
       });
-      
+
       return userData;
     } catch (error) {
       console.error("=== Update Profile Error ===", error);
       return rejectWithValue(
-        error.response?.data?.message || "Failed to update profile"
+        error.response?.data?.message || "Failed to update profile",
       );
     }
-  }
+  },
 );
 
 // Helper function to convert array format to object format
 const convertArrayToObject = (workingHoursArray) => {
   const daysMap = {
-    "Monday": "monday",
-    "Tuesday": "tuesday",
-    "Wednesday": "wednesday",
-    "Thursday": "thursday",
-    "Friday": "friday",
-    "Saturday": "saturday",
-    "Sunday": "sunday"
+    Monday: "monday",
+    Tuesday: "tuesday",
+    Wednesday: "wednesday",
+    Thursday: "thursday",
+    Friday: "friday",
+    Saturday: "saturday",
+    Sunday: "sunday",
   };
-  
+
   const defaultHours = {
     monday: { enabled: true, start: "09:00", end: "18:00" },
     tuesday: { enabled: true, start: "09:00", end: "18:00" },
@@ -72,17 +79,17 @@ const convertArrayToObject = (workingHoursArray) => {
     saturday: { enabled: false, start: "09:00", end: "18:00" },
     sunday: { enabled: false, start: "09:00", end: "18:00" },
   };
-  
+
   if (!workingHoursArray || !Array.isArray(workingHoursArray)) {
     return defaultHours;
   }
-  
+
   const workingHoursObject = { ...defaultHours };
-  
-  workingHoursArray.forEach(item => {
+
+  workingHoursArray.forEach((item) => {
     if (!item || !item.day) return;
     const normalizedDay = item.day.toLowerCase();
-    const dayKey = Object.keys(defaultHours).find(d => d === normalizedDay);
+    const dayKey = Object.keys(defaultHours).find((d) => d === normalizedDay);
     if (dayKey) {
       workingHoursObject[dayKey] = {
         enabled: item.is_enabled === true || item.is_enabled === 1,
@@ -91,7 +98,7 @@ const convertArrayToObject = (workingHoursArray) => {
       };
     }
   });
-  
+
   return workingHoursObject;
 };
 
@@ -104,14 +111,18 @@ const convertObjectToArray = (workingHoursObject) => {
     thursday: "Thursday",
     friday: "Friday",
     saturday: "Saturday",
-    sunday: "Sunday"
+    sunday: "Sunday",
   };
-  
-  return Object.keys(workingHoursObject).map(day => ({
+
+  return Object.keys(workingHoursObject).map((day) => ({
     day: daysMapReverse[day],
     is_enabled: workingHoursObject[day].enabled,
-    start_time: workingHoursObject[day].enabled ? workingHoursObject[day].start : null,
-    end_time: workingHoursObject[day].enabled ? workingHoursObject[day].end : null,
+    start_time: workingHoursObject[day].enabled
+      ? workingHoursObject[day].start
+      : null,
+    end_time: workingHoursObject[day].enabled
+      ? workingHoursObject[day].end
+      : null,
   }));
 };
 
@@ -121,23 +132,24 @@ export const fetchWorkingHours = createAsyncThunk(
     try {
       const response = await apiClient.get("/admin/working-hours");
       console.log("Working hours fetched:", response.data);
-      
+
       // Extract the working hours array from response
-      let workingHoursArray = response.data.data?.working_hours || 
-                              response.data.working_hours || 
-                              response.data.data;
-      
+      let workingHoursArray =
+        response.data.data?.working_hours ||
+        response.data.working_hours ||
+        response.data.data;
+
       // If it's an array, convert to object format
       if (Array.isArray(workingHoursArray)) {
         workingHoursArray = workingHoursArray;
       } else if (workingHoursArray?.working_hours) {
         workingHoursArray = workingHoursArray.working_hours;
       }
-      
+
       // Convert array to object format for component use
       const workingHoursObject = convertArrayToObject(workingHoursArray);
       console.log("Converted working hours object:", workingHoursObject);
-      
+
       return workingHoursObject;
     } catch (error) {
       console.error("Fetch working hours error:", error);
@@ -154,10 +166,10 @@ export const fetchWorkingHours = createAsyncThunk(
         };
       }
       return rejectWithValue(
-        error.response?.data?.message || "Failed to fetch working hours"
+        error.response?.data?.message || "Failed to fetch working hours",
       );
     }
-  }
+  },
 );
 
 // Save working hours
@@ -167,22 +179,22 @@ export const saveWorkingHours = createAsyncThunk(
     try {
       // Convert object format to array format for API
       const workingHoursArray = convertObjectToArray(workingHoursObject);
-      
+
       console.log("Saving working hours array:", workingHoursArray);
-      
+
       const response = await apiClient.post("/admin/working-hours", {
-        working_hours: workingHoursArray
+        working_hours: workingHoursArray,
       });
-      
+
       console.log("Working hours saved:", response.data);
       return workingHoursObject;
     } catch (error) {
       console.error("Save working hours error:", error);
       return rejectWithValue(
-        error.response?.data?.message || "Failed to save working hours"
+        error.response?.data?.message || "Failed to save working hours",
       );
     }
-  }
+  },
 );
 
 // Change password
@@ -190,29 +202,34 @@ export const changePassword = createAsyncThunk(
   "settings/changePassword",
   async (passwordData, { rejectWithValue }) => {
     try {
-      const response = await apiClient.post("/employee/change-password", passwordData);
+      const response = await apiClient.post(
+        "/employee/change-password",
+        passwordData,
+      );
       return response.data.data || response.data;
     } catch (error) {
       console.error("Change password error:", error);
-      
+
       if (error.response?.status === 422) {
         const errors = error.response.data.errors;
         if (errors) {
           const firstError = Object.values(errors)[0];
-          const errorMessage = Array.isArray(firstError) ? firstError[0] : firstError;
+          const errorMessage = Array.isArray(firstError)
+            ? firstError[0]
+            : firstError;
           return rejectWithValue(errorMessage);
         }
       }
-      
+
       if (error.response?.status === 401) {
         return rejectWithValue("Current password is incorrect");
       }
-      
+
       return rejectWithValue(
-        error.response?.data?.message || "Failed to change password"
+        error.response?.data?.message || "Failed to change password",
       );
     }
-  }
+  },
 );
 
 // Fetch current user profile
@@ -222,26 +239,76 @@ export const fetchUserProfile = createAsyncThunk(
     try {
       const response = await apiClient.get("/auth/me");
       const userData = response.data.data || response.data;
-      
+
       const formattedUser = {
         name: userData.name || userData.employee?.name,
         email: userData.email,
         username: userData.username,
-        ...userData
+        ...userData,
       };
-      
+
       dispatch({
         type: "auth/updateUser",
-        payload: formattedUser
+        payload: formattedUser,
       });
-      
+
       return formattedUser;
     } catch (error) {
       return rejectWithValue(
-        error.response?.data?.message || "Failed to fetch profile"
+        error.response?.data?.message || "Failed to fetch profile",
       );
     }
+  },
+);
+
+const REGIONAL_KEY = "regional_settings";
+const loadRegional = () => {
+  try {
+    return {
+      ...DEFAULT_REGIONAL,
+      ...JSON.parse(localStorage.getItem(REGIONAL_KEY)),
+    };
+  } catch {
+    return DEFAULT_REGIONAL;
   }
+};
+
+// IMPORTANT: GET must be readable by employees too, so don't put it under /admin
+export const fetchRegionalSettings = createAsyncThunk(
+  "settings/fetchRegional",
+  async (_, { rejectWithValue }) => {
+    try {
+      const res = await apiClient.get("/settings/regional");
+      const d = res.data.data || res.data;
+      const value = {
+        country: d.country || DEFAULT_REGIONAL.country,
+        currency: d.currency || DEFAULT_REGIONAL.currency,
+        locale: d.locale || DEFAULT_REGIONAL.locale,
+      };
+      localStorage.setItem(REGIONAL_KEY, JSON.stringify(value));
+      return value;
+    } catch (error) {
+      if (error.response?.status === 404) return loadRegional();
+      return rejectWithValue(
+        error.response?.data?.message || "Failed to fetch regional settings",
+      );
+    }
+  },
+);
+
+export const saveRegionalSettings = createAsyncThunk(
+  "settings/saveRegional",
+  async (regional, { rejectWithValue }) => {
+    try {
+      await apiClient.post("/admin/settings/regional", regional);
+      localStorage.setItem(REGIONAL_KEY, JSON.stringify(regional));
+      return regional;
+    } catch (error) {
+      return rejectWithValue(
+        error.response?.data?.message || "Failed to save regional settings",
+      );
+    }
+  },
 );
 
 const initialState = {
@@ -253,6 +320,8 @@ const initialState = {
   error: null,
   updateSuccess: false,
   workingHoursSuccess: false,
+  regional: loadRegional(),
+  regionalSaving: false,
 };
 
 const settingsSlice = createSlice({
@@ -284,7 +353,7 @@ const settingsSlice = createSlice({
         state.loading = false;
         state.error = action.payload;
       })
-      
+
       // Update profile
       .addCase(updateProfile.pending, (state) => {
         state.loading = true;
@@ -301,7 +370,7 @@ const settingsSlice = createSlice({
         state.error = action.payload;
         state.updateSuccess = false;
       })
-      
+
       // Fetch working hours
       .addCase(fetchWorkingHours.pending, (state) => {
         state.workingHoursLoading = true;
@@ -316,7 +385,7 @@ const settingsSlice = createSlice({
         state.workingHoursLoading = false;
         state.error = action.payload;
       })
-      
+
       // Save working hours
       .addCase(saveWorkingHours.pending, (state) => {
         state.workingHoursSaving = true;
@@ -327,14 +396,17 @@ const settingsSlice = createSlice({
         state.workingHoursSaving = false;
         state.workingHours = action.payload;
         state.workingHoursSuccess = true;
-        console.log("Working hours saved and updated in state:", state.workingHours);
+        console.log(
+          "Working hours saved and updated in state:",
+          state.workingHours,
+        );
       })
       .addCase(saveWorkingHours.rejected, (state, action) => {
         state.workingHoursSaving = false;
         state.error = action.payload;
         state.workingHoursSuccess = false;
       })
-      
+
       // Change password
       .addCase(changePassword.pending, (state) => {
         state.loading = true;
@@ -347,9 +419,26 @@ const settingsSlice = createSlice({
       .addCase(changePassword.rejected, (state, action) => {
         state.loading = false;
         state.error = action.payload;
+      })
+
+      .addCase(fetchRegionalSettings.fulfilled, (state, action) => {
+        state.regional = action.payload;
+      })
+      .addCase(saveRegionalSettings.pending, (state) => {
+        state.regionalSaving = true;
+        state.error = null;
+      })
+      .addCase(saveRegionalSettings.fulfilled, (state, action) => {
+        state.regionalSaving = false;
+        state.regional = action.payload;
+      })
+      .addCase(saveRegionalSettings.rejected, (state, action) => {
+        state.regionalSaving = false;
+        state.error = action.payload;
       });
   },
 });
 
-export const { clearError, clearUpdateSuccess, clearWorkingHoursSuccess } = settingsSlice.actions;
+export const { clearError, clearUpdateSuccess, clearWorkingHoursSuccess } =
+  settingsSlice.actions;
 export default settingsSlice.reducer;
