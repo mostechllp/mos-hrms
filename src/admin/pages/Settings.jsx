@@ -6,14 +6,22 @@ import SecurityTab from "../components/settings/SecurityTab";
 import ThemeTab from "../components/settings/ThemeTab";
 import WorkingHoursTab from "../components/settings/WorkingHoursTab";
 import PublicHolidaysTab from "../components/settings/PublicHolidaysTab";
+import RegionalTab from "../components/settings/RegionalTab";
 
 const Settings = () => {
   const [searchParams, setSearchParams] = useSearchParams();
-  
+
   // Get tab from URL query parameter or default to "profile"
   const getTabFromUrl = () => {
     const tab = searchParams.get("tab");
-    const validTabs = ["profile", "security", "working-hours", "public-holidays", "theme"];
+    const validTabs = [
+      "profile",
+      "security",
+      "working-hours",
+      "public-holidays",
+      "regional",
+      "theme",
+    ];
     return tab && validTabs.includes(tab) ? tab : "profile";
   };
 
@@ -22,8 +30,24 @@ const Settings = () => {
   const tabs = [
     { id: "profile", label: "Profile", icon: "fas fa-user", color: "blue" },
     { id: "security", label: "Security", icon: "fas fa-lock", color: "green" },
-    { id: "working-hours", label: "Working Hours", icon: "fas fa-clock", color: "purple" },
-    { id: "public-holidays", label: "Public Holidays", icon: "fas fa-calendar-alt", color: "red" },
+    {
+      id: "working-hours",
+      label: "Working Hours",
+      icon: "fas fa-clock",
+      color: "purple",
+    },
+    {
+      id: "public-holidays",
+      label: "Public Holidays",
+      icon: "fas fa-calendar-alt",
+      color: "red",
+    },
+    {
+      id: "regional",
+      label: "Currency & Region",
+      icon: "fas fa-globe",
+      color: "blue",
+    },
     { id: "theme", label: "Others", icon: "fas fa-palette", color: "orange" },
   ];
 
@@ -44,12 +68,18 @@ const Settings = () => {
   const getColorClasses = (color, isActive) => {
     if (isActive) {
       switch (color) {
-        case "blue": return "bg-blue-500 text-white";
-        case "green": return "bg-green-500 text-white";
-        case "purple": return "bg-purple-500 text-white";
-        case "orange": return "bg-orange-500 text-white";
-        case "red": return "bg-red-500 text-white";
-        default: return "bg-green-500 text-white";
+        case "blue":
+          return "bg-blue-500 text-white";
+        case "green":
+          return "bg-green-500 text-white";
+        case "purple":
+          return "bg-purple-500 text-white";
+        case "orange":
+          return "bg-orange-500 text-white";
+        case "red":
+          return "bg-red-500 text-white";
+        default:
+          return "bg-green-500 text-white";
       }
     }
     return "bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-400";
@@ -61,6 +91,7 @@ const Settings = () => {
       security: "Password & security",
       "working-hours": "Manage working hours of employees",
       "public-holidays": "Manage public holidays",
+      regional: "Default currency & country",
       theme: "Theme & appearance",
     };
     return descriptions[id] || "";
@@ -120,6 +151,7 @@ const Settings = () => {
             {activeTab === "security" && <SecurityTab />}
             {activeTab === "working-hours" && <WorkingHoursTab />}
             {activeTab === "public-holidays" && <PublicHolidaysTab />}
+            {activeTab === "regional" && <RegionalTab />}
             {activeTab === "theme" && <ThemeTab />}
           </div>
         </div>

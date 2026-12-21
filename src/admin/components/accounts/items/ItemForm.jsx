@@ -220,6 +220,15 @@ const ItemForm = () => {
     );
   };
 
+    const handleClose = () => {
+    const returnTo = location.state?.returnTo;
+    if (returnTo) {
+      navigate(returnTo, { replace: true });
+      return;
+    }
+    navigate("/admin/accounts/items");
+  };
+
   /* ---- derived options ---- */
   const unitOptions = useMemo(
     () => formOptions?.usage_units || [],
@@ -261,14 +270,27 @@ const ItemForm = () => {
 
     const payload = toApiPayload(formData);
 
-    try {
+        try {
+      let result;
       if (isEdit) {
-        await dispatch(updateItem({ id, ...payload })).unwrap();
+        result = await dispatch(updateItem({ id, ...payload })).unwrap();
         showToast("Item updated", "success");
       } else {
-        await dispatch(createItem(payload)).unwrap();
+        result = await dispatch(createItem(payload)).unwrap();
         showToast("Item created", "success");
       }
+
+      // If we were opened from another form (e.g. Purchase Order), go back
+      // there and hand over the created/updated item so it can be pre-selected.
+      const returnTo = location.state?.returnTo;
+      if (returnTo) {
+        navigate(returnTo, {
+          replace: true,
+          state: { createdItem: result },
+        });
+        return;
+      }
+
       navigate("/admin/accounts/items");
     } catch (err) {
       showToast(typeof err === "string" ? err : "Save failed", "error");
@@ -313,7 +335,7 @@ const ItemForm = () => {
 
         <button
           type="button"
-          onClick={() => navigate("/admin/accounts/items")}
+          onClick={handleClose}
           className="p-2 text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-full transition-colors shrink-0"
           aria-label="Close"
         >
@@ -496,7 +518,7 @@ const ItemForm = () => {
             <div className="flex items-center justify-end gap-2 pt-2">
               <button
                 type="button"
-                onClick={() => navigate("/admin/accounts/items")}
+                onClick={handleClose}
                 className="px-4 py-1.5 text-xs md:text-sm font-medium text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-full hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors"
               >
                 Cancel
