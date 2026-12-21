@@ -1,6 +1,6 @@
 // src/admin/pages/accounts/DeliveryChallanForm.jsx
-import React, { useState, useEffect, useMemo } from "react";
-import { useNavigate, useParams, Link } from "react-router-dom";
+import React, { useState, useEffect, useMemo, useRef } from "react";
+import { useNavigate, useParams, Link, useLocation } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import {
   createChallan,
@@ -16,6 +16,7 @@ import {
   Trash2,
   Settings,
   Loader2,
+  UserPlus,
 } from "lucide-react";
 import { inputCls } from "../ui";
 import SearchableSelect from "../../../../components/common/SearchableSelect";
@@ -117,15 +118,23 @@ const DeliveryChallanForm = () => {
   const { id } = useParams();
   const isEdit = Boolean(id);
 
+  const location = useLocation();
+
   const formOptions = useSelector((s) => s.deliveryChallans.formOptions);
   const selectedChallan = useSelector(
-    (s) => s.deliveryChallans.selectedChallan
+    (s) => s.deliveryChallans.selectedChallan,
   );
   const submitting = useSelector((s) => s.deliveryChallans.submitting);
   const loading = useSelector((s) => s.deliveryChallans.loading);
 
   const [isNumberSettingsOpen, setIsNumberSettingsOpen] = useState(false);
   const [initialized, setInitialized] = useState(false);
+
+  /* ---- newly-created entities coming back from their forms ---- */
+  const [createdCustomer, setCreatedCustomer] = useState(null);
+  const [createdItems, setCreatedItems] = useState([]);
+  const pendingCustomerRef = useRef(null);
+  const pendingItemRef = useRef(null);
 
   /* --- number settings (mirrors the quote form) --- */
   const [numberSettings, setNumberSettings] = useState({
@@ -141,9 +150,7 @@ const DeliveryChallanForm = () => {
     if (!Array.isArray(raw) || raw.length === 0) {
       return [{ value: "INR", label: "INR" }];
     }
-    return raw.map((c) =>
-      typeof c === "string" ? { value: c, label: c } : c
-    );
+    return raw.map((c) => (typeof c === "string" ? { value: c, label: c } : c));
   }, [formOptions.currencies]);
 
   const defaultCurrency = currencies[0]?.value || "INR";
@@ -209,7 +216,7 @@ const DeliveryChallanForm = () => {
       setFormData((prev) =>
         prev.challanNumber === computedChallanNumber
           ? prev
-          : { ...prev, challanNumber: computedChallanNumber }
+          : { ...prev, challanNumber: computedChallanNumber },
       );
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -252,7 +259,7 @@ const DeliveryChallanForm = () => {
       });
       const { prefix, nextNumber } = splitTransactionNumber(
         selectedChallan.challanNumber || "",
-        "DC-"
+        "DC-",
       );
       setNumberSettings((prev) => ({
         ...prev,
@@ -271,16 +278,138 @@ const DeliveryChallanForm = () => {
       }));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [formOptions.loaded, isEdit, id, selectedChallan, initialized, defaultCurrency]);
+  }, [
+    formOptions.loaded,
+    isEdit,
+    id,
+    selectedChallan,
+    initialized,
+    defaultCurrency,
+  ]);
+
+  /* ---- capture createdCustomer / createdItem from nav state into refs ---- */
+  useEffect(() => {
+    const created = location.state?.createdCustomer;
+    if (created) pendingCustomerRef.current = created;
+  }, [location.state?.createdCustomer]);
+
+  useEffect(() => {
+    const created = location.state?.createdItem;
+    if (created) {
+      pendingItemRef.current = {
+        ...(pendingItemRef.current || {}),
+        item: created,
+        rowIndex:
+          typeof location.state?.returnForRowIndex === "number"
+            ? location.state.returnForRowIndex
+            : pendingItemRef.current?.rowIndex ?? 0,
+      };
+    }
+  }, [location.state?.createdItem, location.state?.returnForRowIndex]);
+
+  /* ---- apply the pending created customer once options are ready ---- */
+  useEffect(() => {
+    const created = pendingCustomerRef.current;
+    if (!created) return;
+    if (!formOptions.loaded) return;
+
+    const value = created.id ?? created.value ?? created.customer?.id;
+    const label =
+      created.displayName ??
+      created.display_name ??
+      created.name ??
+      created.customerName ??
+      created.customer?.display_name ??
+      "";
+
+    if (value == null) {
+      pendingCustomerRef.current = null;
+      return;
+    }
+
+    setCreatedCustomer({ value, label: label || String(value) });
+    setFormData((prev) => ({
+      ...prev,
+      customerId: value,
+      customerName: label,
+    }));
+
+    pendingCustomerRef.current = null;
+    navigate(location.pathname + location.search, {
+      replace: true,
+      state: {},
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [formOptions.loaded, location.pathname, location.search]);
+
+  /* ---- apply the pending created item into its target row ---- */
+  useEffect(() => {
+    const pending = pendingItemRef.current;
+    if (!pending?.item) return;
+
+    const created = pending.item;
+    const newOpt = {
+      value: created.id ?? created.value,
+      label: created.name ?? created.label ?? "",
+      rate:
+        Number(
+          created.selling_price ?? created.cost_price ?? created.rate ?? 0,
+        ) || 0,
+      description:
+        created.sales_description ??
+        created.purchase_description ??
+        created.description ??
+        "",
+      currency:
+        created.selling_currency ??
+        created.cost_currency ??
+        defaultCurrency,
+      tax: Number(created.tax ?? created.tax_rate ?? 0) || 0,
+    };
+
+    if (newOpt.value == null) {
+      pendingItemRef.current = null;
+      return;
+    }
+
+    setCreatedItems((prev) => {
+      const exists = prev.some((c) => String(c.value) === String(newOpt.value));
+      return exists ? prev : [...prev, newOpt];
+    });
+
+    const rowIndex = pending.rowIndex ?? 0;
+
+    setFormData((prev) => {
+      const items = [...prev.items];
+      const current = items[rowIndex] || {};
+      items[rowIndex] = {
+        ...current,
+        itemId: newOpt.value,
+        name: newOpt.label,
+        rate: newOpt.rate,
+        description: current.description || newOpt.description,
+        currency: newOpt.currency || prev.currency,
+        tax: newOpt.tax,
+      };
+      return { ...prev, items };
+    });
+
+    pendingItemRef.current = null;
+    navigate(location.pathname + location.search, {
+      replace: true,
+      state: {},
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [defaultCurrency, location.pathname, location.search]);
 
   /* ---- calculations ---- */
   const subtotal = useMemo(
     () =>
       formData.items.reduce(
         (a, i) => a + (Number(i.qty) || 0) * (Number(i.rate) || 0),
-        0
+        0,
       ),
-    [formData.items]
+    [formData.items],
   );
   const taxTotal = useMemo(
     () =>
@@ -290,9 +419,9 @@ const DeliveryChallanForm = () => {
           (Number(i.qty) || 0) *
             (Number(i.rate) || 0) *
             ((Number(i.tax) || 0) / 100),
-        0
+        0,
       ),
-    [formData.items]
+    [formData.items],
   );
   const finalTotal = subtotal + taxTotal;
 
@@ -300,13 +429,78 @@ const DeliveryChallanForm = () => {
     formData.items[0]?.currency || formData.currency || defaultCurrency;
   const taxLabel = getTaxLabel(primaryCurrency);
 
+  /* ---- merged option lists ---- */
+
+  // Customers: base from formOptions + any newly-created one
+  const customerOptions = useMemo(() => {
+    const base = Array.isArray(formOptions.customers)
+      ? formOptions.customers.map((c) => ({
+          value: c.display_name || c.company_name,
+          label: c.display_name || c.company_name,
+        }))
+      : [];
+    if (!createdCustomer) return base;
+    const exists = base.some(
+      (c) => String(c.value) === String(createdCustomer.value),
+    );
+    return exists ? base : [...base, createdCustomer];
+  }, [formOptions.customers, createdCustomer]);
+
+  const challanTypeOptions = (formOptions.challan_types || []).map((t) => ({
+    value: t,
+    label: t,
+  }));
+
+  // Items: base from formOptions + any newly-created ones, keeping rate/desc/tax/currency
+  const itemOptions = useMemo(() => {
+    const base = Array.isArray(formOptions.items)
+      ? formOptions.items.map((it) =>
+          typeof it === "string"
+            ? {
+                value: it,
+                label: it,
+                rate: 0,
+                description: "",
+                currency: defaultCurrency,
+                tax: 0,
+              }
+            : {
+                value: it.id ?? it.value ?? it.name,
+                label: it.name ?? it.label ?? "",
+                rate: Number(it.rate ?? it.selling_price ?? it.cost_price) || 0,
+                description:
+                  it.description ?? it.sales_description ?? "",
+                currency:
+                  it.currency ?? it.selling_currency ?? defaultCurrency,
+                tax: Number(it.tax ?? it.gst_rate) || 0,
+              },
+        )
+      : [];
+
+    if (!createdItems.length) return base;
+
+    const seen = new Set(base.map((b) => String(b.value)));
+    const extras = createdItems
+      .filter((c) => c && c.value != null && !seen.has(String(c.value)))
+      .map((c) => ({
+        value: c.value ?? c.id,
+        label: c.label ?? c.name ?? "",
+        rate: Number(c.rate ?? c.cost_price ?? c.selling_price) || 0,
+        description:
+          c.sales_description ?? c.purchase_description ?? c.description ?? "",
+        currency: c.selling_currency ?? c.cost_currency ?? defaultCurrency,
+        tax: Number(c.tax ?? c.tax_rate) || 0,
+      }));
+
+    return [...base, ...extras];
+  }, [formOptions.items, createdItems, defaultCurrency]);
+
   /* ---- item handlers ---- */
 
-  // item select now works exactly like the quote form: takes option.value,
-  // resolves against formOptions.items (which carry rate/description/currency/tax)
+  // Resolve the selection against the merged itemOptions (so new items work too)
   const handleItemSelect = (index, val) => {
-    const match = formOptions.items.find(
-      (it) => String(it.value ?? it.id ?? it.name) === String(val)
+    const match = itemOptions.find(
+      (it) => String(it.value ?? it.id ?? it.name) === String(val),
     );
     setFormData((prev) => {
       const items = [...prev.items];
@@ -315,18 +509,16 @@ const DeliveryChallanForm = () => {
             ...items[index],
             itemId: match.value ?? match.id ?? null,
             name: match.label ?? match.name ?? "",
-            rate: Number(match.rate ?? match.selling_price) || 0,
+            rate: Number(match.rate) || 0,
             description:
-              match.description ??
-              match.sales_description ??
-              items[index].description ??
+              match.description ||
+              items[index].description ||
               "",
             currency:
-              match.currency ??
-              match.selling_currency ??
-              prev.currency ??
+              match.currency ||
+              prev.currency ||
               defaultCurrency,
-            tax: Number(match.tax ?? match.gst_rate) || 0,
+            tax: Number(match.tax) || 0,
           }
         : { ...items[index], itemId: null, name: "" };
       return { ...prev, items };
@@ -348,8 +540,26 @@ const DeliveryChallanForm = () => {
   const removeItem = (index) =>
     setField(
       "items",
-      formData.items.filter((_, i) => i !== index)
+      formData.items.filter((_, i) => i !== index),
     );
+
+  /* ---- create flows ---- */
+
+  const handleCreateCustomer = () => {
+    navigate("/admin/accounts/sales/customers/new", {
+      state: { returnTo: location.pathname + location.search },
+    });
+  };
+
+  const handleCreateItem = (index) => {
+    pendingItemRef.current = { rowIndex: index };
+    navigate("/admin/accounts/items/new", {
+      state: {
+        returnTo: location.pathname + location.search,
+        returnForRowIndex: index,
+      },
+    });
+  };
 
   /* ---- submit ---- */
   const handleSubmit = async (e, statusOverride) => {
@@ -360,7 +570,7 @@ const DeliveryChallanForm = () => {
       (c) =>
         c.display_name === formData.customerName ||
         c.company_name === formData.customerName ||
-        String(c.id) === String(formData.customerId)
+        String(c.id) === String(formData.customerId),
     );
     const customerId = formData.customerId ?? cust?.id ?? null;
 
@@ -390,31 +600,6 @@ const DeliveryChallanForm = () => {
   };
 
   const title = isEdit ? "Edit delivery challan" : "New delivery challan";
-
-  /* ---- options ---- */
-  const customerOptions = formOptions.customers.map((c) => ({
-    value: c.display_name || c.company_name,
-    label: c.display_name || c.company_name,
-  }));
-
-  const challanTypeOptions = (formOptions.challan_types || []).map((t) => ({
-    value: t,
-    label: t,
-  }));
-
-  // ✅ items mapped the same way the quote form does — value + label
-  const itemOptions = useMemo(
-    () =>
-      (formOptions.items || []).map((it) =>
-        typeof it === "string"
-          ? { value: it, label: it }
-          : {
-              value: it.id ?? it.value ?? it.name,
-              label: it.name ?? it.label,
-            }
-      ),
-    [formOptions.items]
-  );
 
   /* ---- loading state for edit ---- */
   const challanError = useSelector((s) => s.deliveryChallans.error);
@@ -489,7 +674,7 @@ const DeliveryChallanForm = () => {
                       onChange={(val) => {
                         const cust = formOptions.customers.find(
                           (c) =>
-                            c.display_name === val || c.company_name === val
+                            c.display_name === val || c.company_name === val,
                         );
                         setFormData((prev) => ({
                           ...prev,
@@ -504,12 +689,12 @@ const DeliveryChallanForm = () => {
                   </div>
                   <button
                     type="button"
-                    onClick={() =>
-                      navigate("/admin/accounts/sales/customers/new")
-                    }
-                    className="px-4 py-2 text-xs md:text-sm font-medium text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-full hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors whitespace-nowrap"
+                    onClick={handleCreateCustomer}
+                    title="Create new customer"
+                    aria-label="Create new customer"
+                    className="inline-flex items-center justify-center px-3 py-2 text-xs md:text-sm font-medium text-white bg-green-500 hover:bg-green-600 border border-green-500 rounded-full shadow-sm hover:shadow transition-colors shrink-0"
                   >
-                    + New
+                    <UserPlus size={14} />
                   </button>
                 </div>
               </Field>
@@ -618,6 +803,8 @@ const DeliveryChallanForm = () => {
                         onChange={(val) => handleItemSelect(index, val)}
                         options={itemOptions}
                         placeholder="Select item…"
+                        onAddNew={() => handleCreateItem(index)}
+                        addNewLabel="Add new item"
                       />
                       <input
                         type="text"
@@ -628,7 +815,7 @@ const DeliveryChallanForm = () => {
                           handleItemChange(
                             index,
                             "description",
-                            e.target.value
+                            e.target.value,
                           )
                         }
                       />
@@ -644,7 +831,7 @@ const DeliveryChallanForm = () => {
                           handleItemChange(
                             index,
                             "qty",
-                            Number(e.target.value)
+                            Number(e.target.value),
                           )
                         }
                       />
@@ -660,7 +847,7 @@ const DeliveryChallanForm = () => {
                           handleItemChange(
                             index,
                             "rate",
-                            Number(e.target.value)
+                            Number(e.target.value),
                           )
                         }
                       />
@@ -687,7 +874,7 @@ const DeliveryChallanForm = () => {
                           handleItemChange(
                             index,
                             "tax",
-                            Number(e.target.value)
+                            Number(e.target.value),
                           )
                         }
                       />

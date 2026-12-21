@@ -14,17 +14,14 @@ import {
 } from "../../../store/slices/accounts/expensesSlice";
 import {
   X,
-  Search,
   UploadCloud,
   ChevronDown,
-  ListTree,
   Plus,
   Trash2,
-  MoreHorizontal,
-  Tag,
   Loader2,
   Paperclip,
   FileText,
+  UserPlus,
 } from "lucide-react";
 import { inputCls } from "../ui";
 import SearchableSelect from "../../../../components/common/SearchableSelect";
@@ -41,7 +38,9 @@ const createEmptyRow = () => ({
   amount: "",
   paidThrough: "",
   vendor: "",
+  vendorId: null,
   customerName: "",
+  customerId: null,
   project: "",
   billable: false,
 });
@@ -212,6 +211,12 @@ const ExpenseForm = () => {
 
   const currency = formOptions.defaultCurrency || "INR";
 
+  // ---- newly-created entities coming back from their forms ----
+  const [createdVendors, setCreatedVendors] = useState([]);
+  const [createdCustomers, setCreatedCustomers] = useState([]);
+  const pendingVendorRef = useRef(null);
+  const pendingCustomerRef = useRef(null);
+
   // ---- UI state ----
   const [activeTab, setActiveTab] = useState("Record expense");
   const [pendingFiles, setPendingFiles] = useState([]);
@@ -336,6 +341,112 @@ const ExpenseForm = () => {
     return () => clearTimeout(t);
   }, [error, dispatch]);
 
+  /* ---- capture createdVendor / createdCustomer from nav state ---- */
+  useEffect(() => {
+    const created = location.state?.createdVendor;
+    if (created) pendingVendorRef.current = created;
+  }, [location.state?.createdVendor]);
+
+  useEffect(() => {
+    const created = location.state?.createdCustomer;
+    if (created) pendingCustomerRef.current = created;
+  }, [location.state?.createdCustomer]);
+
+  /* ---- apply created vendor once options are loaded ---- */
+  useEffect(() => {
+    const created = pendingVendorRef.current;
+    if (!created) return;
+    if (!optionsLoaded) return;
+
+    const value = created.id ?? created.value ?? created.vendorId;
+    const label =
+      created.displayName ??
+      created.display_name ??
+      created.name ??
+      created.vendorName ??
+      created.companyName ??
+      "";
+
+    if (value == null) {
+      pendingVendorRef.current = null;
+      return;
+    }
+
+    setCreatedVendors((prev) => {
+      const exists = prev.some((v) => String(v.value) === String(value));
+      return exists ? prev : [...prev, { value, label: label || String(value) }];
+    });
+
+    // Apply to the active tab's primary vendor field.
+    if (activeTab === "Record mileage") {
+      setMileageData((prev) => ({
+        ...prev,
+        vendorId: value,
+        vendor: label || String(value),
+      }));
+    } else if (activeTab === "Record expense") {
+      setFormData((prev) => ({
+        ...prev,
+        vendorId: value,
+        vendor: label || String(value),
+      }));
+    }
+
+    pendingVendorRef.current = null;
+    navigate(location.pathname + location.search, {
+      replace: true,
+      state: {},
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [optionsLoaded, location.pathname, location.search]);
+
+  /* ---- apply created customer once options are loaded ---- */
+  useEffect(() => {
+    const created = pendingCustomerRef.current;
+    if (!created) return;
+    if (!optionsLoaded) return;
+
+    const value = created.id ?? created.value ?? created.customer?.id;
+    const label =
+      created.displayName ??
+      created.display_name ??
+      created.name ??
+      created.customerName ??
+      created.customer?.display_name ??
+      "";
+
+    if (value == null) {
+      pendingCustomerRef.current = null;
+      return;
+    }
+
+    setCreatedCustomers((prev) => {
+      const exists = prev.some((c) => String(c.value) === String(value));
+      return exists ? prev : [...prev, { value, label: label || String(value) }];
+    });
+
+    if (activeTab === "Record mileage") {
+      setMileageData((prev) => ({
+        ...prev,
+        customerId: value,
+        customerName: label || String(value),
+      }));
+    } else if (activeTab === "Record expense") {
+      setFormData((prev) => ({
+        ...prev,
+        customerId: value,
+        customerName: label || String(value),
+      }));
+    }
+
+    pendingCustomerRef.current = null;
+    navigate(location.pathname + location.search, {
+      replace: true,
+      state: {},
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [optionsLoaded, location.pathname, location.search]);
+
   // ---- Setters ----
   const setField = (key, value) =>
     setFormData((prev) => ({ ...prev, [key]: value }));
@@ -352,20 +463,32 @@ const ExpenseForm = () => {
 
   // Lookup helpers (options are {value,label} arrays)
   const findVendorLabel = (id) =>
-    vendors.find((v) => v.value === id)?.label || "";
+    vendorOptions.find((v) => v.value === id)?.label || "";
   const findCustomerLabel = (id) =>
-    customers.find((c) => c.value === id)?.label || "";
+    customerOptions.find((c) => c.value === id)?.label || "";
 
   const handleVendorSelect = (setter, value) => {
-    // SearchableSelect returns the selected `value` — map back to label + id
-    const match = vendors.find((v) => v.value === value);
+    const match = vendorOptions.find((v) => v.value === value);
     setter("vendorId", value ?? null);
     setter("vendor", match?.label || "");
   };
   const handleCustomerSelect = (setter, value) => {
-    const match = customers.find((c) => c.value === value);
+    const match = customerOptions.find((c) => c.value === value);
     setter("customerId", value ?? null);
     setter("customerName", match?.label || "");
+  };
+
+  /* ---- create flows ---- */
+  const handleCreateVendor = () => {
+    navigate("/admin/accounts/purchases/vendors/new", {
+      state: { returnTo: location.pathname + location.search },
+    });
+  };
+
+  const handleCreateCustomer = () => {
+    navigate("/admin/accounts/sales/customers/new", {
+      state: { returnTo: location.pathname + location.search },
+    });
   };
 
   // ---- Receipt handlers ----
@@ -450,7 +573,6 @@ const ExpenseForm = () => {
       }
 
       if (saveAndNew && !isEdit) {
-        // reset the active tab
         if (activeTab === "Record expense") {
           setFormData({
             date: todayISO(),
@@ -507,14 +629,29 @@ const ExpenseForm = () => {
     () => paidThroughAccounts || [],
     [paidThroughAccounts],
   );
-  const vendorOptions = useMemo(
-    () => (vendors || []).map((v) => ({ value: v.value, label: v.label })),
-    [vendors],
-  );
-  const customerOptions = useMemo(
-    () => (customers || []).map((c) => ({ value: c.value, label: c.label })),
-    [customers],
-  );
+
+  const vendorOptions = useMemo(() => {
+    const base = (vendors || []).map((v) => ({ value: v.value, label: v.label }));
+    if (!createdVendors.length) return base;
+    const seen = new Set(base.map((v) => String(v.value)));
+    const extras = createdVendors
+      .filter((v) => v && v.value != null && !seen.has(String(v.value)))
+      .map((v) => ({ value: v.value, label: v.label ?? v.value }));
+    return [...base, ...extras];
+  }, [vendors, createdVendors]);
+
+  const customerOptions = useMemo(() => {
+    const base = (customers || []).map((c) => ({
+      value: c.value,
+      label: c.label,
+    }));
+    if (!createdCustomers.length) return base;
+    const seen = new Set(base.map((c) => String(c.value)));
+    const extras = createdCustomers
+      .filter((c) => c && c.value != null && !seen.has(String(c.value)))
+      .map((c) => ({ value: c.value, label: c.label ?? c.value }));
+    return [...base, ...extras];
+  }, [customers, createdCustomers]);
 
   const attachments = isEdit ? selectedExpense?.attachments || [] : [];
 
@@ -648,9 +785,12 @@ const ExpenseForm = () => {
                         </div>
                         <button
                           type="button"
-                          className="px-3 py-2 text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-full hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors"
+                          onClick={handleCreateVendor}
+                          title="Create new vendor"
+                          aria-label="Create new vendor"
+                          className="inline-flex items-center justify-center px-3 py-2 text-xs md:text-sm font-medium text-white bg-green-500 hover:bg-green-600 border border-green-500 rounded-full shadow-sm hover:shadow transition-colors shrink-0"
                         >
-                          <Search size={14} />
+                          <UserPlus size={14} />
                         </button>
                       </div>
                     </Field>
@@ -691,9 +831,12 @@ const ExpenseForm = () => {
                         </div>
                         <button
                           type="button"
-                          className="px-3 py-2 text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-full hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors"
+                          onClick={handleCreateCustomer}
+                          title="Create new customer"
+                          aria-label="Create new customer"
+                          className="inline-flex items-center justify-center px-3 py-2 text-xs md:text-sm font-medium text-white bg-green-500 hover:bg-green-600 border border-green-500 rounded-full shadow-sm hover:shadow transition-colors shrink-0"
                         >
-                          <Search size={14} />
+                          <UserPlus size={14} />
                         </button>
                       </div>
                     </Field>
@@ -846,9 +989,12 @@ const ExpenseForm = () => {
                         </div>
                         <button
                           type="button"
-                          className="px-3 py-2 text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-full hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors"
+                          onClick={handleCreateVendor}
+                          title="Create new vendor"
+                          aria-label="Create new vendor"
+                          className="inline-flex items-center justify-center px-3 py-2 text-xs md:text-sm font-medium text-white bg-green-500 hover:bg-green-600 border border-green-500 rounded-full shadow-sm hover:shadow transition-colors shrink-0"
                         >
-                          <Search size={14} />
+                          <UserPlus size={14} />
                         </button>
                       </div>
                     </Field>
@@ -890,9 +1036,12 @@ const ExpenseForm = () => {
                         </div>
                         <button
                           type="button"
-                          className="px-3 py-2 text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-full hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors"
+                          onClick={handleCreateCustomer}
+                          title="Create new customer"
+                          aria-label="Create new customer"
+                          className="inline-flex items-center justify-center px-3 py-2 text-xs md:text-sm font-medium text-white bg-green-500 hover:bg-green-600 border border-green-500 rounded-full shadow-sm hover:shadow transition-colors shrink-0"
                         >
-                          <Search size={14} />
+                          <UserPlus size={14} />
                         </button>
                       </div>
                     </Field>
@@ -1021,30 +1170,50 @@ const ExpenseForm = () => {
                           />
                         </td>
                         <td className="py-2 px-2">
-                          <SearchableSelect
-                            value={row.vendor}
-                            onChange={(val) =>
-                              handleBulkRowChange(row.id, "vendor", val)
-                            }
-                            options={vendorOptions.map((v) => ({
-                              value: v.label,
-                              label: v.label,
-                            }))}
-                            placeholder="Select"
-                          />
+                          <div className="flex gap-1">
+                            <div className="flex-1">
+                              <SearchableSelect
+                                value={row.vendor}
+                                onChange={(val) =>
+                                  handleBulkRowChange(row.id, "vendor", val)
+                                }
+                                options={vendorOptions}
+                                placeholder="Select"
+                              />
+                            </div>
+                            <button
+                              type="button"
+                              onClick={handleCreateVendor}
+                              title="Create new vendor"
+                              aria-label="Create new vendor"
+                              className="inline-flex items-center justify-center px-2 py-1 text-white bg-green-500 hover:bg-green-600 border border-green-500 rounded-full shadow-sm hover:shadow transition-colors shrink-0"
+                            >
+                              <UserPlus size={12} />
+                            </button>
+                          </div>
                         </td>
                         <td className="py-2 px-2">
-                          <SearchableSelect
-                            value={row.customerName}
-                            onChange={(val) =>
-                              handleBulkRowChange(row.id, "customerName", val)
-                            }
-                            options={customerOptions.map((c) => ({
-                              value: c.label,
-                              label: c.label,
-                            }))}
-                            placeholder="Select"
-                          />
+                          <div className="flex gap-1">
+                            <div className="flex-1">
+                              <SearchableSelect
+                                value={row.customerName}
+                                onChange={(val) =>
+                                  handleBulkRowChange(row.id, "customerName", val)
+                                }
+                                options={customerOptions}
+                                placeholder="Select"
+                              />
+                            </div>
+                            <button
+                              type="button"
+                              onClick={handleCreateCustomer}
+                              title="Create new customer"
+                              aria-label="Create new customer"
+                              className="inline-flex items-center justify-center px-2 py-1 text-white bg-green-500 hover:bg-green-600 border border-green-500 rounded-full shadow-sm hover:shadow transition-colors shrink-0"
+                            >
+                              <UserPlus size={12} />
+                            </button>
+                          </div>
                         </td>
                         <td className="py-2 px-2 text-center">
                           <input

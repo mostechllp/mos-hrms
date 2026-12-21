@@ -1,6 +1,6 @@
 // src/admin/pages/accounts/RecurringInvoiceForm.jsx
 import React, { useState, useEffect, useMemo, useRef } from "react";
-import { useNavigate, useParams, Link } from "react-router-dom";
+import { useNavigate, useParams, Link, useLocation } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import {
   createRecurringProfile,
@@ -18,6 +18,7 @@ import {
   Settings,
   Loader2,
   AlertCircle,
+  UserPlus,
 } from "lucide-react";
 import { inputCls } from "../ui";
 import SearchableSelect from "../../../../components/common/SearchableSelect";
@@ -109,6 +110,8 @@ const RecurringInvoiceForm = () => {
   const { id } = useParams();
   const isEdit = Boolean(id);
 
+  const location = useLocation();
+
   const slice = useSelector((s) => s.recurringInvoices) || {};
   const formOptions = slice.formOptions || {};
   const selectedProfile = slice.selectedProfile;
@@ -118,19 +121,29 @@ const RecurringInvoiceForm = () => {
 
   const initializedRef = useRef(false);
 
+  /* ---- newly-created entities coming back from their forms ---- */
+  const [createdCustomer, setCreatedCustomer] = useState(null);
+  const [createdItems, setCreatedItems] = useState([]);
+  const pendingCustomerRef = useRef(null);
+  const pendingItemRef = useRef(null);
+
   /* ---- derived option lists (safe against empty / unloaded state) ---- */
-  const customerOptions = useMemo(
-    () => formOptions.customers || [],
-    [formOptions.customers],
-  );
-  const itemOptions = useMemo(
-    () => formOptions.items || [],
-    [formOptions.items],
-  );
+  const customerOptions = useMemo(() => {
+    const base = Array.isArray(formOptions.customers)
+      ? formOptions.customers
+      : [];
+    if (!createdCustomer) return base;
+    const exists = base.some(
+      (c) => String(c.value) === String(createdCustomer.value),
+    );
+    return exists ? base : [...base, createdCustomer];
+  }, [formOptions.customers, createdCustomer]);
+
   const paymentTermOptions = useMemo(
     () => formOptions.paymentTerms || [],
     [formOptions.paymentTerms],
   );
+
   const repeatOptions = useMemo(() => {
     const r = formOptions.repeatEveryOptions;
     return r && r.length
@@ -160,6 +173,26 @@ const RecurringInvoiceForm = () => {
   }, [formOptions.currencies]);
 
   const defaultCurrency = currencies[0]?.value || "INR";
+
+  const itemOptions = useMemo(() => {
+    const base = Array.isArray(formOptions.items) ? formOptions.items : [];
+    if (!createdItems.length) return base;
+
+    const seen = new Set(base.map((b) => String(b.value)));
+    const extras = createdItems
+      .filter((c) => c && c.value != null && !seen.has(String(c.value)))
+      .map((c) => ({
+        value: c.value ?? c.id,
+        label: c.label ?? c.name ?? "",
+        rate: num(c.rate ?? c.cost_price ?? c.selling_price),
+        description:
+          c.sales_description ?? c.purchase_description ?? c.description ?? "",
+        currency: c.selling_currency ?? c.cost_currency ?? defaultCurrency,
+        tax: num(c.tax ?? c.tax_rate),
+      }));
+
+    return [...base, ...extras];
+  }, [formOptions.items, createdItems, defaultCurrency]);
 
   /* ---- form state ---- */
   const [formData, setFormData] = useState({
@@ -195,6 +228,7 @@ const RecurringInvoiceForm = () => {
 
   /* ---- load profile (edit) / reset (create) when the route changes ---- */
   useEffect(() => {
+    initializedRef.current = false;
     dispatch(clearError());
     if (isEdit) dispatch(fetchRecurringProfileById(id));
     else dispatch(clearSelectedProfile());
@@ -226,20 +260,6 @@ const RecurringInvoiceForm = () => {
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isEdit, formOptions.loaded]);
-
-  /* ---- edit mode: hydrate form from the fetched profile ---- */
-  /* ---- load profile (edit) / reset (create) when the route changes ---- */
-  useEffect(() => {
-    initializedRef.current = false;
-    dispatch(clearError());
-    if (isEdit) dispatch(fetchRecurringProfileById(id));
-    else dispatch(clearSelectedProfile());
-
-    return () => {
-      dispatch(clearSelectedProfile());
-      dispatch(clearError());
-    };
-  }, [dispatch, id, isEdit]);
 
   /* ---- edit mode: hydrate form from the fetched profile ---- */
   useEffect(() => {
@@ -286,6 +306,118 @@ const RecurringInvoiceForm = () => {
     initializedRef.current = true;
   }, [isEdit, selectedProfile, id, defaultCurrency]);
 
+  /* ---- capture createdCustomer / createdItem from nav state into refs ---- */
+  useEffect(() => {
+    const created = location.state?.createdCustomer;
+    if (created) pendingCustomerRef.current = created;
+  }, [location.state?.createdCustomer]);
+
+  useEffect(() => {
+    const created = location.state?.createdItem;
+    if (created) {
+      pendingItemRef.current = {
+        ...(pendingItemRef.current || {}),
+        item: created,
+        rowIndex:
+          typeof location.state?.returnForRowIndex === "number"
+            ? location.state.returnForRowIndex
+            : pendingItemRef.current?.rowIndex ?? 0,
+      };
+    }
+  }, [location.state?.createdItem, location.state?.returnForRowIndex]);
+
+  /* ---- apply the pending created customer once options are ready ---- */
+  useEffect(() => {
+    const created = pendingCustomerRef.current;
+    if (!created) return;
+    if (!formOptions.loaded) return;
+
+    const value = created.id ?? created.value ?? created.customer?.id;
+    const label =
+      created.displayName ??
+      created.display_name ??
+      created.name ??
+      created.customerName ??
+      created.customer?.display_name ??
+      "";
+
+    if (value == null) {
+      pendingCustomerRef.current = null;
+      return;
+    }
+
+    setCreatedCustomer({ value, label: label || String(value) });
+    setFormData((prev) => ({
+      ...prev,
+      customerId: value,
+      customerName: label,
+    }));
+
+    pendingCustomerRef.current = null;
+    navigate(location.pathname + location.search, {
+      replace: true,
+      state: {},
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [formOptions.loaded, location.pathname, location.search]);
+
+  /* ---- apply the pending created item into its target row ---- */
+  useEffect(() => {
+    const pending = pendingItemRef.current;
+    if (!pending?.item) return;
+
+    const created = pending.item;
+    const newOpt = {
+      value: created.id ?? created.value,
+      label: created.name ?? created.label ?? "",
+      rate: num(created.selling_price ?? created.cost_price ?? created.rate),
+      description:
+        created.sales_description ??
+        created.purchase_description ??
+        created.description ??
+        "",
+      currency:
+        created.selling_currency ??
+        created.cost_currency ??
+        defaultCurrency,
+      tax: num(created.tax ?? created.tax_rate),
+    };
+
+    if (newOpt.value == null) {
+      pendingItemRef.current = null;
+      return;
+    }
+
+    setCreatedItems((prev) => {
+      const exists = prev.some((c) => String(c.value) === String(newOpt.value));
+      return exists ? prev : [...prev, newOpt];
+    });
+
+    const rowIndex = pending.rowIndex ?? 0;
+
+    setFormData((prev) => {
+      const items = [...prev.items];
+      const current = items[rowIndex] || {};
+      items[rowIndex] = {
+        ...current,
+        itemId: newOpt.value,
+        name: newOpt.label,
+        rate: newOpt.rate,
+        description: current.description || newOpt.description,
+        currency: newOpt.currency || prev.currency,
+        tax: newOpt.tax,
+      };
+      return { ...prev, items };
+    });
+
+    pendingItemRef.current = null;
+    navigate(location.pathname + location.search, {
+      replace: true,
+      state: {},
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [defaultCurrency, location.pathname, location.search]);
+
   /* ---- calculations ---- */
   const subtotal = formData.items.reduce(
     (a, i) => a + num(i.qty) * num(i.rate),
@@ -308,35 +440,35 @@ const RecurringInvoiceForm = () => {
 
   /* ---- handlers ---- */
   const handleItemChange = (index, field, value) => {
-  setFormData((prev) => {
-    const items = [...prev.items];
-    items[index] = { ...items[index], [field]: value };
-    return { ...prev, items };
-  });
-};
+    setFormData((prev) => {
+      const items = [...prev.items];
+      items[index] = { ...items[index], [field]: value };
+      return { ...prev, items };
+    });
+  };
 
   // Picking (or typing) an item name: auto-fill from the catalogue when matched
   const handleItemSelect = (index, val) => {
-  const match = (itemOptions || []).find(
-    (it) => String(it.value) === String(val)
-  );
-  setFormData((prev) => {
-    const items = [...prev.items];
-    const current = items[index];
-    items[index] = match
-      ? {
-          ...current,
-          itemId: match.value,
-          name: match.label,
-          rate: Number(match.rate) || 0,       // ← auto-fill
-          description: match.description || current.description || "",
-          currency: match.currency || prev.currency,
-          tax: Number(match.tax) || 0,
-        }
-      : { ...current, itemId: null, name: val ?? "" };
-    return { ...prev, items };
-  });
-};
+    const match = (itemOptions || []).find(
+      (it) => String(it.value) === String(val),
+    );
+    setFormData((prev) => {
+      const items = [...prev.items];
+      const current = items[index];
+      items[index] = match
+        ? {
+            ...current,
+            itemId: match.value,
+            name: match.label,
+            rate: Number(match.rate) || 0,
+            description: match.description || current.description || "",
+            currency: match.currency || prev.currency,
+            tax: Number(match.tax) || 0,
+          }
+        : { ...current, itemId: null, name: val ?? "" };
+      return { ...prev, items };
+    });
+  };
 
   const addItem = () =>
     setFormData((prev) => ({
@@ -362,6 +494,22 @@ const RecurringInvoiceForm = () => {
       customerEmail: found?.email ?? "",
       paymentTerms: found?.paymentTerms || prev.paymentTerms,
     }));
+  };
+
+  const handleCreateCustomer = () => {
+    navigate("/admin/accounts/sales/customers/new", {
+      state: { returnTo: location.pathname + location.search },
+    });
+  };
+
+  const handleCreateItem = (index) => {
+    pendingItemRef.current = { rowIndex: index };
+    navigate("/admin/accounts/items/new", {
+      state: {
+        returnTo: location.pathname + location.search,
+        returnForRowIndex: index,
+      },
+    });
   };
 
   const handleSubmit = async (e) => {
@@ -486,17 +634,30 @@ const RecurringInvoiceForm = () => {
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-x-6 gap-y-5">
             <div className="lg:col-span-2 space-y-4">
               <Field label="Customer" required>
-                <SearchableSelect
-                  value={formData.customerId ?? ""}
-                  onChange={handleCustomerChange}
-                  options={customerOptions}
-                  placeholder={
-                    formOptions.loaded
-                      ? "Select customer…"
-                      : "Loading customers…"
-                  }
-                  searchPlaceholder="Search customers..."
-                />
+                <div className="flex gap-2">
+                  <div className="flex-1">
+                    <SearchableSelect
+                      value={formData.customerId ?? ""}
+                      onChange={handleCustomerChange}
+                      options={customerOptions}
+                      placeholder={
+                        formOptions.loaded
+                          ? "Select customer…"
+                          : "Loading customers…"
+                      }
+                      searchPlaceholder="Search customers..."
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleCreateCustomer}
+                    title="Create new customer"
+                    aria-label="Create new customer"
+                    className="inline-flex items-center justify-center px-3 py-2 text-xs md:text-sm font-medium text-white bg-green-500 hover:bg-green-600 border border-green-500 rounded-full shadow-sm hover:shadow transition-colors shrink-0"
+                  >
+                    <UserPlus size={14} />
+                  </button>
+                </div>
               </Field>
 
               <Field label="Profile name" required>
@@ -654,8 +815,10 @@ const RecurringInvoiceForm = () => {
                       <SearchableSelect
                         value={item.itemId ?? ""}
                         onChange={(val) => handleItemSelect(index, val)}
-                        options={formOptions.items}
+                        options={itemOptions}
                         placeholder="Select item…"
+                        onAddNew={() => handleCreateItem(index)}
+                        addNewLabel="Add new item"
                       />
                       <input
                         type="text"
@@ -841,7 +1004,6 @@ const RecurringInvoiceForm = () => {
             </div>
           </Card>
         </div>
-
 
         {/* ---- Footer ---- */}
         <div className="sticky bottom-0 -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 py-3 bg-gradient-to-t from-gray-50 dark:from-gray-900 via-gray-50/95 dark:via-gray-900/95 to-transparent">

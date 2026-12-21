@@ -18,6 +18,7 @@ import {
   Settings,
   Upload,
   FileText,
+  UserPlus,
 } from "lucide-react";
 import { inputCls } from "../ui";
 import SearchableSelect from "../../../../components/common/SearchableSelect";
@@ -132,6 +133,11 @@ const InvoiceForm = () => {
   const [isNumberSettingsOpen, setIsNumberSettingsOpen] = useState(false);
   const [newFiles, setNewFiles] = useState([]);
 
+  const [createdItems, setCreatedItems] = useState([]);
+  const [createdCustomer, setCreatedCustomer] = useState(null);
+  const pendingItemRef = useRef(null);
+  const pendingCustomerRef = useRef(null);
+
   const currencies = useMemo(() => {
     const raw = formOptions.currencies;
     if (!Array.isArray(raw) || raw.length === 0)
@@ -140,6 +146,37 @@ const InvoiceForm = () => {
   }, [formOptions.currencies]);
 
   const defaultCurrency = currencies[0]?.value || "INR";
+
+  const itemOptions = useMemo(() => {
+    const base = Array.isArray(formOptions.items) ? formOptions.items : [];
+    if (!createdItems.length) return base;
+
+    const seen = new Set(base.map((b) => String(b.value)));
+    const extras = createdItems
+      .filter((c) => c && c.value != null && !seen.has(String(c.value)))
+      .map((c) => ({
+        value: c.value ?? c.id,
+        label: c.label ?? c.name ?? "",
+        rate: Number(c.rate ?? c.cost_price ?? c.selling_price ?? 0) || 0,
+        description:
+          c.sales_description ?? c.purchase_description ?? c.description ?? "",
+        currency: c.selling_currency ?? c.cost_currency ?? defaultCurrency,
+        tax: Number(c.tax ?? c.tax_rate ?? 0) || 0,
+      }));
+
+    return [...base, ...extras];
+  }, [formOptions.items, createdItems, defaultCurrency]);
+
+  const customerOptions = useMemo(() => {
+    const base = Array.isArray(formOptions.customers)
+      ? formOptions.customers
+      : [];
+    if (!createdCustomer) return base;
+    const exists = base.some(
+      (c) => String(c.value) === String(createdCustomer.value),
+    );
+    return exists ? base : [...base, createdCustomer];
+  }, [formOptions.customers, createdCustomer]);
 
   const [formData, setFormData] = useState({
     invoiceNumber: formOptions.nextInvoiceNumber || "",
@@ -166,15 +203,15 @@ const InvoiceForm = () => {
 
   /* ---- shared zod validation ---- */
   const existingNumbers = (formOptions.invoices || []).map((inv) => ({
-  id: inv.id,
-  invoiceNumber: inv.invoiceNumber ?? inv.invoice_number,
-}));
+    id: inv.id,
+    invoiceNumber: inv.invoiceNumber ?? inv.invoice_number,
+  }));
 
-const { liveErrors, markTouched, validateAll } = useFormValidation(
-  () => createInvoiceSchema({ existingNumbers, currentId: id }),
-  formData,
-  [existingNumbers, id],
-);
+  const { liveErrors, markTouched, validateAll } = useFormValidation(
+    () => createInvoiceSchema({ existingNumbers, currentId: id }),
+    formData,
+    [existingNumbers, id],
+  );
 
   useEffect(() => {
     if (!formOptions.loaded) dispatch(fetchInvoiceFormOptions());
@@ -232,6 +269,120 @@ const { liveErrors, markTouched, validateAll } = useFormValidation(
     }
   }, [isEdit, formOptions.nextInvoiceNumber]);
 
+  // Capture createdCustomer / createdItem from navigation state into refs
+  // so they survive option reloads and are applied exactly once.
+  useEffect(() => {
+    const created = location.state?.createdCustomer;
+    if (created) pendingCustomerRef.current = created;
+  }, [location.state?.createdCustomer]);
+
+  useEffect(() => {
+    const created = location.state?.createdItem;
+    if (created) {
+      pendingItemRef.current = {
+        ...(pendingItemRef.current || {}),
+        item: created,
+        rowIndex:
+          typeof location.state?.returnForRowIndex === "number"
+            ? location.state.returnForRowIndex
+            : (pendingItemRef.current?.rowIndex ?? 0),
+      };
+    }
+  }, [location.state?.createdItem, location.state?.returnForRowIndex]);
+
+  // Apply the pending created customer once options are available.
+  useEffect(() => {
+    const created = pendingCustomerRef.current;
+    if (!created) return;
+    if (!formOptions.loaded) return;
+
+    const value = created.id ?? created.value ?? created.customer?.id;
+    const label =
+      created.displayName ??
+      created.display_name ??
+      created.name ??
+      created.customerName ??
+      created.customer?.display_name ??
+      "";
+
+    if (value == null) {
+      pendingCustomerRef.current = null;
+      return;
+    }
+
+    setCreatedCustomer({ value, label: label || String(value) });
+    setFormData((prev) => ({
+      ...prev,
+      customerId: value,
+      customerName: label,
+    }));
+
+    pendingCustomerRef.current = null;
+    navigate(location.pathname + location.search, {
+      replace: true,
+      state: {},
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [formOptions.loaded, location.pathname, location.search]);
+
+  // Apply the pending created item into its target row.
+  useEffect(() => {
+    const pending = pendingItemRef.current;
+    if (!pending?.item) return;
+
+    const created = pending.item;
+    const newOpt = {
+      value: created.id ?? created.value,
+      label: created.name ?? created.label ?? "",
+      rate:
+        Number(
+          created.selling_price ?? created.cost_price ?? created.rate ?? 0,
+        ) || 0,
+      description:
+        created.sales_description ??
+        created.purchase_description ??
+        created.description ??
+        "",
+      currency:
+        created.selling_currency ?? created.cost_currency ?? defaultCurrency,
+      tax: Number(created.tax ?? created.tax_rate ?? 0) || 0,
+    };
+
+    if (newOpt.value == null) {
+      pendingItemRef.current = null;
+      return;
+    }
+
+    setCreatedItems((prev) => {
+      const exists = prev.some((c) => String(c.value) === String(newOpt.value));
+      return exists ? prev : [...prev, newOpt];
+    });
+
+    const rowIndex = pending.rowIndex ?? 0;
+
+    setFormData((prev) => {
+      const items = [...prev.items];
+      const current = items[rowIndex] || {};
+      items[rowIndex] = {
+        ...current,
+        itemId: newOpt.value,
+        name: newOpt.label,
+        rate: newOpt.rate,
+        description: current.description || newOpt.description,
+        currency: newOpt.currency || prev.currency,
+        tax: newOpt.tax,
+      };
+      return { ...prev, items };
+    });
+
+    pendingItemRef.current = null;
+    navigate(location.pathname + location.search, {
+      replace: true,
+      state: {},
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [defaultCurrency, location.pathname, location.search]);
+
   const subtotal = formData.items.reduce(
     (a, i) => a + (Number(i.qty) || 0) * (Number(i.rate) || 0),
     0,
@@ -262,9 +413,7 @@ const { liveErrors, markTouched, validateAll } = useFormValidation(
   };
 
   const handleItemSelect = (index, val) => {
-    const match = (formOptions.items || []).find(
-      (it) => String(it.value) === String(val),
-    );
+    const match = itemOptions.find((it) => String(it.value) === String(val));
     setFormData((prev) => {
       const items = [...prev.items];
       items[index] = match
@@ -294,9 +443,7 @@ const { liveErrors, markTouched, validateAll } = useFormValidation(
     );
 
   const handleCustomerChange = (val) => {
-    const found = (formOptions.customers || []).find(
-      (c) => String(c.value) === String(val),
-    );
+    const found = customerOptions.find((c) => String(c.value) === String(val));
     setFormData((prev) => ({
       ...prev,
       customerId: found?.value ?? null,
@@ -304,6 +451,22 @@ const { liveErrors, markTouched, validateAll } = useFormValidation(
       currency: found?.baseCurrency || prev.currency,
       paymentTerms: found?.paymentTerms || prev.paymentTerms,
     }));
+  };
+
+  const handleCreateCustomer = () => {
+    navigate("/admin/accounts/sales/customers/new", {
+      state: { returnTo: location.pathname + location.search },
+    });
+  };
+
+  const handleCreateItem = (index) => {
+    pendingItemRef.current = { rowIndex: index };
+    navigate("/admin/accounts/items/new", {
+      state: {
+        returnTo: location.pathname + location.search,
+        returnForRowIndex: index,
+      },
+    });
   };
 
   const handleFileUpload = (e) => {
@@ -326,77 +489,77 @@ const { liveErrors, markTouched, validateAll } = useFormValidation(
   };
 
   const handleSubmit = async (e, saveStatus) => {
-  e?.preventDefault();
-  if (submitting) return;
+    e?.preventDefault();
+    if (submitting) return;
 
-  // client-side zod validation
-  const errors = validateAll();
-  const firstKey = Object.keys(errors)[0];
-  if (firstKey) {
-    showToast(errors[firstKey], "error");
-    return;
-  }
+    // client-side zod validation
+    const errors = validateAll();
+    const firstKey = Object.keys(errors)[0];
+    if (firstKey) {
+      showToast(errors[firstKey], "error");
+      return;
+    }
 
-  const payload = {
-    ...formData,
-    status: saveStatus,
-    subtotal,
-    taxTotal,
-    total: finalTotal,
-    balanceDue: finalTotal,
-    newFiles,
-    attachment_document_id: attachmentId,
+    const payload = {
+      ...formData,
+      status: saveStatus,
+      subtotal,
+      taxTotal,
+      total: finalTotal,
+      balanceDue: finalTotal,
+      newFiles,
+      attachment_document_id: attachmentId,
+    };
+
+    const result = isEdit
+      ? await dispatch(updateInvoice({ id, ...payload }))
+      : await dispatch(createInvoice(payload));
+
+    if (result.meta.requestStatus === "fulfilled") {
+      navigate("/admin/accounts/sales/invoices");
+      return;
+    }
+
+    // ✅ Map backend validation errors (Laravel-style { errors: { field: [msg] } })
+    const backendErrors =
+      result.payload?.errors ?? result.payload?.data?.errors ?? null;
+
+    if (backendErrors && typeof backendErrors === "object") {
+      const camelMap = {
+        invoice_number: "invoiceNumber",
+        order_number: "orderNumber",
+        customer_id: "customerId",
+        invoice_date: "invoiceDate",
+        due_date: "dueDate",
+        payment_terms: "paymentTerms",
+        salesperson: "salesperson",
+        subject: "subject",
+        discount: "discount",
+        adjustment: "adjustment",
+        items: "items",
+      };
+
+      Object.keys(backendErrors).forEach((k) => {
+        markTouched(camelMap[k] || k);
+      });
+
+      const firstVal = Object.values(backendErrors)[0];
+      const firstMsg =
+        (Array.isArray(firstVal) ? firstVal[0] : firstVal) ||
+        result.payload?.message ||
+        "Validation failed";
+
+      showToast(String(firstMsg), "error");
+      return;
+    }
+
+    // fallback: generic error message
+    const fallback =
+      typeof result.payload === "string"
+        ? result.payload
+        : result.payload?.message || "Save failed";
+    showToast(fallback, "error");
   };
-
-  const result = isEdit
-    ? await dispatch(updateInvoice({ id, ...payload }))
-    : await dispatch(createInvoice(payload));
-
-  if (result.meta.requestStatus === "fulfilled") {
-    navigate("/admin/accounts/sales/invoices");
-    return;
-  }
-
-  // ✅ Map backend validation errors (Laravel-style { errors: { field: [msg] } })
-  const backendErrors =
-  result.payload?.errors ?? result.payload?.data?.errors ?? null;
-
-if (backendErrors && typeof backendErrors === "object") {
-  const camelMap = {
-    invoice_number: "invoiceNumber",
-    order_number: "orderNumber",
-    customer_id: "customerId",
-    invoice_date: "invoiceDate",
-    due_date: "dueDate",
-    payment_terms: "paymentTerms",
-    salesperson: "salesperson",
-    subject: "subject",
-    discount: "discount",
-    adjustment: "adjustment",
-    items: "items",
-  };
-
-  Object.keys(backendErrors).forEach((k) => {
-    markTouched(camelMap[k] || k);
-  });
-
-  const firstVal = Object.values(backendErrors)[0];
-  const firstMsg =
-    (Array.isArray(firstVal) ? firstVal[0] : firstVal) ||
-    result.payload?.message ||
-    "Validation failed";
-
-  showToast(String(firstMsg), "error");
-  return;
-}
-
-  // fallback: generic error message
-  const fallback =
-    typeof result.payload === "string"
-      ? result.payload
-      : result.payload?.message || "Save failed";
-  showToast(fallback, "error");
-};
 
   if (isEdit && loading && !initializedRef.current) {
     return (
@@ -464,18 +627,18 @@ if (backendErrors && typeof backendErrors === "object") {
                     <SearchableSelect
                       value={formData.customerId}
                       onChange={handleCustomerChange}
-                      options={formOptions.customers}
+                      options={customerOptions}
                       placeholder="Select or add a customer…"
                     />
                   </div>
                   <button
                     type="button"
-                    onClick={() =>
-                      navigate("/admin/accounts/sales/customers/new")
-                    }
-                    className="px-4 py-2 text-xs md:text-sm font-medium text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-full hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors whitespace-nowrap"
+                    onClick={handleCreateCustomer}
+                    title="Create new customer"
+                    aria-label="Create new customer"
+                    className="inline-flex items-center justify-center px-3 py-2 text-xs md:text-sm font-medium text-white bg-green-500 hover:bg-green-600 border border-green-500 rounded-full shadow-sm hover:shadow transition-colors shrink-0"
                   >
-                    + New
+                    <UserPlus size={14} />
                   </button>
                 </div>
                 {liveErrors.customerId && (
@@ -656,8 +819,10 @@ if (backendErrors && typeof backendErrors === "object") {
                       <SearchableSelect
                         value={item.itemId ?? ""}
                         onChange={(val) => handleItemSelect(index, val)}
-                        options={formOptions.items}
+                        options={itemOptions}
                         placeholder="Select item…"
+                        onAddNew={() => handleCreateItem(index)}
+                        addNewLabel="Add new item"
                       />
                       {liveErrors[`items.${index}.itemId`] && (
                         <p className="text-[11px] text-red-600 dark:text-red-400 mt-1">

@@ -1,6 +1,6 @@
 // src/admin/pages/accounts/PaymentReceivedForm.jsx
-import React, { useState, useEffect, useMemo } from "react";
-import { useNavigate, useParams, Link } from "react-router-dom";
+import React, { useState, useEffect, useMemo, useRef } from "react";
+import { useNavigate, useParams, Link, useLocation } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import {
   createPayment,
@@ -9,7 +9,7 @@ import {
   fetchPaymentCustomers,
   fetchPaymentById,
 } from "../../../store/slices/accounts/paymentsReceivedSlice";
-import { X, Upload, Settings, ChevronRight, Loader2 } from "lucide-react";
+import { X, Upload, Settings, ChevronRight, Loader2, UserPlus } from "lucide-react";
 import { inputCls } from "../ui";
 import SearchableSelect from "../../../../components/common/SearchableSelect";
 import TransactionNumberSettingsModal from "../common/TransactionNumberSettingsModal";
@@ -78,9 +78,10 @@ const emptyBankDetails = {
 /* ---------- page ---------- */
 
 const PaymentReceivedForm = () => {
-  const navigate = useNavigate();
+    const navigate = useNavigate();
   const dispatch = useDispatch();
   const { id } = useParams();
+  const location = useLocation();
 
   const existingPayment = useSelector((s) =>
     s.paymentsReceived.payments.find((p) => p.id === id),
@@ -101,6 +102,9 @@ const PaymentReceivedForm = () => {
 
   const [isNumberSettingsOpen, setIsNumberSettingsOpen] = useState(false);
   const [invoiceRows, setInvoiceRows] = useState([]);
+
+    const [createdCustomer, setCreatedCustomer] = useState(null);
+  const pendingCustomerRef = useRef(null);
 
   const [formData, setFormData] = useState({
     customerId: "",
@@ -131,6 +135,52 @@ const PaymentReceivedForm = () => {
   useEffect(() => {
     if (id) dispatch(fetchPaymentById(id));
   }, [dispatch, id]);
+
+    // Capture + apply createdCustomer returned from the customer form.
+  useEffect(() => {
+    const created = location.state?.createdCustomer;
+    if (created) pendingCustomerRef.current = created;
+  }, [location.state?.createdCustomer]);
+
+  useEffect(() => {
+    const created = pendingCustomerRef.current;
+    if (!created) return;
+    if (optionsLoading) return; // wait until base options/customers are ready
+
+    const value = created.id ?? created.value ?? created.customer?.id;
+    const label =
+      created.displayName ??
+      created.display_name ??
+      created.name ??
+      created.customerName ??
+      created.customer?.display_name ??
+      "";
+    const email = created.email ?? created.customer?.email ?? "";
+
+    if (value == null) {
+      pendingCustomerRef.current = null;
+      return;
+    }
+
+    setCreatedCustomer({
+      value,
+      label: label || String(value),
+      email,
+    });
+    setFormData((prev) => ({
+      ...prev,
+      customerId: value,
+      customerName: label || String(value),
+      currency: created.baseCurrency || prev.currency,
+    }));
+
+    pendingCustomerRef.current = null;
+    navigate(location.pathname + location.search, {
+      replace: true,
+      state: {},
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [optionsLoading, location.pathname, location.search]);
 
   /* ---- hydrate form once we have data ---- */
   useEffect(() => {
@@ -224,15 +274,18 @@ const PaymentReceivedForm = () => {
     [formOptions.deposit_to_options],
   );
 
-  const customerOptions = useMemo(
-    () =>
-      storeCustomers.map((c) => ({
-        value: c.value,
-        label: c.label,
-        email: c.email,
-      })),
-    [storeCustomers],
-  );
+   const customerOptions = useMemo(() => {
+    const base = storeCustomers.map((c) => ({
+      value: c.value,
+      label: c.label,
+      email: c.email,
+    }));
+    if (!createdCustomer) return base;
+    const exists = base.some(
+      (c) => String(c.value) === String(createdCustomer.value),
+    );
+    return exists ? base : [...base, createdCustomer];
+  }, [storeCustomers, createdCustomer]);
 
   const currencyOptions = useMemo(
     () =>
@@ -273,7 +326,7 @@ const PaymentReceivedForm = () => {
   };
 
   /* ---- customer change ---- */
-  const handleCustomerChange = (customerId) => {
+   const handleCustomerChange = (customerId) => {
     const match = storeCustomers.find(
       (c) => String(c.value) === String(customerId),
     );
@@ -283,6 +336,12 @@ const PaymentReceivedForm = () => {
       customerName: match?.label ?? "",
       currency: match?.baseCurrency || prev.currency,
     }));
+  };
+
+  const handleCreateCustomer = () => {
+    navigate("/admin/accounts/sales/customers/new", {
+      state: { returnTo: location.pathname + location.search },
+    });
   };
 
   /* ---- invoice applied amount editing ---- */
@@ -394,13 +453,26 @@ const PaymentReceivedForm = () => {
           >
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-x-6 gap-y-5">
               <div className="lg:col-span-2 space-y-4">
-                <Field label="Customer" required>
-                  <SearchableSelect
-                    value={formData.customerId}
-                    onChange={handleCustomerChange}
-                    options={customerOptions}
-                    placeholder="Select customer…"
-                  />
+                                <Field label="Customer" required>
+                  <div className="flex gap-2">
+                    <div className="flex-1">
+                      <SearchableSelect
+                        value={formData.customerId}
+                        onChange={handleCustomerChange}
+                        options={customerOptions}
+                        placeholder="Select customer…"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleCreateCustomer}
+                      title="Create new customer"
+                      aria-label="Create new customer"
+                      className="inline-flex items-center justify-center px-3 py-2 text-xs md:text-sm font-medium text-white bg-green-500 hover:bg-green-600 border border-green-500 rounded-full shadow-sm hover:shadow transition-colors shrink-0"
+                    >
+                      <UserPlus size={14} />
+                    </button>
+                  </div>
                 </Field>
 
                 <Field label="Amount received" required>

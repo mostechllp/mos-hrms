@@ -20,10 +20,10 @@ import {
   Upload,
   Settings,
   ChevronRight,
-  Sparkles,
   Loader2,
   Paperclip,
   FileText,
+  UserPlus,
 } from "lucide-react";
 import { inputCls } from "../ui";
 import DateInput from "../../common/DateInput";
@@ -155,6 +155,13 @@ const VendorCreditForm = () => {
   const [submitError, setSubmitError] = useState(null);
   const [newAttachments, setNewAttachments] = useState([]);
   const [isNumberSettingsOpen, setIsNumberSettingsOpen] = useState(false);
+
+  /* ---- newly-created entities coming back from their forms ---- */
+  const [createdVendors, setCreatedVendors] = useState([]);
+  const [createdItems, setCreatedItems] = useState([]);
+  const pendingVendorRef = useRef(null);
+  const pendingItemRef = useRef(null);
+
   const [numberSettings, setNumberSettings] = useState({
     autoGenerate: true,
     prefix: "VC-",
@@ -291,6 +298,170 @@ const VendorCreditForm = () => {
     });
   }, [existingCredit, formOptions.items]);
 
+  /* ---- capture createdVendor / createdItem from nav state ---- */
+  useEffect(() => {
+    const created = location.state?.createdVendor;
+    if (created) pendingVendorRef.current = created;
+  }, [location.state?.createdVendor]);
+
+  useEffect(() => {
+    const created = location.state?.createdItem;
+    if (created) {
+      pendingItemRef.current = {
+        ...(pendingItemRef.current || {}),
+        item: created,
+        rowIndex:
+          typeof location.state?.returnForRowIndex === "number"
+            ? location.state.returnForRowIndex
+            : pendingItemRef.current?.rowIndex ?? 0,
+      };
+    }
+  }, [location.state?.createdItem, location.state?.returnForRowIndex]);
+
+  useEffect(() => {
+    const created = pendingVendorRef.current;
+    if (!created) return;
+    if (!formOptions.loaded) return;
+
+    const value = created.id ?? created.value ?? created.vendorId;
+    const label =
+      created.displayName ??
+      created.display_name ??
+      created.name ??
+      created.vendorName ??
+      created.companyName ??
+      "";
+
+    if (value == null) {
+      pendingVendorRef.current = null;
+      return;
+    }
+
+    setCreatedVendors((prev) => {
+      const exists = prev.some((v) => String(v.value) === String(value));
+      return exists ? prev : [...prev, { value, label: label || String(value) }];
+    });
+
+    setFormData((prev) => ({
+      ...prev,
+      vendorId: value,
+      vendor: label || String(value),
+    }));
+
+    pendingVendorRef.current = null;
+    navigate(location.pathname + location.search, {
+      replace: true,
+      state: {},
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [formOptions.loaded, location.pathname, location.search]);
+
+  useEffect(() => {
+    const pending = pendingItemRef.current;
+    if (!pending?.item) return;
+
+    const created = pending.item;
+    const newOpt = {
+      value: created.id ?? created.value,
+      label: created.name ?? created.label ?? "",
+      rate:
+        Number(
+          created.selling_price ?? created.cost_price ?? created.rate ?? 0,
+        ) || 0,
+      description:
+        created.sales_description ??
+        created.purchase_description ??
+        created.description ??
+        "",
+      account:
+        created.sales_account ??
+        created.purchase_account ??
+        created.account ??
+        "",
+    };
+
+    if (newOpt.value == null) {
+      pendingItemRef.current = null;
+      return;
+    }
+
+    setCreatedItems((prev) => {
+      const exists = prev.some((c) => String(c.value) === String(newOpt.value));
+      return exists ? prev : [...prev, newOpt];
+    });
+
+    const rowIndex = pending.rowIndex ?? 0;
+
+    recalcAndSet((prev) => {
+      const items = [...prev.items];
+      const current = items[rowIndex] || {};
+      const updated = {
+        ...current,
+        itemId: newOpt.value,
+        name: newOpt.label,
+        rate: Number(newOpt.rate) || 0,
+        description: current.description || newOpt.description,
+        account: current.account || newOpt.account,
+      };
+      updated.amount =
+        Math.max(0, Number(updated.quantity) || 0) *
+        Math.max(0, Number(updated.rate) || 0);
+      items[rowIndex] = updated;
+      return { ...prev, items };
+    });
+
+    pendingItemRef.current = null;
+    navigate(location.pathname + location.search, {
+      replace: true,
+      state: {},
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.pathname, location.search]);
+
+  /* ---- merged option lists ---- */
+  const vendorOptions = useMemo(() => {
+    const base = (formOptions.vendors || []).map((v) => ({
+      value: v.value,
+      label: v.label,
+    }));
+    if (!createdVendors.length) return base;
+    const seen = new Set(base.map((v) => String(v.value)));
+    const extras = createdVendors
+      .filter((v) => v && v.value != null && !seen.has(String(v.value)))
+      .map((v) => ({ value: v.value, label: v.label ?? v.value }));
+    return [...base, ...extras];
+  }, [formOptions.vendors, createdVendors]);
+
+  const itemOptions = useMemo(() => {
+    const base = (formOptions.items || []).map((it) =>
+      typeof it === "string"
+        ? { value: it, label: it }
+        : {
+            value: it.value ?? it.id,
+            label: it.label ?? it.name ?? "",
+            rate: Number(it.rate ?? it.selling_price ?? 0),
+            description: it.description ?? it.sales_description ?? "",
+            account: it.account ?? it.sales_account ?? "",
+          },
+    );
+
+    if (!createdItems.length) return base;
+
+    const seen = new Set(base.map((b) => String(b.value)));
+    const extras = createdItems
+      .filter((c) => c && c.value != null && !seen.has(String(c.value)))
+      .map((c) => ({
+        value: c.value ?? c.id,
+        label: c.label ?? c.name ?? "",
+        rate: Number(c.rate ?? c.cost_price ?? c.selling_price) || 0,
+        description:
+          c.sales_description ?? c.purchase_description ?? c.description ?? "",
+        account: c.sales_account ?? c.purchase_account ?? c.account ?? "",
+      }));
+
+    return [...base, ...extras];
+  }, [formOptions.items, createdItems]);
+
   const recalcAndSet = (updater) => {
     setFormData((prev) => {
       const next =
@@ -331,14 +502,29 @@ const VendorCreditForm = () => {
   }, [computedCreditNumber, numberSettings.autoGenerate, id]);
 
   const handleVendorChange = (vendorId) => {
-    const v = formOptions.vendors.find(
-      (x) => String(x.value) === String(vendorId),
-    );
+    const v = vendorOptions.find((x) => String(x.value) === String(vendorId));
     setFormData((prev) => ({
       ...prev,
       vendorId: vendorId || "",
       vendor: v?.label || "",
     }));
+  };
+
+  /* ---- create flows ---- */
+  const handleCreateVendor = () => {
+    navigate("/admin/accounts/purchases/vendors/new", {
+      state: { returnTo: location.pathname + location.search },
+    });
+  };
+
+  const handleCreateItem = (index) => {
+    pendingItemRef.current = { rowIndex: index };
+    navigate("/admin/accounts/items/new", {
+      state: {
+        returnTo: location.pathname + location.search,
+        returnForRowIndex: index,
+      },
+    });
   };
 
   const handleItemChange = (index, field, value) => {
@@ -351,7 +537,7 @@ const VendorCreditForm = () => {
             : value;
         const updated = { ...item, [field]: safeVal };
         if (field === "itemId") {
-          const preset = formOptions.items.find(
+          const preset = itemOptions.find(
             (p) => String(p.value) === String(value),
           );
           if (preset) {
@@ -373,9 +559,7 @@ const VendorCreditForm = () => {
   };
 
   const handleItemSelect = (index, val) => {
-    const match = (formOptions.items || []).find(
-      (it) => String(it.value) === String(val),
-    );
+    const match = itemOptions.find((it) => String(it.value) === String(val));
     recalcAndSet((prev) => {
       const next = prev.items.map((item, idx) => {
         if (idx !== index) return item;
@@ -483,7 +667,7 @@ const VendorCreditForm = () => {
             "000001",
           restartFiscalYear: Boolean(
             storeNumberSettings.restart_fiscal_year ??
-            storeNumberSettings.restartFiscalYear,
+              storeNumberSettings.restartFiscalYear,
           ),
         });
       }
@@ -507,7 +691,11 @@ const VendorCreditForm = () => {
       setSubmitError("Please add at least one line item.");
       return;
     }
-    if (validItems.some((i) => Number(i.quantity) <= 0 || Number(i.rate) < 0)) {
+    if (
+      validItems.some(
+        (i) => Number(i.quantity) <= 0 || Number(i.rate) < 0,
+      )
+    ) {
       setSubmitError("Each line item must have quantity > 0 and rate >= 0.");
       return;
     }
@@ -591,17 +779,6 @@ const VendorCreditForm = () => {
         </button>
       </div>
 
-      {/* ---- Prefill banner ---- */}
-      <div className="mb-4 flex items-start gap-2.5 px-4 py-2.5 rounded-xl bg-green-50 dark:bg-green-900/20 border border-green-200/80 dark:border-green-800/60 text-xs md:text-[12.5px] text-gray-700 dark:text-gray-300">
-        <Sparkles
-          size={14}
-          className="text-green-600 dark:text-green-400 mt-0.5 shrink-0"
-        />
-        <p className="leading-relaxed">
-          Applying a vendor credit reduces the amount owed on your bills.
-        </p>
-      </div>
-
       {detailLoading && id && !existingCredit ? (
         <div className="flex items-center justify-center py-16 text-sm text-gray-500 gap-2">
           <Loader2 size={16} className="animate-spin" /> Loading vendor credit…
@@ -632,16 +809,30 @@ const VendorCreditForm = () => {
           >
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-x-5 gap-y-4">
               <Field label="Vendor" required className="lg:col-span-3">
-                <SearchableSelect
-                  value={formData.vendorId}
-                  onChange={handleVendorChange}
-                  options={formOptions.vendors}
-                  placeholder={
-                    optionsLoading ? "Loading vendors…" : "Select a vendor…"
-                  }
-                  loading={optionsLoading}
-                  disabled={isClosed}
-                />
+                <div className="flex gap-2">
+                  <div className="flex-1">
+                    <SearchableSelect
+                      value={formData.vendorId}
+                      onChange={handleVendorChange}
+                      options={vendorOptions}
+                      placeholder={
+                        optionsLoading ? "Loading vendors…" : "Select a vendor…"
+                      }
+                      loading={optionsLoading}
+                      disabled={isClosed}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleCreateVendor}
+                    title="Create new vendor"
+                    aria-label="Create new vendor"
+                    disabled={isClosed}
+                    className="inline-flex items-center justify-center px-3 py-2 text-xs md:text-sm font-medium text-white bg-green-500 hover:bg-green-600 border border-green-500 rounded-full shadow-sm hover:shadow transition-colors shrink-0 disabled:opacity-50"
+                  >
+                    <UserPlus size={14} />
+                  </button>
+                </div>
               </Field>
 
               <Field label="Credit note #" required>
@@ -755,9 +946,11 @@ const VendorCreditForm = () => {
                         <SearchableSelect
                           value={item.itemId ?? ""}
                           onChange={(val) => handleItemSelect(index, val)}
-                          options={formOptions.items}
+                          options={itemOptions}
                           placeholder="Select item…"
                           disabled={isClosed}
+                          onAddNew={() => handleCreateItem(index)}
+                          addNewLabel="Add new item"
                         />
                         <input
                           type="text"
@@ -1121,8 +1314,8 @@ const VendorCreditForm = () => {
         title="Configure Credit Note Number Preferences"
         initialData={numberSettings}
         onSave={async (data) => {
-          setNumberSettings(data);
           try {
+            // 1) Save settings
             await dispatch(
               updateVendorCreditNumberSettings({
                 auto_generate: data.autoGenerate,
@@ -1131,19 +1324,53 @@ const VendorCreditForm = () => {
                 restart_fiscal_year: data.restartFiscalYear,
               }),
             ).unwrap();
+
+            // 2) Refetch to get the authoritative next_number/prefix
+            let fresh = null;
+            try {
+              fresh = await dispatch(fetchVendorCreditNumberSettings()).unwrap();
+            } catch {
+              /* fall through to the local payload */
+            }
+
+            // 3) Also refresh form options
             dispatch(fetchVendorCreditFormOptions());
+
+            // 4) Apply the resolved values to local state + field
+            const resolved = fresh || {
+              auto_generate: data.autoGenerate,
+              prefix: data.prefix,
+              next_number: data.nextNumber,
+              restart_fiscal_year: data.restartFiscalYear,
+            };
+            const nextSettings = {
+              autoGenerate:
+                resolved.auto_generate ?? resolved.autoGenerate ?? true,
+              prefix: resolved.prefix ?? "VC-",
+              nextNumber:
+                resolved.next_number ?? resolved.nextNumber ?? "000001",
+              restartFiscalYear: Boolean(
+                resolved.restart_fiscal_year ?? resolved.restartFiscalYear,
+              ),
+            };
+            setNumberSettings(nextSettings);
+
+            if (nextSettings.autoGenerate) {
+              setField(
+                "creditNoteNumber",
+                `${nextSettings.prefix || ""}${nextSettings.nextNumber || ""}`.trim(),
+              );
+            } else {
+              setField("creditNoteNumber", "");
+            }
           } catch (err) {
             setSubmitError(
               typeof err === "string"
                 ? err
                 : err?.message || "Failed to update number settings.",
             );
-          }
-          if (data.autoGenerate) {
-            const generated = `${data.prefix || ""}${data.nextNumber || ""}`;
-            setField("creditNoteNumber", generated);
-          } else {
-            setField("creditNoteNumber", "");
+          } finally {
+            setIsNumberSettingsOpen(false);
           }
         }}
       />
