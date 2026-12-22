@@ -125,7 +125,7 @@ function AddPayroll() {
     {
       id: 1,
       type: "",
-      currency: "INR",
+      currency: "AED",
       amount: "0",
       is_statutory: "no",
     },
@@ -534,7 +534,7 @@ function AddPayroll() {
           manual_deductions_details: deductions.map((d) => ({
             type: d.type,
             amount: parseFloat(d.amount) || 0,
-            currency: d.currency || "INR",
+            currency: d.currency || "AED",
             is_statutory: d.is_statutory || "no",
           })),
           leave_deductions_details: leaveDeductions,
@@ -1024,7 +1024,7 @@ function AddPayroll() {
           manual_deductions_details: deductions.map((d) => ({
             type: d.type,
             amount: parseFloat(d.amount) || 0,
-            currency: d.currency || "INR",
+            currency: d.currency || "AED",
             is_statutory: d.is_statutory || "no",
           })),
           leave_deductions_details: leaveDeductions,
@@ -1194,7 +1194,7 @@ function AddPayroll() {
       {
         id: newId,
         type: "",
-        currency: "INR",
+        currency: "AED",
         amount: "",
         is_statutory: "no",
       },

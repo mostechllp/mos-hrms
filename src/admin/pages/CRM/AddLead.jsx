@@ -61,7 +61,7 @@ const emptyForm = {
   address: "",
   city: "",
   state: "",
-  country: "India",
+  country: "United Arab Emirates",
   postalCode: "",
   assignedSalespersonId: "",
   salesTeam: "",
@@ -554,7 +554,6 @@ const AddLead = () => {
                 const digitsOnly = e.target.value.replace(/\D/g, "").slice(0, 10);
                 update("primaryPhone", digitsOnly);
               }}
-              placeholder="9876543210"
             />
           </Field>
                     <Field label="Alternate Phone">
@@ -566,7 +565,6 @@ const AddLead = () => {
                 const digitsOnly = e.target.value.replace(/\D/g, "").slice(0, 10);
                 update("alternatePhone", digitsOnly);
               }}
-              placeholder="9876543210"
             />
           </Field>
 

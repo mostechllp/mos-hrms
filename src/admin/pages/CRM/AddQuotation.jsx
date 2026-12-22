@@ -28,7 +28,7 @@ import {
 // Helpers
 // ------------------------------------------------------------
 
-const formatCurrency = (n, currency = "INR") => {
+const formatCurrency = (n, currency = "AED") => {
   const symbol =
     currency === "INR" ? "₹" : currency === "USD" ? "$" : currency === "AED" ? "AED " : currency === "EUR" ? "€" : currency === "GBP" ? "£" : currency === "SGD" ? "S$" : "";
   return `${symbol}${Number(n || 0).toLocaleString(undefined, {
@@ -62,7 +62,7 @@ const emptyForm = () => ({
   number: "Auto-generated",
   quotationDate: todayISO(),
   validUntil: thirtyDaysFromNowISO(),
-  currency: "INR",
+  currency: "AED",
   paymentTerms: "Net 30",
   deliveryTimeline: "",
   notes: "",
@@ -178,7 +178,7 @@ const AddQuotation = () => {
       number: q.quotationNumber || "Auto-generated",
       quotationDate: q.quotationDate || todayISO(),
       validUntil: q.validUntil || thirtyDaysFromNowISO(),
-      currency: q.currency || "INR",
+      currency: q.currency || "AED",
       paymentTerms: q.paymentTerms || "Net 30",
       deliveryTimeline: q.deliveryTimeline || "",
       notes: q.notes || "",
@@ -212,7 +212,7 @@ const AddQuotation = () => {
     [options.leads],
   );
 
-  const currencyOptions = options.currencies || ["INR", "USD", "AED", "GBP"];
+  const currencyOptions = options.currencies || ["AED", "INR", "USD", "GBP"];
   const paymentTermOptions = options.payment_terms || ["Net 30"];
   const discountTypeOptions = options.discount_types || ["percent", "fixed"];
 

@@ -35,6 +35,9 @@ const OfferLetterPreview = () => {
   const dispatch = useDispatch();
 
   const onboarding = useSelector((state) => state.onboarding);
+  const regional = useSelector((state) => state.settings?.regional);
+const currency = regional?.currency || "AED";
+const locale = regional?.locale || "en-US";
   const employeeDetails = onboarding?.employeeDetails || {};
   const offerLetter = onboarding?.offerLetter || {};
 
@@ -79,83 +82,55 @@ const OfferLetterPreview = () => {
   };
 
   const formatMoney = (val) => {
-    if (val === undefined || val === null || val === "") return "0";
-    const n = Number(val);
-    if (isNaN(n)) return "0";
-    return n.toLocaleString("en-IN", {
+  if (val === undefined || val === null || val === "") return "0";
+  const n = Number(val);
+  if (isNaN(n)) return "0";
+  try {
+    return n.toLocaleString(locale, {
       minimumFractionDigits: 0,
-      maximumFractionDigits: 0,
+      maximumFractionDigits: 2,
     });
-  };
+  } catch {
+    return String(n);
+  }
+};
 
-  const numberToWords = (num) => {
-    const n = Number(num);
-    if (isNaN(n)) return "";
-    const a = [
-      "",
-      "One",
-      "Two",
-      "Three",
-      "Four",
-      "Five",
-      "Six",
-      "Seven",
-      "Eight",
-      "Nine",
-      "Ten",
-      "Eleven",
-      "Twelve",
-      "Thirteen",
-      "Fourteen",
-      "Fifteen",
-      "Sixteen",
-      "Seventeen",
-      "Eighteen",
-      "Nineteen",
-    ];
-    const b = [
-      "",
-      "",
-      "Twenty",
-      "Thirty",
-      "Forty",
-      "Fifty",
-      "Sixty",
-      "Seventy",
-      "Eighty",
-      "Ninety",
-    ];
-    const inWords = (x) => {
-      if (x < 20) return a[x];
-      if (x < 100)
-        return b[Math.floor(x / 10)] + (x % 10 ? " " + a[x % 10] : "");
-      if (x < 1000)
-        return (
-          a[Math.floor(x / 100)] +
-          " Hundred" +
-          (x % 100 ? " " + inWords(x % 100) : "")
-        );
+const numberToWords = (num) => {
+  const n = Number(num);
+  if (isNaN(n)) return "";
+
+  // Lakh/Crore grouping only for South Asian currencies
+  const indianSystem = ["INR", "NPR", "PKR", "BDT", "LKR"].includes(currency);
+
+  const a = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight",
+    "Nine", "Ten", "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen",
+    "Sixteen", "Seventeen", "Eighteen", "Nineteen"];
+  const b = ["", "", "Twenty", "Thirty", "Forty", "Fifty", "Sixty", "Seventy",
+    "Eighty", "Ninety"];
+
+  const inWords = (x) => {
+    if (x < 20) return a[x];
+    if (x < 100) return b[Math.floor(x / 10)] + (x % 10 ? " " + a[x % 10] : "");
+    if (x < 1000)
+      return a[Math.floor(x / 100)] + " Hundred" + (x % 100 ? " " + inWords(x % 100) : "");
+
+    if (indianSystem) {
       if (x < 100000)
-        return (
-          inWords(Math.floor(x / 1000)) +
-          " Thousand" +
-          (x % 1000 ? " " + inWords(x % 1000) : "")
-        );
+        return inWords(Math.floor(x / 1000)) + " Thousand" + (x % 1000 ? " " + inWords(x % 1000) : "");
       if (x < 10000000)
-        return (
-          inWords(Math.floor(x / 100000)) +
-          " Lakh" +
-          (x % 100000 ? " " + inWords(x % 100000) : "")
-        );
-      return (
-        inWords(Math.floor(x / 10000000)) +
-        " Crore" +
-        (x % 10000000 ? " " + inWords(x % 10000000) : "")
-      );
-    };
-    return inWords(Math.round(n));
+        return inWords(Math.floor(x / 100000)) + " Lakh" + (x % 100000 ? " " + inWords(x % 100000) : "");
+      return inWords(Math.floor(x / 10000000)) + " Crore" + (x % 10000000 ? " " + inWords(x % 10000000) : "");
+    }
+
+    if (x < 1000000)
+      return inWords(Math.floor(x / 1000)) + " Thousand" + (x % 1000 ? " " + inWords(x % 1000) : "");
+    if (x < 1000000000)
+      return inWords(Math.floor(x / 1000000)) + " Million" + (x % 1000000 ? " " + inWords(x % 1000000) : "");
+    return inWords(Math.floor(x / 1000000000)) + " Billion" + (x % 1000000000 ? " " + inWords(x % 1000000000) : "");
   };
 
+  return inWords(Math.round(n));
+};
   // ── Generate the FULL multi-page offer letter content ──
   const generateContent = ({
     empName,
@@ -195,9 +170,9 @@ Welcome to Mostech Business Solutions (MOS)!
 
 It was a pleasure meeting you and discussing the opportunity to join our organization. Based on our discussions, we are pleased to offer you the position of ${title} at Mostech Business Solutions.
 
-We are pleased to offer you a ${cycle} salary of INR ${formatMoney(
+We are pleased to offer you a ${cycle} salary of ${currency} ${formatMoney(
       total,
-    )} (Rupees ${totalWords} only), equivalent to INR ${formatMoney(
+    )} (${currency} ${totalWords} only), equivalent to ${currency} ${formatMoney(
       annualSalary,
     )} per annum. This offer is effective from ${joinDateLong}, which will be your joining date.
 
@@ -205,9 +180,11 @@ Your employment will initially be on a probation period of three (3) months. Dur
 
 ## Salary Structure
 
-- Basic Salary: INR ${formatMoney(basic)}
-- Housing and Other Allowances: INR ${formatMoney(other)}
-- Total ${cycle.charAt(0).toUpperCase() + cycle.slice(1)} Salary: INR ${formatMoney(
+## Salary Structure
+
+- Basic Salary: ${currency} ${formatMoney(basic)}
+- Housing and Other Allowances: ${currency} ${formatMoney(other)}
+- Total ${cycle.charAt(0).toUpperCase() + cycle.slice(1)} Salary: ${currency} ${formatMoney(
       total,
     )}
 
@@ -494,7 +471,7 @@ ANNEXURES
       });
     setContent(initialContent);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [employeeDetails, offerLetter.content]);
+  }, [employeeDetails, offerLetter.content, currency, locale]);
 
   const handleNext = () => {
     dispatch(updateOfferLetter({ content, template, generated: true }));
@@ -826,6 +803,25 @@ ANNEXURES
               <option value="standard">Standard MOS (Multi-page)</option>
               <option value="modern">Modern</option>
             </select>
+            <button
+  onClick={() =>
+    setContent(
+      generateContent({
+        empName: fullName,
+        designation: jobTitle,
+        joiningDate: employeeDetails.joiningDate,
+        basicSalary: employeeDetails.basicSalary,
+        otherAllowance: employeeDetails.otherAllowance,
+        totalSalary: employeeDetails.totalMonthlySalary,
+        paymentCycle: employeeDetails.paymentCycle,
+        department: employeeDetails.department,
+      }),
+    )
+  }
+  className="w-full px-4 py-2 text-xs font-semibold rounded-xl bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 hover:border-green-500"
+>
+  Regenerate with current currency
+</button>
           </div>
         </div>
 

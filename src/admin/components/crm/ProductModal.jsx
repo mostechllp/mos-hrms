@@ -1,7 +1,8 @@
 // src/admin/components/crm/ProductModal.jsx
 import { useEffect, useState } from "react";
 import { X, Save, Loader, Package, Layers } from "lucide-react";
-import { useDispatch } from "react-redux";
+import { useDispatch, useSelector } from "react-redux";
+import { CURRENCIES } from "../../utils/currency";
 import { showToast } from "../../../components/common/Toast";
 import SearchableSelect from "../../../components/common/SearchableSelect";
 import { createProductCategory } from "../../store/slices/productSlice";
@@ -30,7 +31,7 @@ const ProductModal = ({
   categoriesLoading = false,
   types = ["Product", "Service"],
   units = ["Unit"],
-  currencies = ["INR", "USD", "AED", "GBP"],
+  currencies,
   statuses = ["Active", "Inactive"],
   onSubmit,
   submitting: submittingProp = false,
@@ -38,6 +39,23 @@ const ProductModal = ({
   onCategoryCreated = null, // 👈 optional: parent can refetch form-options
 }) => {
   const dispatch = useDispatch();
+
+  const regional = useSelector((s) => s.settings?.regional);
+const defaultCurrency = regional?.currency || "AED";
+
+// Default first, then the parent's list (or the full list), then the product's own
+// currency, so an existing product never shows a blank or wrong value
+const currencyChoices = [
+  ...new Set(
+    [
+      defaultCurrency,
+      ...(currencies?.length ? currencies : CURRENCIES),
+      product?.currency,
+    ].filter(Boolean),
+  ),
+];
+
+
   const isEdit = Boolean(product?.id);
 
   const [form, setForm] = useState({
@@ -49,7 +67,7 @@ const ProductModal = ({
     description: "",
     unit: units[0] || "Unit",
     defaultPrice: "",
-    currency: currencies[0] || "INR",
+    currency: defaultCurrency,
     taxRate: "18",
     status: statuses[0] || "Active",
     notes: "",
@@ -62,6 +80,7 @@ const ProductModal = ({
   const [newCategory, setNewCategory] = useState("");
   const [savingCategory, setSavingCategory] = useState(false);
 
+  
   // Hydrate form on open / product change
   useEffect(() => {
     if (!isOpen) return;
@@ -82,7 +101,7 @@ const ProductModal = ({
         description: product.description || "",
         unit: product.unit || units[0] || "Unit",
         defaultPrice: product.defaultPrice ?? "",
-        currency: product.currency || currencies[0] || "INR",
+        currency: product.currency || defaultCurrency,
         taxRate: product.taxRate ?? "18",
         status: product.status || statuses[0] || "Active",
         notes: product.notes || "",
@@ -98,7 +117,7 @@ const ProductModal = ({
         description: "",
         unit: units[0] || "Unit",
         defaultPrice: "",
-        currency: currencies[0] || "INR",
+        currency: defaultCurrency,
         taxRate: "18",
         status: statuses[0] || "Active",
         notes: "",
@@ -143,7 +162,7 @@ const ProductModal = ({
   // ------------------------------------------------------------
   const typeSelectOptions = types.map((t) => ({ value: t, label: t }));
   const unitSelectOptions = units.map((u) => ({ value: u, label: u }));
-  const currencySelectOptions = currencies.map((c) => ({ value: c, label: c }));
+  const currencySelectOptions = currencyChoices.map((c) => ({ value: c, label: c }));
   const categorySelectOptions = categories.map((c) => ({
     value: String(c.id), // 👈 select by id
     label: c.name || `Category #${c.id}`,
@@ -402,7 +421,7 @@ const ProductModal = ({
                 clearable={false}
               />
             </Field>
-            <Field label="Default Price">
+            <Field label={`Default Price (${form.currency})`}>
               <input
                 type="number"
                 min="0"

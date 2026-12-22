@@ -27,6 +27,7 @@ import { inputCls } from "../ui";
 import SearchableSelect from "../../../../components/common/SearchableSelect";
 import DateInput from "../../common/DateInput";
 import TransactionNumberSettingsModal from "../common/TransactionNumberSettingsModal";
+import { useDefaultCurrency } from "../../../hooks/useDefaultCurrency";
 
 const toOptions = (arr = []) =>
   (arr || []).map((v) => (typeof v === "string" ? { value: v, label: v } : v));
@@ -93,7 +94,7 @@ const SummaryRow = ({ label, value }) => (
   </div>
 );
 
-const emptyItem = (defaultCurrency = "INR") => ({
+const emptyItem = (defaultCurrency = "") => ({
   id: `item-${Date.now()}-${Math.random().toString(36).slice(2)}`,
   itemId: null,
   name: "",
@@ -149,13 +150,19 @@ const BillForm = () => {
     accountsPayable = [],
     paymentTerms = [],
     taxTypes = ["TDS", "TCS"],
-    currencies = ["INR"],
     nextBillNumber = "",
-    defaultCurrency = "INR",
     defaultAccountsPayable = "Accounts Payable",
     defaultPaymentTerms = "Due on Receipt",
     loaded: optionsLoaded = false,
   } = formOptions || {};
+
+  const { currencies: currencyOptions, defaultCurrency } = useDefaultCurrency(
+  formOptions?.currencies,
+  [
+    existingBill?.currency,
+    ...(existingBill?.items || []).map((i) => i.currency),
+  ],
+);
 
   const [isNumberSettingsOpen, setIsNumberSettingsOpen] = useState(false);
   const [localError, setLocalError] = useState(null);
@@ -531,12 +538,6 @@ const BillForm = () => {
     return [...base, ...extras];
   }, [itemCatalog, createdItems, defaultCurrency]);
 
-  const currencyOptions = useMemo(() => {
-    const raw = Array.isArray(currencies) ? currencies : [];
-    if (!raw.length)
-      return [{ value: defaultCurrency, label: defaultCurrency }];
-    return raw.map((c) => (typeof c === "string" ? { value: c, label: c } : c));
-  }, [currencies, defaultCurrency]);
 
   const selectedVendorValue = useMemo(() => {
     if (formData.vendorId != null) return formData.vendorId;
@@ -1285,7 +1286,7 @@ const BillForm = () => {
                     Total
                   </span>
                   <span className="text-lg font-bold text-gray-800 dark:text-gray-50 tabular-nums">
-                    {formData.currency || "INR"} {formData.total.toFixed(2)}
+                    {formData.currency || defaultCurrency} {formData.total.toFixed(2)}
                   </span>
                 </div>
               </div>

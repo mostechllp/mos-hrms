@@ -25,6 +25,7 @@ import SearchableSelect from "../../../../components/common/SearchableSelect";
 import DateInput from "../../common/DateInput";
 import TransactionNumberSettingsModal from "../common/TransactionNumberSettingsModal";
 import { showToast } from "../../../components/common/Toast";
+import { useDefaultCurrency } from "../../../hooks/useDefaultCurrency";
 
 /* ---------- helpers ---------- */
 
@@ -44,7 +45,7 @@ const getTaxLabel = (currency) => {
   }
 };
 
-const emptyItem = (currency = "INR", account = "") => ({
+const emptyItem = (currency = "", account = "") => ({
   id: `item-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
   itemId: null,
   name: "",
@@ -116,6 +117,14 @@ const CreditNoteForm = () => {
   const optionsLoading = useSelector((s) => s.creditNotes.optionsLoading);
   const error = useSelector((s) => s.creditNotes.error);
 
+  const { currencies: currencyOptions, defaultCurrency } = useDefaultCurrency(
+  formOptions.currencies,
+  [
+    selectedNote?.currency,
+    ...(selectedNote?.items || []).map((i) => i.currency),
+  ],
+);
+
   const [isNumberSettingsOpen, setIsNumberSettingsOpen] = useState(false);
 
   /* ---- newly-created entities coming back from their forms ---- */
@@ -131,7 +140,7 @@ const CreditNoteForm = () => {
     date: new Date().toISOString().split("T")[0],
     reference: "",
     status: "Draft",
-    currency: "INR",
+    currency: defaultCurrency,
     subject: "",
     salesperson: "",
     notes: "",
@@ -139,7 +148,7 @@ const CreditNoteForm = () => {
     discount: 0,
     discountType: "percentage",
     adjustment: 0,
-    items: [emptyItem("INR", "")],
+    items: [emptyItem(defaultCurrency, "")],
   });
 
   /* ---- load options, customers, number prefs ---- */
@@ -164,7 +173,7 @@ const CreditNoteForm = () => {
         date: selectedNote.date || new Date().toISOString().split("T")[0],
         reference: selectedNote.reference || "",
         status: selectedNote.status || "Draft",
-        currency: selectedNote.currency || "INR",
+        currency: selectedNote.currency || defaultCurrency,
         subject: selectedNote.subject || "",
         salesperson: selectedNote.salesperson || "",
         notes: selectedNote.notes || "",
@@ -182,7 +191,7 @@ const CreditNoteForm = () => {
                 account: it.account || "",
                 qty: Number(it.qty) || 1,
                 rate: Number(it.rate) || 0,
-                currency: it.currency || "INR",
+                currency: it.currency || defaultCurrency,
                 tax: Number(it.tax) || 0,
               }))
             : [emptyItem()],
@@ -199,7 +208,6 @@ const CreditNoteForm = () => {
       formOptions.accounts?.[0]?.value ??
       formOptions.accounts?.[0] ??
       "";
-    const defaultCurrency = d.currency ?? formOptions.default_currency ?? "INR";
 
     setFormData((prev) => ({
       ...prev,
@@ -383,11 +391,6 @@ const CreditNoteForm = () => {
     return exists ? base : [...base, createdCustomer];
   }, [formOptions.customers, createdCustomer]);
 
-  const currencyOptions = useMemo(
-    () =>
-      (formOptions.currencies || ["INR"]).map((c) => ({ value: c, label: c })),
-    [formOptions.currencies],
-  );
 
   const accountOptions = useMemo(
     () =>

@@ -10,6 +10,7 @@ import {
   clearSelectedAccount,
 } from "../../../store/slices/accounts/bankingSlice";
 import { X, HelpCircle, ChevronRight, Loader2, Info } from "lucide-react";
+import { CURRENCIES } from "../../../utils/currency";
 
 const inputCls =
   "w-full px-3 py-2 text-[13px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-slate-400 focus:border-slate-300 transition";
@@ -64,11 +65,14 @@ const AddBankForm = () => {
 
   const [localError, setLocalError] = useState(null);
 
+    const defaultCurrency =
+  useSelector((s) => s.settings?.regional?.currency) || "AED";
+
   const [formData, setFormData] = useState({
     accountType: "Bank",
     accountName: "",
     accountCode: "",
-    currency: "INR",
+    currency: defaultCurrency,  
     accountNumber: "",
     bankName: "",
     ifsc: "",
@@ -76,6 +80,20 @@ const AddBankForm = () => {
     description: "",
     makePrimary: false,
   });
+
+
+
+const currencyName = (code) => {
+  try {
+    return new Intl.DisplayNames(["en"], { type: "currency" }).of(code);
+  } catch {
+    return code;
+  }
+};
+
+const currencyChoices = [
+  ...new Set([defaultCurrency, selectedAccount?.currency, ...CURRENCIES].filter(Boolean)),
+];
 
   /* ---- load for edit ---- */
   useEffect(() => {
@@ -92,7 +110,7 @@ const AddBankForm = () => {
       accountType: selectedAccount.accountType || "Bank",
       accountName: selectedAccount.name || "",
       accountCode: selectedAccount.accountCode || "",
-      currency: selectedAccount.currency || "INR",
+      currency: selectedAccount.currency || defaultCurrency,
       accountNumber: selectedAccount.accountNumber || "",
       bankName: selectedAccount.bankName || "",
       ifsc: selectedAccount.ifsc || "",
@@ -259,12 +277,9 @@ const AddBankForm = () => {
                     value={formData.currency}
                     onChange={(e) => setField("currency", e.target.value)}
                   >
-                    <option value="INR">INR — Indian Rupee</option>
-                    <option value="USD">USD — US Dollar</option>
-                    <option value="EUR">EUR — Euro</option>
-                    <option value="GBP">GBP — British Pound</option>
-                    <option value="AED">AED — UAE Dirham</option>
-                    <option value="SAR">SAR — Saudi Riyal</option>
+                    {currencyChoices.map((c) => (
+  <option key={c} value={c}>{c} — {currencyName(c)}</option>
+))}
                   </select>
                 </Field>
 
