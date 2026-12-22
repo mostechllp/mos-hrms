@@ -1,7 +1,7 @@
 // settingsSlice.js - Updated version
 import { createSlice, createAsyncThunk } from "@reduxjs/toolkit";
 import apiClient from "../../../utils/apiClient";
-import { DEFAULT_REGIONAL } from "../../utils/currency";
+import { COUNTRIES, DEFAULT_REGIONAL } from "../../utils/currency";
 
 export const updateProfile = createAsyncThunk(
   "settings/updateProfile",
@@ -273,22 +273,49 @@ const loadRegional = () => {
   }
 };
 
-// IMPORTANT: GET must be readable by employees too, so don't put it under /admin
+// GET returns country as a NAME, POST returns a CODE. Handle both.
+const toRegional = (d) => {
+  const raw = d.country;
+  const code =
+    d.countries?.find((c) => c.code === raw || c.name === raw)?.code ||
+    COUNTRIES.find((c) => c.code === raw || c.name === raw)?.code ||
+    (/^[A-Z]{2}$/.test(raw || "") ? raw : DEFAULT_REGIONAL.country);
+
+  return {
+    country: code,
+    currency: d.default_currency || d.currency || DEFAULT_REGIONAL.currency,
+    locale: COUNTRIES.find((c) => c.code === code)?.locale || `en-${code}`,
+  };
+};
+
+// Only keep fields that are actually present (POST has no lists)
+const toMeta = (d) => {
+  const meta = {};
+  [
+    "countries",
+    "currencies",
+    "previous_currency",
+    "last_exchange_rate",
+    "rate_source",
+    "currency_updated_at",
+  ].forEach((k) => {
+    if (d[k] !== undefined) meta[k] = d[k];
+  });
+  return meta;
+};
+
 export const fetchRegionalSettings = createAsyncThunk(
   "settings/fetchRegional",
   async (_, { rejectWithValue }) => {
     try {
       const res = await apiClient.get("/settings/regional");
       const d = res.data.data || res.data;
-      const value = {
-        country: d.country || DEFAULT_REGIONAL.country,
-        currency: d.currency || DEFAULT_REGIONAL.currency,
-        locale: d.locale || DEFAULT_REGIONAL.locale,
-      };
-      localStorage.setItem(REGIONAL_KEY, JSON.stringify(value));
-      return value;
+      const regional = toRegional(d);
+      localStorage.setItem(REGIONAL_KEY, JSON.stringify(regional));
+      return { regional, meta: toMeta(d) };
     } catch (error) {
-      if (error.response?.status === 404) return loadRegional();
+      if (error.response?.status === 404)
+        return { regional: loadRegional(), meta: null };
       return rejectWithValue(
         error.response?.data?.message || "Failed to fetch regional settings",
       );
@@ -298,11 +325,13 @@ export const fetchRegionalSettings = createAsyncThunk(
 
 export const saveRegionalSettings = createAsyncThunk(
   "settings/saveRegional",
-  async (regional, { rejectWithValue }) => {
+  async (payload, { rejectWithValue }) => {
     try {
-      await apiClient.post("/admin/settings/regional", regional);
+      const res = await apiClient.post("/admin/settings/regional", payload);
+      const d = res.data.data || res.data;
+      const regional = toRegional(d);
       localStorage.setItem(REGIONAL_KEY, JSON.stringify(regional));
-      return regional;
+      return { regional, meta: toMeta(d), conversion: d.conversion || null };
     } catch (error) {
       return rejectWithValue(
         error.response?.data?.message || "Failed to save regional settings",
@@ -321,6 +350,7 @@ const initialState = {
   updateSuccess: false,
   workingHoursSuccess: false,
   regional: loadRegional(),
+  regionalMeta: null,
   regionalSaving: false,
 };
 
@@ -422,7 +452,8 @@ const settingsSlice = createSlice({
       })
 
       .addCase(fetchRegionalSettings.fulfilled, (state, action) => {
-        state.regional = action.payload;
+        state.regional = action.payload.regional;
+        if (action.payload.meta) state.regionalMeta = action.payload.meta;
       })
       .addCase(saveRegionalSettings.pending, (state) => {
         state.regionalSaving = true;
@@ -430,7 +461,8 @@ const settingsSlice = createSlice({
       })
       .addCase(saveRegionalSettings.fulfilled, (state, action) => {
         state.regionalSaving = false;
-        state.regional = action.payload;
+        state.regional = action.payload.regional;
+        state.regionalMeta = { ...state.regionalMeta, ...action.payload.meta };
       })
       .addCase(saveRegionalSettings.rejected, (state, action) => {
         state.regionalSaving = false;

@@ -81,7 +81,7 @@ const emptyForm = () => ({
   description: "",
 
   estimatedValue: "",
-  currency: "INR",
+  currency: "AED",
   stage: "New",
   probability: "20",
   expectedClose: "",
@@ -170,7 +170,7 @@ useEffect(() => {
       productNames: o.productNames || [],
       description: o.description || "",
       estimatedValue: String(o.estimatedValue || ""),
-      currency: o.currency || "INR",
+      currency: o.currency || "AED",
       stage: o.stage || "New",
       probability: String(o.probability ?? ""),
       expectedClose: o.expectedClose || "",

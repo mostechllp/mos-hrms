@@ -1,5 +1,5 @@
 // src/admin/pages/CRM/AddCustomer.jsx
-import { useEffect, useState } from "react";
+import { useEffect, useState, useMemo } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import { ArrowLeft, Save, UserPlus, Briefcase, X, Loader } from "lucide-react";
@@ -13,6 +13,44 @@ import {
   updateCustomer,
   fromCustomerApi,
 } from "../../store/slices/customerSlice";
+
+// Country-specific configuration.
+// Add more countries here as needed.
+const COUNTRY_CONFIG = {
+  UAE: {
+    taxLabel: "TRN / VAT No.",
+    taxPlaceholder: "e.g. 100123456700003",
+    stateLabel: "Emirate",
+    statePlaceholder: "Select emirate...",
+    states: [
+      "Abu Dhabi",
+      "Dubai",
+      "Sharjah",
+      "Ajman",
+      "Umm Al Quwain",
+      "Ras Al Khaimah",
+      "Fujairah",
+    ],
+  },
+  India: {
+    taxLabel: "Tax / GST No.",
+    taxPlaceholder: "e.g. 22AAAAA0000A1Z5",
+    stateLabel: "State",
+    statePlaceholder: "Select state...",
+    states: null, // fall back to API-provided states
+  },
+  // Default fallback for any other country
+  __default: {
+    taxLabel: "Tax / VAT No.",
+    taxPlaceholder: "",
+    stateLabel: "State / Region",
+    statePlaceholder: "Select state...",
+    states: null,
+  },
+};
+
+const getCountryConfig = (country) =>
+  COUNTRY_CONFIG[country] || COUNTRY_CONFIG.__default;
 
 const emptyForm = {
   customerId: "",
@@ -29,7 +67,7 @@ const emptyForm = {
   shippingAddress: "",
   city: "",
   state: "",
-  country: "India",
+  country: "UAE",
   postalCode: "",
   contactName: "",
   contactDesignation: "",
@@ -111,12 +149,41 @@ const AddCustomer = () => {
           mapped.creditLimit !== "" && mapped.creditLimit != null
             ? String(mapped.creditLimit)
             : "0",
+        country: mapped.country || "UAE",
       });
     }
   }, [isEdit, currentCustomer]);
 
   const update = (field, value) =>
     setForm((prev) => ({ ...prev, [field]: value }));
+
+  // Country-driven config
+  const countryConfig = useMemo(
+    () => getCountryConfig(form.country),
+    [form.country],
+  );
+
+  const stateOptions = useMemo(() => {
+    // If the country has a fixed state list, use it; otherwise fall back to API states
+    if (countryConfig.states) {
+      return strOptions(countryConfig.states);
+    }
+    return strOptions(options.states);
+  }, [countryConfig, options.states]);
+
+  // When country changes, reset state if it's not valid for the new country
+  const handleCountryChange = (newCountry) => {
+    setForm((prev) => {
+      const cfg = getCountryConfig(newCountry);
+      const validStates = cfg.states || options.states || [];
+      const stateStillValid = validStates.includes(prev.state);
+      return {
+        ...prev,
+        country: newCountry,
+        state: stateStillValid ? prev.state : "",
+      };
+    });
+  };
 
   const validate = () => {
     if (!form.companyName.trim()) {
@@ -189,7 +256,6 @@ const AddCustomer = () => {
   const statusOptions = strOptions(options.customer_statuses);
   const industryOptions = strOptions(options.industries);
   const countryOptions = strOptions(options.countries);
-  const stateOptions = strOptions(options.states);
   const preferredCommOptions = strOptions(options.preferred_communication);
   const categoryOptions = strOptions(options.customer_categories);
   const sourceOptions = strOptions(options.customer_sources);
@@ -266,10 +332,11 @@ const AddCustomer = () => {
               onChange={(e) => update("registrationNumber", e.target.value)}
             />
           </Field>
-          <Field label="Tax / GST No.">
+          <Field label={countryConfig.taxLabel}>
             <Input
               value={form.taxNumber}
               onChange={(e) => update("taxNumber", e.target.value)}
+              placeholder={countryConfig.taxPlaceholder}
             />
           </Field>
           <Field label="Website">
@@ -329,25 +396,26 @@ const AddCustomer = () => {
               />
             </Field>
           </div>
-          <Field label="City">
-            <Input
-              value={form.city}
-              onChange={(e) => update("city", e.target.value)}
+          <Field label="Country">
+            <SearchableSelect
+              value={form.country}
+              onChange={handleCountryChange}
+              options={countryOptions}
+              placeholder="Select country..."
             />
           </Field>
-          <Field label="State">
+          <Field label={countryConfig.stateLabel}>
             <SearchableSelect
               value={form.state}
               onChange={(v) => update("state", v)}
               options={stateOptions}
-              placeholder="Select state..."
+              placeholder={countryConfig.statePlaceholder}
             />
           </Field>
-          <Field label="Country">
-            <SearchableSelect
-              value={form.country}
-              onChange={(v) => update("country", v)}
-              options={countryOptions}
+          <Field label="City">
+            <Input
+              value={form.city}
+              onChange={(e) => update("city", e.target.value)}
             />
           </Field>
           <Field label="Postal Code">

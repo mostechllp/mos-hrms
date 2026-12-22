@@ -22,6 +22,7 @@ import { inputCls } from "../ui";
 import SearchableSelect from "../../../../components/common/SearchableSelect";
 import DateInput from "../../common/DateInput";
 import TransactionNumberSettingsModal from "../common/TransactionNumberSettingsModal";
+import { useDefaultCurrency } from "../../../hooks/useDefaultCurrency";
 
 /* ---------- helpers ---------- */
 
@@ -43,7 +44,7 @@ const numberInputCls =
   "w-full px-2 py-1.5 !text-[12.5px] !text-right bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-md text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-green-500/30 focus:border-green-400 transition tabular-nums " +
   "[appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none";
 
-const emptyItem = (defaultCurrency = "INR") => ({
+const emptyItem = (defaultCurrency = "") => ({
   id: `item-${Date.now()}-${Math.random().toString(36).slice(2)}`,
   itemId: null,
   name: "",
@@ -144,16 +145,13 @@ const DeliveryChallanForm = () => {
     restartFiscalYear: false,
   });
 
-  // Currencies come from API; never a hardcoded mock list
-  const currencies = useMemo(() => {
-    const raw = formOptions.currencies;
-    if (!Array.isArray(raw) || raw.length === 0) {
-      return [{ value: "INR", label: "INR" }];
-    }
-    return raw.map((c) => (typeof c === "string" ? { value: c, label: c } : c));
-  }, [formOptions.currencies]);
-
-  const defaultCurrency = currencies[0]?.value || "INR";
+  const { currencies, defaultCurrency } = useDefaultCurrency(
+  formOptions.currencies,
+  [
+    selectedChallan?.currency,
+    ...(selectedChallan?.items || []).map((i) => i.currency),
+  ],
+);
 
   const [formData, setFormData] = useState({
     challanNumber: "",

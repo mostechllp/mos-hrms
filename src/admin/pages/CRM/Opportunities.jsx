@@ -6,6 +6,7 @@ import {
   Plus, Search, Filter, Download, Eye, Pencil, Trash2,
   Briefcase, IndianRupee, CalendarClock, X, List, KanbanSquare,
   Target, CheckCircle2, XCircle,
+  DollarSign,
 } from "lucide-react";
 import { showToast } from "../../../components/common/Toast";
 import Pagination from "../../components/common/Paginations";
@@ -29,7 +30,7 @@ const formatDate = (d) => {
   });
 };
 
-const formatCurrency = (n, currency = "INR") => {
+const formatCurrency = (n, currency = "AED") => {
   const symbol =
     currency === "INR" ? "₹" : currency === "USD" ? "$" :
     currency === "AED" ? "AED " : currency === "EUR" ? "€" :
@@ -296,7 +297,7 @@ const Opportunities = () => {
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
         <SummaryCard label="Total" value={summary.total} icon={Briefcase} color="blue" />
         <SummaryCard label="Open" value={summary.open} icon={Target} color="indigo" />
-        <SummaryCard label="Pipeline Value" value={formatCurrency(summary.pipelineValue)} icon={IndianRupee} color="purple" small />
+        <SummaryCard label="Pipeline Value" value={formatCurrency(summary.pipelineValue)} icon={DollarSign} color="purple" small />
         <SummaryCard label="Won" value={summary.won} icon={CheckCircle2} color="green" />
         <SummaryCard label="Lost" value={summary.lost} icon={XCircle} color="red" />
         <SummaryCard label="Closing This Month" value={summary.closingThisMonth} icon={CalendarClock} color="amber" />

@@ -129,6 +129,7 @@ const BudgetView = () => {
     actionLoading,
     error,
   } = useSelector((state) => state.budgets);
+  const settingsCurrency = useSelector((s) => s.settings?.regional?.currency);
 
   const budget =
     selectedBudget && String(selectedBudget.id) === String(id)
@@ -744,7 +745,7 @@ const BudgetView = () => {
         <div className="px-5 py-3 border-t border-gray-200 dark:border-gray-700 flex items-center gap-1.5 text-[11.5px] text-gray-500">
           <span>Amounts are displayed in your base currency</span>
           <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-green-50 dark:bg-green-900/20 text-green-700 dark:text-green-400 text-[10px] font-semibold uppercase tracking-wider">
-            {budget.currency || "INR"}
+            {budget.currency || settingsCurrency || "AED"}
           </span>
         </div>
       </Card>

@@ -30,6 +30,7 @@ import {
 import TransactionNumberSettingsModal from "../common/TransactionNumberSettingsModal";
 import DateInput from "../../common/DateInput";
 import SearchableSelect from "../../../../components/common/SearchableSelect";
+import { useDefaultCurrency } from "../../../hooks/useDefaultCurrency";
 
 const inputCls =
   "w-full px-3 py-2 text-sm bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg text-gray-800 dark:text-gray-100 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-green-500/20 focus:border-green-400 transition";
@@ -96,6 +97,11 @@ const JournalForm = () => {
     error,
   } = useSelector((state) => state.manualJournals);
 
+  const { defaultCurrency } = useDefaultCurrency(
+  formOptions.currencies,
+  [selectedJournal?.currency],
+);
+
   const isBusy = submitting || uploadingAttachments;
 
   const [isNumberSettingsOpen, setIsNumberSettingsOpen] = useState(false);
@@ -111,7 +117,7 @@ const JournalForm = () => {
     referenceNumber: "",
     notes: "",
     reportingMethod: "Accrual and Cash",
-    currency: "INR",
+    currency: defaultCurrency,
     lines: [emptyLine("1"), emptyLine("2")],
   });
 
@@ -145,7 +151,7 @@ const JournalForm = () => {
         referenceNumber: selectedJournal.referenceNumber || "",
         notes: selectedJournal.notes || "",
         reportingMethod: selectedJournal.reportingMethod || "Accrual and Cash",
-        currency: selectedJournal.currency || "INR",
+        currency: selectedJournal.currency || defaultCurrency,
         lines:
           selectedJournal.lines?.length >= 2
             ? selectedJournal.lines.map((l) => ({
@@ -305,13 +311,14 @@ const JournalForm = () => {
       ? formOptions.reportingMethods
       : ["Accrual and Cash", "Accrual Only", "Cash Only"];
 
-  const currencies =
-    formOptions.currencies?.length > 0
-      ? formOptions.currencies
-      : [
-          { code: "INR", name: "INR — Indian Rupee" },
-          { code: "USD", name: "USD — US Dollar" },
-        ];
+  const baseCurrencies =
+  formOptions.currencies?.length > 0
+    ? formOptions.currencies
+    : [{ code: "USD", name: "USD — US Dollar" }];
+
+const currencies = baseCurrencies.some((c) => c.code === defaultCurrency)
+  ? baseCurrencies
+  : [{ code: defaultCurrency, name: defaultCurrency }, ...baseCurrencies];
 
   return (
     <div className="w-full overflow-x-hidden pb-24">
@@ -462,7 +469,7 @@ const JournalForm = () => {
                 <div className="max-w-xs">
                   <SearchableSelect
                     value={formData.currency}
-                    onChange={(val) => setField("currency", val || "INR")}
+                    onChange={(val) => setField("currency", val || defaultCurrency)}
                     clearable={false}
                     options={currencies.map((c) => ({
                       value: c.code,
@@ -628,7 +635,7 @@ const JournalForm = () => {
                 </div>
                 <div className="flex justify-between items-center border-t border-gray-200 dark:border-gray-600 pt-2">
                   <span className="text-gray-900 dark:text-gray-100 font-semibold">
-                    Total ({formData.currency || "INR"})
+                    Total ({formData.currency || defaultCurrency})
                   </span>
                   <div className="flex gap-8">
                     <span className="font-semibold text-gray-900 dark:text-gray-100 w-24 text-right tabular-nums">
