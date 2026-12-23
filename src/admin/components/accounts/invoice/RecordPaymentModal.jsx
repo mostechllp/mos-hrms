@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { useSelector } from "react-redux";
 import { CreditCard, X, Loader2, CheckCircle2 } from "lucide-react";
 
 const PAYMENT_MODES = [
@@ -41,6 +42,9 @@ const RecordPaymentModal = ({
     }
   }, [isOpen, invoice]);
 
+  const settingsCurrency =
+  useSelector((s) => s.settings?.regional?.currency) || "AED";
+
   if (!isOpen || !invoice) return null;
 
   const handleSubmit = (e) => {
@@ -66,6 +70,8 @@ const RecordPaymentModal = ({
     });
   };
 
+  const currency = invoice.currency || settingsCurrency;
+
   return (
     <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-[1000] p-4">
       <div className="bg-white dark:bg-gray-800 rounded-2xl w-full max-w-lg p-6 shadow-soft-lg border border-gray-200 dark:border-gray-700">
@@ -78,7 +84,7 @@ const RecordPaymentModal = ({
             <p className="text-xs text-gray-500 mt-0.5">
               Invoice #{invoice.invoiceNumber} &middot; Balance due:{" "}
               <span className="font-semibold text-gray-700 dark:text-gray-200">
-                {invoice.currency} {Number(invoice.balanceDue || 0).toFixed(2)}
+                {currency} {Number(invoice.balanceDue || 0).toFixed(2)}
               </span>
             </p>
           </div>
@@ -103,7 +109,7 @@ const RecordPaymentModal = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-semibold text-gray-600 dark:text-gray-300 mb-1">
-                Amount ({invoice.currency || "INR"}) <span className="text-red-500">*</span>
+                Amount ({currency}) <span className="text-red-500">*</span>
               </label>
               <input
                 type="number"

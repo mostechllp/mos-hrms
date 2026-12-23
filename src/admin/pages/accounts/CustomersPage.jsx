@@ -43,6 +43,7 @@ import ContactPersonModal from "../../components/accounts/customers/ContactPerso
 import ExportModal from "../../../components/common/ExportModal";
 import ImportModal from "../../../components/common/ImportModal";
 import { showToast } from "../../../components/common/Toast";
+import { useDefaultCurrency } from "../../hooks/useDefaultCurrency";
 
 /* ---------- primitives ---------- */
 const Card = ({ children, className = "" }) => (
@@ -123,7 +124,7 @@ const getCurrencySymbol = (currencyString) => {
   if (c.includes("USD")) return "$";
   if (c.includes("EUR")) return "€";
   if (c.includes("GBP")) return "£";
-  if (c.includes("AED")) return "د.إ";
+  if (c.includes("AED")) return "AED ";
   if (c.includes("SAR")) return "﷼";
   if (c.includes("JPY")) return "¥";
   if (c.includes("RUB")) return "₽";
@@ -222,6 +223,17 @@ const CustomersPage = () => {
   } = useSelector((s) => s.accountCustomers);
 
   const { user } = useSelector((s) => s.auth);
+
+  const {
+  defaultCurrency,
+  currencies: currencyOptions,
+} = useDefaultCurrency(
+  formOptions?.currencies || [],
+  [
+    selectedCustomer?.baseCurrency ?? selectedCustomer?.base_currency,
+    ...customers.map((c) => c.baseCurrency ?? c.base_currency),
+  ],
+);
 
   const [searchQuery, setSearchQuery] = useState("");
   const [deleteTarget, setDeleteTarget] = useState(null);
@@ -451,23 +463,16 @@ const CustomersPage = () => {
 
   const totalCustomers = pagination?.total ?? customers.length;
 
-  const availableCurrencies = useMemo(
-    () => [
-      ...new Set(
-        customers.map((c) => c.baseCurrency ?? c.base_currency).filter(Boolean),
-      ),
-    ],
-    [customers],
-  );
+ const availableCurrencies = currencyOptions
+  .map((c) => c.value)
+  .filter(Boolean);
 
   const hasActiveFilters =
     filters.hasCompany !== "all" ||
     filters.portalAccess !== "all" ||
     filters.currency !== "all";
 
-  const defaultSymbol = getCurrencySymbol(
-    customers[0]?.baseCurrency ?? customers[0]?.base_currency,
-  );
+ const defaultSymbol = getCurrencySymbol(defaultCurrency);
   const totalBalance = customers.reduce(
     (s, c) => s + (c.openingBalance || c.opening_balance || 0),
     0,

@@ -16,10 +16,23 @@ import {
 } from "../../store/slices/accounts/paymentsMadeSlice";
 import { getStorageUrl } from "../../../utils/apiClient";
 import {
-  Plus, FileText, Edit2, Trash2, X,
-  Printer, CheckCircle2, Sparkles, Search, Eye, Upload, Download,
-  Banknote, ArrowUpDown, Columns,
-  Loader2, Paperclip,
+  Plus,
+  FileText,
+  Edit2,
+  Trash2,
+  X,
+  Printer,
+  CheckCircle2,
+  Sparkles,
+  Search,
+  Eye,
+  Upload,
+  Download,
+  Banknote,
+  ArrowUpDown,
+  Columns,
+  Loader2,
+  Paperclip,
 } from "lucide-react";
 import ConfirmModal from "../../components/common/ConfirmModal";
 import CustomizeColumnsModal from "../../../components/common/CustomizeColumnsModal";
@@ -27,6 +40,9 @@ import SearchableSelect from "../../../components/common/SearchableSelect";
 import ImportModal from "../../../components/common/ImportModal";
 import ExportModal from "../../../components/common/ExportModal";
 import { showToast } from "../../../components/common/Toast";
+
+import { useDefaultCurrency } from "../../hooks/useDefaultCurrency";
+import { getSettingsCurrency } from "../../utils/format";
 
 /* ---------- primitives ---------- */
 
@@ -72,12 +88,22 @@ const SectionLabel = ({ children }) => (
   </h3>
 );
 
-const IconAction = ({ icon: Icon, label, onClick, tone = "default", disabled }) => {
+const IconAction = ({
+  icon: Icon,
+  label,
+  onClick,
+  tone = "default",
+  disabled,
+}) => {
   const tones = {
-    default: "text-gray-400 hover:text-gray-900 hover:bg-gray-100 dark:hover:text-gray-100 dark:hover:bg-gray-700",
-    danger: "text-red-500 hover:text-red-700 hover:bg-red-50 dark:text-red-400 dark:hover:text-red-300 dark:hover:bg-red-900/30",
-    primary: "text-blue-500 hover:text-blue-700 hover:bg-blue-50 dark:text-blue-400 dark:hover:text-blue-300 dark:hover:bg-blue-900/30",
-    warning: "text-orange-500 hover:text-orange-700 hover:bg-orange-50 dark:text-orange-400 dark:hover:text-orange-300 dark:hover:bg-orange-900/30",
+    default:
+      "text-gray-400 hover:text-gray-900 hover:bg-gray-100 dark:hover:text-gray-100 dark:hover:bg-gray-700",
+    danger:
+      "text-red-500 hover:text-red-700 hover:bg-red-50 dark:text-red-400 dark:hover:text-red-300 dark:hover:bg-red-900/30",
+    primary:
+      "text-blue-500 hover:text-blue-700 hover:bg-blue-50 dark:text-blue-400 dark:hover:text-blue-300 dark:hover:bg-blue-900/30",
+    warning:
+      "text-orange-500 hover:text-orange-700 hover:bg-orange-50 dark:text-orange-400 dark:hover:text-orange-300 dark:hover:bg-orange-900/30",
   };
   return (
     <button
@@ -94,7 +120,7 @@ const IconAction = ({ icon: Icon, label, onClick, tone = "default", disabled }) 
 
 const StatusPill = ({ status }) => {
   const styles = {
-    Paid:  "bg-green-100 text-green-600 dark:bg-green-900/30 dark:text-green-400",
+    Paid: "bg-green-100 text-green-600 dark:bg-green-900/30 dark:text-green-400",
     Draft: "bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300",
   };
   return (
@@ -112,7 +138,12 @@ const GhostAction = ({ icon: Icon, label, onClick, loading, disabled }) => (
     disabled={loading || disabled}
     className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs md:text-sm font-medium text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-full hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors disabled:opacity-60"
   >
-    {loading ? <Loader2 size={13} className="animate-spin" /> : <Icon size={13} />} {label}
+    {loading ? (
+      <Loader2 size={13} className="animate-spin" />
+    ) : (
+      <Icon size={13} />
+    )}{" "}
+    {label}
   </button>
 );
 
@@ -120,7 +151,9 @@ const GhostAction = ({ icon: Icon, label, onClick, loading, disabled }) => (
 
 const formatDisplayDate = (v) => {
   if (!v) return "—";
-  const m = String(v).slice(0, 10).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  const m = String(v)
+    .slice(0, 10)
+    .match(/^(\d{4})-(\d{2})-(\d{2})$/);
   return m ? `${m[2]}-${m[3]}-${m[1]}` : String(v);
 };
 
@@ -143,7 +176,9 @@ const PaymentsMadePage = () => {
 
   // ---- Redux state ----
   const formOptions = useSelector((s) => s.paymentsMade.formOptions);
-  const storeSelectedPayment = useSelector((s) => s.paymentsMade.selectedPayment);
+  const storeSelectedPayment = useSelector(
+    (s) => s.paymentsMade.selectedPayment,
+  );
   const payments = useSelector((s) => s.paymentsMade.payments) || [];
   const summary = useSelector((s) => s.paymentsMade.summary);
   const pagination = useSelector((s) => s.paymentsMade.pagination);
@@ -169,13 +204,20 @@ const PaymentsMadePage = () => {
   const isFirstFetchRef = useRef(true);
   const [isColumnModalOpen, setIsColumnModalOpen] = useState(false);
   const [visibleColumns, setVisibleColumns] = useState(
-    ALL_COLUMNS.reduce((acc, col) => ({ ...acc, [col.id]: true }), {})
+    ALL_COLUMNS.reduce((acc, col) => ({ ...acc, [col.id]: true }), {}),
   );
+
+  
 
   const activePayment =
     storeSelectedPayment && selectedPayment?.id === storeSelectedPayment.id
       ? storeSelectedPayment
       : selectedPayment;
+
+      const { defaultCurrency } = useDefaultCurrency(
+    formOptions?.currencies || [],
+    [activePayment?.currency, ...payments.map((p) => p.currency)],
+  );
 
   const toggleColumn = (id) =>
     setVisibleColumns((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -214,7 +256,15 @@ const PaymentsMadePage = () => {
       dispatch(fetchPayments(query));
     }, 350);
     return () => clearTimeout(t);
-  }, [dispatch, searchQuery, statusFilter, paymentTypeFilter, vendorFilter, sortBy, currentPage]);
+  }, [
+    dispatch,
+    searchQuery,
+    statusFilter,
+    paymentTypeFilter,
+    vendorFilter,
+    sortBy,
+    currentPage,
+  ]);
 
   // ---- Client-side fallback filter/sort ----
   const processedPayments = useMemo(() => {
@@ -227,8 +277,10 @@ const PaymentsMadePage = () => {
         p.reference?.toLowerCase().includes(q);
 
       const matchesStatus = statusFilter === "all" || p.status === statusFilter;
-      const matchesType = paymentTypeFilter === "all" || p.paymentType === paymentTypeFilter;
-      const matchesVendor = vendorFilter === "all" || String(p.vendorId) === String(vendorFilter);
+      const matchesType =
+        paymentTypeFilter === "all" || p.paymentType === paymentTypeFilter;
+      const matchesVendor =
+        vendorFilter === "all" || String(p.vendorId) === String(vendorFilter);
       return matchesSearch && matchesStatus && matchesType && matchesVendor;
     });
 
@@ -241,16 +293,29 @@ const PaymentsMadePage = () => {
     });
 
     return result;
-  }, [payments, searchQuery, statusFilter, paymentTypeFilter, vendorFilter, sortBy]);
+  }, [
+    payments,
+    searchQuery,
+    statusFilter,
+    paymentTypeFilter,
+    vendorFilter,
+    sortBy,
+  ]);
 
   // ---- Stats (server summary wins) ----
   const total = summary?.total_count ?? pagination.total ?? payments.length;
-  const paid = summary?.paid_count ?? payments.filter((p) => p.status === "Paid").length;
-  const drafts = summary?.draft_count ?? payments.filter((p) => p.status === "Draft").length;
-  const totalAmount = summary?.total_amount ?? payments.reduce((s, p) => s + (Number(p.amount) || 0), 0);
+  const paid =
+    summary?.paid_count ?? payments.filter((p) => p.status === "Paid").length;
+  const drafts =
+    summary?.draft_count ?? payments.filter((p) => p.status === "Draft").length;
+  const totalAmount =
+    summary?.total_amount ??
+    payments.reduce((s, p) => s + (Number(p.amount) || 0), 0);
 
   const hasActiveFilters =
-    statusFilter !== "all" || paymentTypeFilter !== "all" || vendorFilter !== "all";
+    statusFilter !== "all" ||
+    paymentTypeFilter !== "all" ||
+    vendorFilter !== "all";
 
   // ---- Handlers ----
   const handleDeleteConfirm = async () => {
@@ -263,8 +328,10 @@ const PaymentsMadePage = () => {
       showToast("Payment deleted successfully", "success");
     } catch (err) {
       showToast(
-        typeof err === "string" ? err : err?.message || "Failed to delete payment",
-        "error"
+        typeof err === "string"
+          ? err
+          : err?.message || "Failed to delete payment",
+        "error",
       );
     }
   };
@@ -297,7 +364,7 @@ const PaymentsMadePage = () => {
     setIsDownloadingPdf(true);
     try {
       const res = await dispatch(
-        downloadPaymentPdf({ id: activePayment.id, preview: false })
+        downloadPaymentPdf({ id: activePayment.id, preview: false }),
       ).unwrap();
       downloadBlob(res.blob, res.filename);
     } catch {
@@ -313,10 +380,11 @@ const PaymentsMadePage = () => {
         format,
         search: searchQuery || undefined,
         status: statusFilter === "all" ? undefined : statusFilter,
-        payment_type: paymentTypeFilter === "all" ? undefined : paymentTypeFilter,
+        payment_type:
+          paymentTypeFilter === "all" ? undefined : paymentTypeFilter,
         vendor_id: vendorFilter === "all" ? undefined : vendorFilter,
         sort_by: sortBy,
-      })
+      }),
     ).unwrap();
     downloadBlob(res.blob, res.filename);
     showToast("Export downloaded successfully", "success");
@@ -351,13 +419,28 @@ const PaymentsMadePage = () => {
 
       {/* ---- Stats Cards ---- */}
       <div className="stats-grid grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4 mb-6">
-        <MiniStat label="Total Payments" value={total} icon="fas fa-receipt" color="green" />
-        <MiniStat label="Paid" value={paid} icon="fas fa-check-circle" color="blue" />
-        <MiniStat label="Drafts" value={drafts} icon="fas fa-pen-to-square" color="amber" />
+        <MiniStat
+          label="Total Payments"
+          value={total}
+          icon="fas fa-receipt"
+          color="green"
+        />
+        <MiniStat
+          label="Paid"
+          value={paid}
+          icon="fas fa-check-circle"
+          color="blue"
+        />
+        <MiniStat
+          label="Drafts"
+          value={drafts}
+          icon="fas fa-pen-to-square"
+          color="amber"
+        />
         <MiniStat
           label="Total Paid"
-          value={`₹${Number(totalAmount).toFixed(2)}`}
-          icon="fas fa-indian-rupee-sign"
+          value={`${getSettingsCurrency()} ${Number(totalAmount).toFixed(2)}`}
+          icon="fas fa-coins"
           color="green"
           isMoney
         />
@@ -373,8 +456,8 @@ const PaymentsMadePage = () => {
             {loading
               ? "Loading payments…"
               : total === 0
-              ? "No payments made yet"
-              : `${total} ${total === 1 ? "payment" : "payments"} recorded`}
+                ? "No payments made yet"
+                : `${total} ${total === 1 ? "payment" : "payments"} recorded`}
           </p>
         </div>
 
@@ -399,11 +482,18 @@ const PaymentsMadePage = () => {
             disabled={exporting}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs md:text-sm font-medium text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-full hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors disabled:opacity-60"
           >
-            {exporting ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />} Export
+            {exporting ? (
+              <Loader2 size={14} className="animate-spin" />
+            ) : (
+              <Upload size={14} />
+            )}{" "}
+            Export
           </button>
 
           <button
-            onClick={() => navigate("/admin/accounts/purchases/payments-made/new")}
+            onClick={() =>
+              navigate("/admin/accounts/purchases/payments-made/new")
+            }
             className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs md:text-sm font-semibold text-white bg-green-500 hover:bg-green-600 rounded-full shadow-md hover:shadow-lg transition-all"
           >
             <Plus size={14} /> New Payment
@@ -417,18 +507,28 @@ const PaymentsMadePage = () => {
           <Loader2 size={28} className="animate-spin text-green-500" />
         </Card>
       ) : total === 0 && !hasActiveFilters && !searchQuery ? (
-        <EmptyState onCreate={() => navigate("/admin/accounts/purchases/payments-made/new")} />
+        <EmptyState
+          onCreate={() =>
+            navigate("/admin/accounts/purchases/payments-made/new")
+          }
+        />
       ) : (
         <Card className="overflow-hidden">
           {/* Toolbar */}
           <div className="flex flex-wrap items-center gap-3 px-4 sm:px-5 py-3 border-b border-gray-200 dark:border-gray-700">
             <div className="relative w-full sm:w-56">
-              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+              <Search
+                size={14}
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
+              />
               <input
                 type="text"
                 placeholder="Search payments…"
                 value={searchQuery}
-                onChange={(e) => { setSearchQuery(e.target.value); setCurrentPage(1); }}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setCurrentPage(1);
+                }}
                 className="w-full pl-9 pr-3 py-1.5 text-xs md:text-sm bg-gray-50 dark:bg-gray-700/50 border border-gray-200 dark:border-gray-700 rounded-full text-gray-700 dark:text-gray-200 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-green-500/30 focus:border-green-400 transition"
               />
             </div>
@@ -449,7 +549,10 @@ const PaymentsMadePage = () => {
               <div className="w-40">
                 <SearchableSelect
                   value={sortBy}
-                  onChange={(val) => { setSortBy(val); setCurrentPage(1); }}
+                  onChange={(val) => {
+                    setSortBy(val);
+                    setCurrentPage(1);
+                  }}
                   options={SORT_OPTIONS}
                   clearable={false}
                 />
@@ -458,7 +561,10 @@ const PaymentsMadePage = () => {
               <div className="w-36">
                 <SearchableSelect
                   value={statusFilter}
-                  onChange={(val) => { setStatusFilter(val); setCurrentPage(1); }}
+                  onChange={(val) => {
+                    setStatusFilter(val);
+                    setCurrentPage(1);
+                  }}
                   options={STATUS_OPTIONS}
                   clearable={false}
                 />
@@ -467,7 +573,10 @@ const PaymentsMadePage = () => {
               <div className="w-40">
                 <SearchableSelect
                   value={paymentTypeFilter}
-                  onChange={(val) => { setPaymentTypeFilter(val); setCurrentPage(1); }}
+                  onChange={(val) => {
+                    setPaymentTypeFilter(val);
+                    setCurrentPage(1);
+                  }}
                   options={PAYMENT_TYPE_OPTIONS}
                   clearable={false}
                 />
@@ -477,7 +586,10 @@ const PaymentsMadePage = () => {
                 <div className="w-48">
                   <SearchableSelect
                     value={vendorFilter}
-                    onChange={(val) => { setVendorFilter(val); setCurrentPage(1); }}
+                    onChange={(val) => {
+                      setVendorFilter(val);
+                      setCurrentPage(1);
+                    }}
                     options={[
                       { value: "all", label: "Vendor: All" },
                       ...formOptions.vendors,
@@ -516,28 +628,43 @@ const PaymentsMadePage = () => {
                       </th>
                     )}
                     {visibleColumns.vendor && (
-                      <th className="px-3 md:px-4 py-2 md:py-3 text-left text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400">Vendor</th>
+                      <th className="px-3 md:px-4 py-2 md:py-3 text-left text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400">
+                        Vendor
+                      </th>
                     )}
                     {visibleColumns.date && (
-                      <th className="px-3 md:px-4 py-2 md:py-3 text-left text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400">Date</th>
+                      <th className="px-3 md:px-4 py-2 md:py-3 text-left text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400">
+                        Date
+                      </th>
                     )}
                     {visibleColumns.paymentMode && (
-                      <th className="px-3 md:px-4 py-2 md:py-3 text-left text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400">Mode</th>
+                      <th className="px-3 md:px-4 py-2 md:py-3 text-left text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400">
+                        Mode
+                      </th>
                     )}
                     {visibleColumns.amount && (
-                      <th className="px-3 md:px-4 py-2 md:py-3 text-right text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400">Amount</th>
+                      <th className="px-3 md:px-4 py-2 md:py-3 text-right text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400">
+                        Amount
+                      </th>
                     )}
                     {visibleColumns.status && (
-                      <th className="px-3 md:px-4 py-2 md:py-3 text-left text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400">Status</th>
+                      <th className="px-3 md:px-4 py-2 md:py-3 text-left text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400">
+                        Status
+                      </th>
                     )}
-                    <th className="px-3 md:px-4 py-2 md:py-3 text-right text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400">Action</th>
+                    <th className="px-3 md:px-4 py-2 md:py-3 text-right text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400">
+                      Action
+                    </th>
                   </tr>
                 </thead>
 
                 <tbody>
                   {processedPayments.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="px-4 py-8 text-center text-gray-500 dark:text-gray-400">
+                      <td
+                        colSpan={7}
+                        className="px-4 py-8 text-center text-gray-500 dark:text-gray-400"
+                      >
                         No payments match your filters or search.
                       </td>
                     </tr>
@@ -552,7 +679,10 @@ const PaymentsMadePage = () => {
                           <td className="px-4 md:px-5 py-2 md:py-3 text-xs md:text-sm font-semibold text-gray-800 dark:text-gray-200 whitespace-nowrap">
                             <button
                               type="button"
-                              onClick={(e) => { e.stopPropagation(); openPayment(payment); }}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                openPayment(payment);
+                              }}
                               className="text-left font-semibold text-gray-800 dark:text-gray-200 hover:text-green-600 dark:hover:text-green-400 hover:underline transition-colors"
                             >
                               {payment.paymentNumber || "—"}
@@ -580,7 +710,8 @@ const PaymentsMadePage = () => {
 
                         {visibleColumns.amount && (
                           <td className="px-3 md:px-4 py-2 md:py-3 text-right text-xs md:text-sm font-semibold text-gray-800 dark:text-gray-100 tabular-nums">
-                            ₹{Number(payment.amount || 0).toFixed(2)}
+                            {getSettingsCurrency()}
+                            {Number(payment.amount || 0).toFixed(2)}
                           </td>
                         )}
 
@@ -595,12 +726,21 @@ const PaymentsMadePage = () => {
                           onClick={(e) => e.stopPropagation()}
                         >
                           <div className="flex items-center justify-end gap-1">
-                            <IconAction icon={Eye} label="View" tone="primary" onClick={() => openPayment(payment)} />
+                            <IconAction
+                              icon={Eye}
+                              label="View"
+                              tone="primary"
+                              onClick={() => openPayment(payment)}
+                            />
                             <IconAction
                               icon={Edit2}
                               label="Edit"
                               tone="warning"
-                              onClick={() => navigate(`/admin/accounts/purchases/payments-made/edit/${payment.id}`)}
+                              onClick={() =>
+                                navigate(
+                                  `/admin/accounts/purchases/payments-made/edit/${payment.id}`,
+                                )
+                              }
                             />
                             <IconAction
                               icon={Trash2}
@@ -621,7 +761,8 @@ const PaymentsMadePage = () => {
           {pagination.lastPage > 1 && (
             <div className="flex items-center justify-between px-4 sm:px-5 py-3 border-t border-gray-200 dark:border-gray-700 text-xs text-gray-600 dark:text-gray-300">
               <span>
-                Page {pagination.currentPage} of {pagination.lastPage} ({pagination.total} total)
+                Page {pagination.currentPage} of {pagination.lastPage} (
+                {pagination.total} total)
               </span>
               <div className="flex items-center gap-2">
                 <button
@@ -634,8 +775,12 @@ const PaymentsMadePage = () => {
                 </button>
                 <button
                   type="button"
-                  disabled={pagination.currentPage >= pagination.lastPage || loading}
-                  onClick={() => setCurrentPage((p) => Math.min(pagination.lastPage, p + 1))}
+                  disabled={
+                    pagination.currentPage >= pagination.lastPage || loading
+                  }
+                  onClick={() =>
+                    setCurrentPage((p) => Math.min(pagination.lastPage, p + 1))
+                  }
                   className="px-3 py-1 rounded-full border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700/50 disabled:opacity-40"
                 >
                   Next
@@ -709,7 +854,9 @@ const PaymentsMadePage = () => {
 
             {/* Body */}
             <div className="flex-1 overflow-y-auto px-5 sm:px-6 py-5 space-y-5">
-              {detailLoading && !activePayment.company && !activePayment.amountInWords ? (
+              {detailLoading &&
+              !activePayment.company &&
+              !activePayment.amountInWords ? (
                 <div className="flex justify-center py-12">
                   <Loader2 size={26} className="animate-spin text-green-500" />
                 </div>
@@ -718,19 +865,32 @@ const PaymentsMadePage = () => {
                   {/* Actions */}
                   <div className="flex flex-wrap items-center gap-2">
                     <button
-                      onClick={() => navigate(`/admin/accounts/purchases/payments-made/edit/${activePayment.id}`)}
+                      onClick={() =>
+                        navigate(
+                          `/admin/accounts/purchases/payments-made/edit/${activePayment.id}`,
+                        )
+                      }
                       className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs md:text-sm font-semibold text-white bg-green-500 hover:bg-green-600 rounded-full shadow-md hover:shadow-lg transition-all"
                     >
                       <Edit2 size={13} /> Edit
                     </button>
-                    <GhostAction icon={Printer} label="PDF / Print" onClick={handlePdf} loading={isDownloadingPdf} />
+                    <GhostAction
+                      icon={Printer}
+                      label="PDF / Print"
+                      onClick={handlePdf}
+                      loading={isDownloadingPdf}
+                    />
                     {activePayment.status !== "Paid" && (
                       <button
                         onClick={() => handleMarkAsPaid(activePayment.id)}
                         disabled={isMarkingPaid || submitting}
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs md:text-sm font-semibold text-white bg-green-500 hover:bg-green-600 rounded-full shadow-md hover:shadow-lg transition-all disabled:opacity-50"
                       >
-                        {isMarkingPaid ? <Loader2 size={13} className="animate-spin" /> : <CheckCircle2 size={13} />}
+                        {isMarkingPaid ? (
+                          <Loader2 size={13} className="animate-spin" />
+                        ) : (
+                          <CheckCircle2 size={13} />
+                        )}
                         {isMarkingPaid ? "Marking…" : "Mark as paid"}
                       </button>
                     )}
@@ -740,20 +900,28 @@ const PaymentsMadePage = () => {
                   {activePayment.status !== "Paid" && (
                     <Card className="p-4 bg-green-50 dark:bg-green-900/20 !border-green-200/80 dark:!border-green-800/60">
                       <div className="flex items-start gap-2">
-                        <Sparkles size={14} className="text-green-600 dark:text-green-400 mt-0.5 shrink-0" />
+                        <Sparkles
+                          size={14}
+                          className="text-green-600 dark:text-green-400 mt-0.5 shrink-0"
+                        />
                         <div className="min-w-0">
                           <p className="text-xs md:text-[12.5px] font-semibold text-gray-800 dark:text-gray-100">
                             What's next?
                           </p>
                           <p className="text-xs text-gray-600 dark:text-gray-300 mt-0.5">
-                            Mark the payment as paid to confirm it has been sent.
+                            Mark the payment as paid to confirm it has been
+                            sent.
                           </p>
                           <button
                             onClick={() => handleMarkAsPaid(activePayment.id)}
                             disabled={isMarkingPaid || submitting}
                             className="inline-flex items-center gap-1.5 mt-3 px-3 py-1 text-[11.5px] font-semibold text-white bg-green-500 hover:bg-green-600 rounded-full transition-colors disabled:opacity-50"
                           >
-                            {isMarkingPaid ? <Loader2 size={12} className="animate-spin" /> : <CheckCircle2 size={12} />}
+                            {isMarkingPaid ? (
+                              <Loader2 size={12} className="animate-spin" />
+                            ) : (
+                              <CheckCircle2 size={12} />
+                            )}
                             {isMarkingPaid ? "Processing…" : "Mark as paid"}
                           </button>
                         </div>
@@ -761,7 +929,10 @@ const PaymentsMadePage = () => {
                     </Card>
                   )}
 
-                  <PaymentReceipt payment={activePayment} />
+                  <PaymentReceipt
+                    payment={activePayment}
+                    defaultCurrency={defaultCurrency}
+                  />
 
                   {/* Attachments */}
                   {(activePayment.attachments || []).length > 0 && (
@@ -769,7 +940,10 @@ const PaymentsMadePage = () => {
                       <SectionLabel>Attachments</SectionLabel>
                       <ul className="space-y-1">
                         {activePayment.attachments.map((a) => (
-                          <li key={a.id || a.url} className="flex items-center gap-2 text-xs text-gray-600 dark:text-gray-300">
+                          <li
+                            key={a.id || a.url}
+                            className="flex items-center gap-2 text-xs text-gray-600 dark:text-gray-300"
+                          >
                             <Paperclip size={12} />
                             <a
                               href={getStorageUrl(a.url || a.path)}
@@ -793,15 +967,26 @@ const PaymentsMadePage = () => {
                         <table className="w-full border-collapse text-xs">
                           <thead>
                             <tr className="bg-gray-50 dark:bg-gray-700/50 border-y border-gray-200 dark:border-gray-700">
-                              <th className="text-left font-semibold text-gray-500 dark:text-gray-400 px-2 py-2">Account</th>
-                              <th className="text-right font-semibold text-gray-500 dark:text-gray-400 px-2 py-2">Debit</th>
-                              <th className="text-right font-semibold text-gray-500 dark:text-gray-400 px-2 py-2">Credit</th>
+                              <th className="text-left font-semibold text-gray-500 dark:text-gray-400 px-2 py-2">
+                                Account
+                              </th>
+                              <th className="text-right font-semibold text-gray-500 dark:text-gray-400 px-2 py-2">
+                                Debit
+                              </th>
+                              <th className="text-right font-semibold text-gray-500 dark:text-gray-400 px-2 py-2">
+                                Credit
+                              </th>
                             </tr>
                           </thead>
                           <tbody>
                             {activePayment.journalEntries.map((j, idx) => (
-                              <tr key={idx} className="border-b border-gray-200 dark:border-gray-700">
-                                <td className="px-2 py-2 text-gray-700 dark:text-gray-300">{j.account ?? "—"}</td>
+                              <tr
+                                key={idx}
+                                className="border-b border-gray-200 dark:border-gray-700"
+                              >
+                                <td className="px-2 py-2 text-gray-700 dark:text-gray-300">
+                                  {j.account ?? "—"}
+                                </td>
                                 <td className="px-2 py-2 text-right tabular-nums text-gray-700 dark:text-gray-300">
                                   {Number(j.debit || 0).toFixed(2)}
                                 </td>
@@ -830,7 +1015,9 @@ const PaymentsMadePage = () => {
 
       <ConfirmModal
         isOpen={!!deleteTarget}
-        onClose={() => { if (!submitting) setDeleteTarget(null); }}
+        onClose={() => {
+          if (!submitting) setDeleteTarget(null);
+        }}
         onConfirm={handleDeleteConfirm}
         title="Delete payment"
         message={
@@ -849,33 +1036,41 @@ const PaymentsMadePage = () => {
 /* ---------- sub-components ---------- */
 
 const MiniStat = ({ label, value, icon, color, isMoney }) => {
-  const bg = {
-    green: "bg-green-100 dark:bg-green-900/30",
-    blue: "bg-blue-100 dark:bg-blue-900/30",
-    amber: "bg-amber-100 dark:bg-amber-900/30",
-    red: "bg-red-100 dark:bg-red-900/30",
-    violet: "bg-violet-100 dark:bg-violet-900/30",
-  }[color] || "bg-gray-100 dark:bg-gray-700";
+  const bg =
+    {
+      green: "bg-green-100 dark:bg-green-900/30",
+      blue: "bg-blue-100 dark:bg-blue-900/30",
+      amber: "bg-amber-100 dark:bg-amber-900/30",
+      red: "bg-red-100 dark:bg-red-900/30",
+      violet: "bg-violet-100 dark:bg-violet-900/30",
+    }[color] || "bg-gray-100 dark:bg-gray-700";
 
-  const fg = {
-    green: "text-green-600 dark:text-green-400",
-    blue: "text-blue-600 dark:text-blue-400",
-    amber: "text-amber-600 dark:text-amber-400",
-    red: "text-red-600 dark:text-red-400",
-    violet: "text-violet-600 dark:text-violet-400",
-  }[color] || "text-gray-600 dark:text-gray-400";
+  const fg =
+    {
+      green: "text-green-600 dark:text-green-400",
+      blue: "text-blue-600 dark:text-blue-400",
+      amber: "text-amber-600 dark:text-amber-400",
+      red: "text-red-600 dark:text-red-400",
+      violet: "text-violet-600 dark:text-violet-400",
+    }[color] || "text-gray-600 dark:text-gray-400";
 
   return (
     <div className="bg-white dark:bg-gray-800 rounded-xl p-3 md:p-4 border border-gray-200 dark:border-gray-700 transition-all hover:-translate-y-0.5 hover:shadow-soft">
       <div className="flex justify-between items-start mb-1 md:mb-2">
-        <div className={`w-8 h-8 md:w-10 md:h-10 ${bg} rounded-xl flex items-center justify-center`}>
+        <div
+          className={`w-8 h-8 md:w-10 md:h-10 ${bg} rounded-xl flex items-center justify-center`}
+        >
           <i className={`${icon} ${fg} text-sm md:text-lg`}></i>
         </div>
       </div>
-      <div className={`text-xl md:text-2xl font-bold ${fg} tabular-nums ${isMoney ? "truncate" : ""}`}>
+      <div
+        className={`text-xl md:text-2xl font-bold ${fg} tabular-nums ${isMoney ? "truncate" : ""}`}
+      >
         {value}
       </div>
-      <div className="text-[10px] md:text-xs text-gray-500 dark:text-gray-400 font-medium">{label}</div>
+      <div className="text-[10px] md:text-xs text-gray-500 dark:text-gray-400 font-medium">
+        {label}
+      </div>
     </div>
   );
 };
@@ -914,7 +1109,9 @@ const EmptyState = ({ onCreate }) => {
             <React.Fragment key={s.label}>
               <LifeStep icon={s.icon} label={s.label} tone={s.tone} />
               {i < steps.length - 1 && (
-                <span className="text-gray-300 dark:text-gray-700 text-xs">→</span>
+                <span className="text-gray-300 dark:text-gray-700 text-xs">
+                  →
+                </span>
               )}
             </React.Fragment>
           ))}
@@ -928,8 +1125,14 @@ const EmptyState = ({ onCreate }) => {
           "Record payments manually",
           "Send payment receipts to vendors",
         ].map((b) => (
-          <div key={b} className="flex items-start gap-2 text-sm text-gray-600 dark:text-gray-300">
-            <CheckCircle2 size={14} className="text-green-500 mt-0.5 shrink-0" />
+          <div
+            key={b}
+            className="flex items-start gap-2 text-sm text-gray-600 dark:text-gray-300"
+          >
+            <CheckCircle2
+              size={14}
+              className="text-green-500 mt-0.5 shrink-0"
+            />
             <span>{b}</span>
           </div>
         ))}
@@ -945,14 +1148,16 @@ const LifeStep = ({ icon: Icon, label, tone }) => {
     pos: "bg-green-50 dark:bg-green-900/20 text-green-700 dark:text-green-400 border-green-200 dark:border-green-800",
   };
   return (
-    <div className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full border text-xs font-medium ${tones[tone || "default"]}`}>
+    <div
+      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full border text-xs font-medium ${tones[tone || "default"]}`}
+    >
       <Icon size={13} />
       <span className="whitespace-nowrap">{label}</span>
     </div>
   );
 };
 
-const PaymentReceipt = ({ payment }) => {
+const PaymentReceipt = ({ payment, defaultCurrency = "AED" }) => {
   const company = payment.company || {};
   return (
     <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl p-6 sm:p-8 mx-auto max-w-2xl relative text-gray-800 dark:text-gray-200 shadow-soft">
@@ -981,8 +1186,13 @@ const PaymentReceipt = ({ payment }) => {
       <div className="grid grid-cols-3 gap-4 mb-6">
         <div className="col-span-2 space-y-2 text-[11.5px]">
           <ReceiptRow label="Payment #" value={payment.paymentNumber} />
-          <ReceiptRow label="Payment date" value={formatDisplayDate(payment.date)} />
-          {payment.reference && <ReceiptRow label="Reference" value={payment.reference} />}
+          <ReceiptRow
+            label="Payment date"
+            value={formatDisplayDate(payment.date)}
+          />
+          {payment.reference && (
+            <ReceiptRow label="Reference" value={payment.reference} />
+          )}
           <ReceiptRow label="Paid to" value={payment.vendor} />
           <ReceiptRow label="Payment mode" value={payment.paymentMode} />
           <ReceiptRow label="Paid through" value={payment.paidThrough} />
@@ -992,7 +1202,8 @@ const PaymentReceipt = ({ payment }) => {
             Amount paid
           </p>
           <p className="text-lg font-bold tabular-nums">
-            ₹{Number(payment.amount || 0).toFixed(2)}
+            {getSettingsCurrency()}
+            {Number(payment.amount || 0).toFixed(2)}
           </p>
         </div>
       </div>
@@ -1012,31 +1223,49 @@ const PaymentReceipt = ({ payment }) => {
           <table className="w-full border-collapse text-[11.5px]">
             <thead>
               <tr className="bg-gray-50 dark:bg-gray-700/50 border-y border-gray-200 dark:border-gray-700">
-                <th className="text-left text-[10px] font-semibold text-gray-500 dark:text-gray-400 py-2 px-2">Bill #</th>
-                <th className="text-left text-[10px] font-semibold text-gray-500 dark:text-gray-400 py-2 px-2">Bill date</th>
-                <th className="text-right text-[10px] font-semibold text-gray-500 dark:text-gray-400 py-2 px-2">Bill amount</th>
-                <th className="text-right text-[10px] font-semibold text-gray-500 dark:text-gray-400 py-2 px-2">Applied</th>
+                <th className="text-left text-[10px] font-semibold text-gray-500 dark:text-gray-400 py-2 px-2">
+                  Bill #
+                </th>
+                <th className="text-left text-[10px] font-semibold text-gray-500 dark:text-gray-400 py-2 px-2">
+                  Bill date
+                </th>
+                <th className="text-right text-[10px] font-semibold text-gray-500 dark:text-gray-400 py-2 px-2">
+                  Bill amount
+                </th>
+                <th className="text-right text-[10px] font-semibold text-gray-500 dark:text-gray-400 py-2 px-2">
+                  Applied
+                </th>
               </tr>
             </thead>
             <tbody>
               {payment.appliedBills?.length ? (
                 payment.appliedBills.map((bill, idx) => (
-                  <tr key={bill.id || idx} className="border-b border-gray-200 dark:border-gray-700">
+                  <tr
+                    key={bill.id || idx}
+                    className="border-b border-gray-200 dark:border-gray-700"
+                  >
                     <td className="py-2 px-2 text-green-600 dark:text-green-400 font-medium">
                       {bill.billNumber || "—"}
                     </td>
-                    <td className="py-2 px-2 text-gray-600 dark:text-gray-300">{formatDisplayDate(bill.billDate)}</td>
-                    <td className="py-2 px-2 text-right tabular-nums text-gray-700 dark:text-gray-300">
-                      ₹{Number(bill.billAmount || 0).toFixed(2)}
+                    <td className="py-2 px-2 text-gray-600 dark:text-gray-300">
+                      {formatDisplayDate(bill.billDate)}
                     </td>
                     <td className="py-2 px-2 text-right tabular-nums text-gray-700 dark:text-gray-300">
-                      ₹{Number(bill.paymentAmount || 0).toFixed(2)}
+                      {getSettingsCurrency()}
+                      {Number(bill.billAmount || 0).toFixed(2)}
+                    </td>
+                    <td className="py-2 px-2 text-right tabular-nums text-gray-700 dark:text-gray-300">
+                      {getSettingsCurrency()}
+                      {Number(bill.paymentAmount || 0).toFixed(2)}
                     </td>
                   </tr>
                 ))
               ) : (
                 <tr>
-                  <td colSpan={4} className="py-6 text-center text-[12px] text-gray-400">
+                  <td
+                    colSpan={4}
+                    className="py-6 text-center text-[12px] text-gray-400"
+                  >
                     No bills applied to this payment.
                   </td>
                 </tr>
@@ -1052,7 +1281,9 @@ const PaymentReceipt = ({ payment }) => {
 const ReceiptRow = ({ label, value }) => (
   <div className="flex items-center justify-between gap-3">
     <span className="text-gray-500">{label}</span>
-    <span className="font-medium text-gray-800 dark:text-gray-100">{value || "—"}</span>
+    <span className="font-medium text-gray-800 dark:text-gray-100">
+      {value || "—"}
+    </span>
   </div>
 );
 

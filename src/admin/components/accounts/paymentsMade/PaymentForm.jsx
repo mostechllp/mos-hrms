@@ -28,6 +28,7 @@ import { inputCls } from "../ui";
 import DateInput from "../../common/DateInput";
 import SearchableSelect from "../../../../components/common/SearchableSelect";
 import TransactionNumberSettingsModal from "../common/TransactionNumberSettingsModal";
+import { useDefaultCurrency } from "../../../hooks/useDefaultCurrency";
 
 /* ---------- primitives ---------- */
 
@@ -74,8 +75,8 @@ const SummaryRow = ({ label, value }) => (
 );
 
 const CurrencyInput = ({
-  currency = "INR",
-  currencies = ["INR"],
+  currency = "",
+  currencies = [],
   onCurrencyChange,
   value,
   onChange,
@@ -150,6 +151,13 @@ const PaymentForm = () => {
     return payments.find((p) => String(p.id) === String(id)) || null;
   }, [id, selectedPayment, payments]);
 
+  const { currencies: currencyChoices, defaultCurrency } = useDefaultCurrency(
+  formOptions.currencies,
+  [existingPayment?.currency],
+);
+
+  
+
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState(null);
   const [activeTab, setActiveTab] = useState("Bill Payment");
@@ -173,7 +181,7 @@ const PaymentForm = () => {
     vendorId: "",
     vendor: "",
     amount: 0,
-    currency: "INR",
+    currency: defaultCurrency,
     date: new Date().toISOString().split("T")[0],
     paymentMode: "Cash",
     paidThrough: "Petty Cash",
@@ -230,7 +238,7 @@ const PaymentForm = () => {
     setFormData((prev) => ({
       ...prev,
       paymentNumber: prev.paymentNumber || formOptions.nextPaymentNumber || "",
-      currency: prev.currency || formOptions.defaultCurrency || "INR",
+      currency: prev.currency || defaultCurrency,
       paymentMode:
         prev.paymentMode || formOptions.paymentModes?.[0]?.value || "Cash",
       paidThrough:
@@ -252,7 +260,7 @@ const PaymentForm = () => {
       vendorId: existingPayment.vendorId ?? "",
       vendor: existingPayment.vendor || "",
       amount: existingPayment.amount ?? 0,
-      currency: existingPayment.currency || "INR",
+      currency: existingPayment.currency || defaultCurrency,
       date: existingPayment.date || new Date().toISOString().split("T")[0],
       paymentMode: existingPayment.paymentMode || "Cash",
       paidThrough: existingPayment.paidThrough || "Petty Cash",
@@ -637,6 +645,8 @@ const PaymentForm = () => {
 
   const title = id ? "Edit payment" : "Record payment";
 
+  const cur = formData.currency || defaultCurrency;
+
   return (
     <div className="w-full overflow-x-hidden pb-24">
       {/* ---- Header ---- */}
@@ -779,7 +789,7 @@ const PaymentForm = () => {
                 <div className="space-y-2 max-w-md">
                   <CurrencyInput
                     currency={formData.currency}
-                    currencies={formOptions.currencies}
+                    currencies={currencyChoices.map((c) => c.value)}
                     onCurrencyChange={(c) => setField("currency", c)}
                     value={formData.amount}
                     onChange={(e) => {
@@ -811,7 +821,7 @@ const PaymentForm = () => {
                         onChange={(e) => handleTogglePayFull(e.target.checked)}
                         className="rounded border-gray-300 dark:border-gray-600 text-green-500 focus:ring-green-400"
                       />
-                      Pay full amount (₹{Number(totalDue).toFixed(2)})
+                      Pay full amount ({cur} {Number(totalDue).toFixed(2)})
                     </label>
                   )}
                 </div>
@@ -1015,7 +1025,7 @@ const PaymentForm = () => {
                         Total
                       </td>
                       <td className="py-2.5 px-3 text-right text-xs md:text-[12.5px] font-semibold text-gray-800 dark:text-gray-100 tabular-nums">
-                        ₹{Number(amountUsedForPayments).toFixed(2)}
+                        {cur} {Number(amountUsedForPayments).toFixed(2)}
                       </td>
                     </tr>
                   </tfoot>
@@ -1128,7 +1138,7 @@ const PaymentForm = () => {
                   <div className="border-t border-gray-200 dark:border-gray-700 pt-3 mt-1">
                     <SummaryRow
                       label="Amount in excess"
-                      value={`₹ ${amountInExcess.toFixed(2)}`}
+                      value={`${cur} ${amountInExcess.toFixed(2)}`} 
                     />
                   </div>
                 </div>

@@ -14,6 +14,7 @@ import { inputCls } from "../ui";
 import SearchableSelect from "../../../../components/common/SearchableSelect";
 import TransactionNumberSettingsModal from "../common/TransactionNumberSettingsModal";
 import DateInput from "../../common/DateInput";
+import { useDefaultCurrency } from "../../../hooks/useDefaultCurrency";
 
 /* ---------- primitives ---------- */
 
@@ -106,10 +107,15 @@ const PaymentReceivedForm = () => {
     const [createdCustomer, setCreatedCustomer] = useState(null);
   const pendingCustomerRef = useRef(null);
 
+  const { currencies: currencyOptions, defaultCurrency } = useDefaultCurrency(
+  formOptions.currencies,
+  [payment?.currency],
+);
+
   const [formData, setFormData] = useState({
     customerId: "",
     customerName: "",
-    currency: "INR",
+    currency: defaultCurrency,
     amountReceived: "",
     bankCharges: "",
     paymentDate: new Date().toISOString().split("T")[0],
@@ -188,7 +194,7 @@ const PaymentReceivedForm = () => {
       setFormData({
         customerId: payment.customerId ?? "",
         customerName: payment.customerName ?? "",
-        currency: payment.currency || "INR",
+        currency: payment.currency || defaultCurrency,
         amountReceived: payment.amountReceived ?? "",
         bankCharges: payment.bankCharges ?? "",
         paymentDate:
@@ -223,7 +229,7 @@ const PaymentReceivedForm = () => {
   setFormData({
     customerId: payment.customerId ?? "",
     customerName: payment.customerName ?? "",
-    currency: payment.currency || "INR",
+    currency: payment.currency || defaultCurrency,
     amountReceived: payment.amountReceived ?? "",
     bankCharges: payment.bankCharges ?? "",
     paymentDate:
@@ -287,11 +293,6 @@ const PaymentReceivedForm = () => {
     return exists ? base : [...base, createdCustomer];
   }, [storeCustomers, createdCustomer]);
 
-  const currencyOptions = useMemo(
-    () =>
-      (formOptions.currencies || ["INR"]).map((c) => ({ value: c, label: c })),
-    [formOptions.currencies],
-  );
 
   /* ---- conditional sections ---- */
   const showPostDatedDate = formData.paymentMode === "Cheque";
@@ -390,7 +391,7 @@ const PaymentReceivedForm = () => {
 
   const title = id ? "Edit payment" : "Payment Receipt";
   const amount = Number(formData.amountReceived) || 0;
-  const currency = formData.currency || "INR";
+  const currency = formData.currency || defaultCurrency;
 
   return (
     <div className="w-full overflow-x-hidden pb-24">

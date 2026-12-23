@@ -14,6 +14,8 @@ import { inputCls } from "../ui";
 import SearchableSelect from "../../../../components/common/SearchableSelect";
 import DateInput from "../../../components/common/DateInput";
 
+import { useDefaultCurrency } from "../../../hooks/useDefaultCurrency";
+
 /* ---------- primitives ---------- */
 
 const Field = ({ label, required, hint, children, className = "" }) => (
@@ -47,7 +49,7 @@ const Card = ({ title, description, children, className = "" }) => (
   </section>
 );
 
-const CurrencyInput = ({ value, onChange, currency = "INR", readOnly }) => (
+const CurrencyInput = ({ value, onChange, currency = "", readOnly }) => (
   <div className="flex">
     <span className="inline-flex items-center px-3 text-xs font-medium text-gray-500 bg-gray-50 dark:bg-gray-700/50 border border-r-0 border-gray-200 dark:border-gray-700 rounded-l-lg">
       {currency}
@@ -98,11 +100,13 @@ const RecurringExpenseForm = () => {
     repeatEvery,
     statuses,
     currencies,
-    defaultCurrency,
     loaded: optionsLoaded,
   } = formOptions;
-
-  const currency = defaultCurrency || "INR";
+const { currencies: currencyOptions, defaultCurrency } = useDefaultCurrency(
+  formOptions.currencies,
+  [selectedProfile?.currency],
+);
+const currency = defaultCurrency; 
 
   // ---- newly-created entities coming back from their forms ----
   const [createdVendors, setCreatedVendors] = useState([]);
@@ -337,7 +341,6 @@ const RecurringExpenseForm = () => {
   );
   const repeatOptions = useMemo(() => toOptions(repeatEvery), [repeatEvery]);
   const statusOptions = useMemo(() => toOptions(statuses), [statuses]);
-  const currencyOptions = useMemo(() => toOptions(currencies), [currencies]);
 
   // ---- Submit ----
   const handleSubmit = async (e) => {

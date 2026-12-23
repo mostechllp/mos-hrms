@@ -22,6 +22,7 @@ import SearchableSelect from "../../../../components/common/SearchableSelect";
 import { showToast } from "../../../components/common/Toast";
 import { fetchVendorsForPicker } from "../../../store/slices/accounts/vendorsSlice";
 import VendorFormModal from "../vendors/VendorFormModal";
+import { useDefaultCurrency } from "../../../hooks/useDefaultCurrency";
 
 /* ---------- primitives ---------- */
 
@@ -56,11 +57,32 @@ const Card = ({ title, description, children, className = "" }) => (
   </section>
 );
 
-const CurrencyInput = ({ value, onChange, required, currency = "INR" }) => (
+const CurrencyInput = ({
+  value,
+  onChange,
+  required,
+  currency = "",
+  currencies = [],
+  onCurrencyChange,
+}) => (
   <div className="flex">
-    <span className="inline-flex items-center px-3 text-xs font-medium text-gray-500 bg-gray-50 dark:bg-gray-700/50 border border-r-0 border-gray-200 dark:border-gray-700 rounded-l-lg">
-      {currency}
-    </span>
+    {onCurrencyChange && currencies.length > 1 ? (
+      <select
+        value={currency}
+        onChange={(e) => onCurrencyChange(e.target.value)}
+        className="px-2 text-xs font-medium text-gray-600 bg-gray-50 dark:bg-gray-700/50 border border-r-0 border-gray-200 dark:border-gray-700 rounded-l-lg focus:outline-none"
+      >
+        {currencies.map((c) => (
+          <option key={c.value} value={c.value}>
+            {c.label}
+          </option>
+        ))}
+      </select>
+    ) : (
+      <span className="inline-flex items-center px-3 text-xs font-medium text-gray-500 bg-gray-50 dark:bg-gray-700/50 border border-r-0 border-gray-200 dark:border-gray-700 rounded-l-lg">
+        {currency}
+      </span>
+    )}
     <input
       type="number"
       step="0.01"
@@ -72,43 +94,6 @@ const CurrencyInput = ({ value, onChange, required, currency = "INR" }) => (
     />
   </div>
 );
-
-/* ---------- helpers: convert API payload <-> form state ---------- */
-
-const toFormState = (item) => ({
-  name: item?.name ?? "",
-  type: item?.type ?? "Goods",
-  usage_unit: item?.usage_unit ?? item?.usageUnit ?? "",
-  selling_price: item?.selling_price ?? item?.rate ?? "",
-  sales_account: item?.sales_account ?? item?.salesAccount ?? "",
-  sales_description: item?.sales_description ?? item?.description ?? "",
-  cost_price: item?.cost_price ?? item?.purchaseRate ?? "",
-  purchase_account: item?.purchase_account ?? item?.purchaseAccount ?? "",
-  preferred_vendor_id:
-    item?.preferred_vendor_id ?? item?.preferredVendorId ?? "",
-  purchase_description:
-    item?.purchase_description ?? item?.purchaseDescription ?? "",
-  status: item?.status ?? "active",
-});
-
-const toApiPayload = (form) => ({
-  name: form.name.trim(),
-  type: form.type,
-  usage_unit: form.usage_unit || null,
-  selling_price: Number(form.selling_price) || 0,
-  selling_currency: "INR",
-  sales_account: form.sales_account || null,
-  sales_description: form.sales_description || null,
-  cost_price: Number(form.cost_price) || 0,
-  cost_currency: "INR",
-  purchase_account: form.purchase_account || null,
-  preferred_vendor_id:
-    form.preferred_vendor_id !== "" && form.preferred_vendor_id != null
-      ? Number(form.preferred_vendor_id) || null
-      : null,
-  purchase_description: form.purchase_description || null,
-  status: form.status || "active",
-});
 
 /* ---------- page ---------- */
 
@@ -128,13 +113,58 @@ const ItemForm = () => {
   const loading = itemsSlice.loading;
   const error = itemsSlice.error;
 
+  const { currencies, defaultCurrency } = useDefaultCurrency(
+    formOptions?.currencies,
+    [selectedItem?.selling_currency, selectedItem?.cost_currency],
+  );
+
   const vendorsFromApi = vendorsSlice.vendorOptions || [];
   const vendorsLoading = vendorsSlice.optionsLoading;
 
   const [vendorModalOpen, setVendorModalOpen] = useState(false);
 
-  const [formData, setFormData] = useState(() => toFormState(null));
   const [hydrated, setHydrated] = useState(false);
+
+  /* ---------- helpers: convert API payload <-> form state ---------- */
+
+  const toFormState = (item) => ({
+    name: item?.name ?? "",
+    type: item?.type ?? "Goods",
+    usage_unit: item?.usage_unit ?? item?.usageUnit ?? "",
+    selling_price: item?.selling_price ?? item?.rate ?? "",
+    sales_account: item?.sales_account ?? item?.salesAccount ?? "",
+    sales_description: item?.sales_description ?? item?.description ?? "",
+    cost_price: item?.cost_price ?? item?.purchaseRate ?? "",
+    purchase_account: item?.purchase_account ?? item?.purchaseAccount ?? "",
+    preferred_vendor_id:
+      item?.preferred_vendor_id ?? item?.preferredVendorId ?? "",
+    purchase_description:
+      item?.purchase_description ?? item?.purchaseDescription ?? "",
+    status: item?.status ?? "active",
+    selling_currency: item?.selling_currency ?? item?.sellingCurrency ?? "",
+    cost_currency: item?.cost_currency ?? item?.costCurrency ?? "",
+  });
+
+  const toApiPayload = (form) => ({
+    name: form.name.trim(),
+    type: form.type,
+    usage_unit: form.usage_unit || null,
+    selling_price: Number(form.selling_price) || 0,
+    selling_currency: form.selling_currency || defaultCurrency,
+    sales_account: form.sales_account || null,
+    sales_description: form.sales_description || null,
+    cost_price: Number(form.cost_price) || 0,
+    cost_currency: form.cost_currency || defaultCurrency,
+    purchase_account: form.purchase_account || null,
+    preferred_vendor_id:
+      form.preferred_vendor_id !== "" && form.preferred_vendor_id != null
+        ? Number(form.preferred_vendor_id) || null
+        : null,
+    purchase_description: form.purchase_description || null,
+    status: form.status || "active",
+  });
+
+  const [formData, setFormData] = useState(() => toFormState(null));
 
   /* ---- Handle returning from vendor creation ---- */
   /* ---- Handle returning from vendor creation ---- */
@@ -220,7 +250,7 @@ const ItemForm = () => {
     );
   };
 
-    const handleClose = () => {
+  const handleClose = () => {
     const returnTo = location.state?.returnTo;
     if (returnTo) {
       navigate(returnTo, { replace: true });
@@ -268,9 +298,9 @@ const ItemForm = () => {
       return;
     }
 
-    const payload = toApiPayload(formData);
+    const payload = toApiPayload(formData, defaultCurrency);
 
-        try {
+    try {
       let result;
       if (isEdit) {
         result = await dispatch(updateItem({ id, ...payload })).unwrap();
@@ -424,8 +454,12 @@ const ItemForm = () => {
             description="How this item is priced and posted when you sell it"
           >
             <div className="grid grid-cols-1 md:grid-cols-2 gap-x-5 gap-y-4">
+              {/* Sales information */}
               <Field label="Selling price" required>
                 <CurrencyInput
+                  currency={formData.selling_currency || defaultCurrency}
+                  currencies={currencies}
+                  onCurrencyChange={(c) => setField("selling_currency", c)}
                   value={formData.selling_price}
                   onChange={(e) => setField("selling_price", e.target.value)}
                   required
@@ -463,10 +497,15 @@ const ItemForm = () => {
             description="Cost, expense account, and preferred vendor"
           >
             <div className="grid grid-cols-1 md:grid-cols-2 gap-x-5 gap-y-4">
+              {/* Purchase information */}
               <Field label="Cost price" required>
                 <CurrencyInput
+                  currency={formData.cost_currency || defaultCurrency}
+                  currencies={currencies}
+                  onCurrencyChange={(c) => setField("cost_currency", c)}
                   value={formData.cost_price}
                   onChange={(e) => setField("cost_price", e.target.value)}
+                  required
                 />
               </Field>
 

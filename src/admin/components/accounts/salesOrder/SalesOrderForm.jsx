@@ -34,6 +34,8 @@ import TransactionNumberSettingsModal from "../common/TransactionNumberSettingsM
 import DateInput from "../../common/DateInput";
 import { showToast } from "../../../components/common/Toast";
 
+import { useDefaultCurrency } from "../../../hooks/useDefaultCurrency";
+
 /* ---------- shared validation ---------- */
 import { createSalesOrderSchema } from "../../../../validation/schemas/salesOrderSchema";
 import { useFormValidation } from "../../../../validation/useFormValidation";
@@ -60,7 +62,7 @@ const todayISO = () => new Date().toISOString().split("T")[0];
 const num = (v) => Number(v) || 0;
 const toDate = (v) => (v ? String(v).slice(0, 10) : "");
 
-const emptyItem = (currency = "INR") => ({
+const emptyItem = (currency = "") => ({
   id: `item-${Date.now()}-${Math.random().toString(36).slice(2)}`,
   itemId: null,
   name: "",
@@ -183,11 +185,13 @@ const SalesOrderForm = () => {
     () => formOptions.customers || [],
     [formOptions.customers],
   );
-  const currencies = useMemo(() => {
-    const c = formOptions.currencies;
-    return c && c.length ? c : [{ value: "INR", label: "INR" }];
-  }, [formOptions.currencies]);
-  const defaultCurrency = currencies[0]?.value || "INR";
+ const { currencies, defaultCurrency } = useDefaultCurrency(
+  formOptions.currencies,
+  [
+    selectedOrder?.currency,
+    ...(selectedOrder?.items || []).map((i) => i.currency),
+  ],
+);
 
   const itemOptions = useMemo(() => {
     const base = Array.isArray(formOptions.items) ? formOptions.items : [];
@@ -239,13 +243,13 @@ const SalesOrderForm = () => {
     deliveryMethod: "",
     salespersonId: "",
     status: "draft",
-    currency: "INR",
+    currency: defaultCurrency, 
     notes: "",
     terms: "",
     discount: 0,
     discountType: "percentage",
     adjustment: 0,
-    items: [emptyItem("INR")],
+    items: [emptyItem(defaultCurrency)],
   });
 
   const setField = (key, value) =>
@@ -292,7 +296,7 @@ const SalesOrderForm = () => {
     defaultsApplied.current = true;
 
     const d = formOptions.defaults || {};
-    const cur = d.currency || defaultCurrency;
+    const cur = defaultCurrency;
     const dType = d.discount_type;
 
     setFormData((prev) => {

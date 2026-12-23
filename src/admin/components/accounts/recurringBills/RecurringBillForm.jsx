@@ -105,11 +105,13 @@ const RecurringBillForm = () => {
     accountsPayable = [],
     repeatEvery = ["Day", "Week", "Month", "Year"],
     paymentTerms = [],
-    defaultCurrency = "INR",
     defaultAccountsPayable = "Accounts Payable",
     defaultPaymentTerms = "Due on Receipt",
     loaded: optionsLoaded = false,
   } = formOptions || {};
+
+  const defaultCurrency =
+  useSelector((s) => s.settings?.regional?.currency) || "AED";
 
   const [localError, setLocalError] = useState(null);
 
@@ -132,7 +134,7 @@ const RecurringBillForm = () => {
     accountsPayable: defaultAccountsPayable || "Accounts Payable",
     paymentTerms: defaultPaymentTerms || "Due on Receipt",
     status: "Active",
-    currency: defaultCurrency || "INR",
+    currency: defaultCurrency,
     items: [
       {
         id: "item-0",
@@ -169,7 +171,7 @@ const RecurringBillForm = () => {
     if (!isEdit && optionsLoaded) {
       setFormData((prev) => ({
         ...prev,
-        currency: prev.currency || defaultCurrency || "INR",
+        currency: prev.currency || defaultCurrency,
         accountsPayable:
           prev.accountsPayable || defaultAccountsPayable || "Accounts Payable",
         paymentTerms:
@@ -236,7 +238,7 @@ const RecurringBillForm = () => {
       paymentTerms:
         existingBill.paymentTerms || defaultPaymentTerms || "Due on Receipt",
       status: existingBill.status || "Active",
-      currency: existingBill.currency || defaultCurrency || "INR",
+      currency: existingBill.currency || defaultCurrency ,
       items: hydratedItems,
       subTotal: existingBill.subTotal ?? calcTotal,
       total: existingBill.total ?? calcTotal,
@@ -916,7 +918,7 @@ const RecurringBillForm = () => {
                     Total
                   </span>
                   <span className="text-lg font-bold text-gray-800 dark:text-gray-50 tabular-nums">
-                    {formData.currency || "INR"} {formData.total.toFixed(2)}
+                    {formData.currency || defaultCurrency} {formData.total.toFixed(2)}
                   </span>
                 </div>
               </div>

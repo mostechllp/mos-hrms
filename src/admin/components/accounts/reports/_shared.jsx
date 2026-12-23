@@ -1,21 +1,9 @@
 // src/admin/components/accounts/reports/_shared.jsx
 import React from "react";
 import { Loader2, CheckCircle2, AlertCircle } from "lucide-react";
+import { fmtNum as baseFmt, getSettingsCurrency } from "../../../utils/format";
 
-export const fmtNum = (val) => {
-  if (val === null || val === undefined) return "";
-  const num = Number(val);
-  if (num === 0) return "";
-  return num < 0
-    ? `(${Math.abs(num).toLocaleString("en-IN", {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2,
-      })})`
-    : num.toLocaleString("en-IN", {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2,
-      });
-};
+export const fmtNum = (v) => baseFmt(v, { hideZero: true });
 
 /**
  * ReportShell
@@ -69,7 +57,7 @@ export const ReportFooter = ({ data }) => (
   <p className="mt-4 text-[11px] text-gray-500 flex items-center gap-1.5">
     {data.footer_note || "**Amount is displayed in your base currency"}
     <span className="inline-block px-1.5 py-0.5 text-[10px] font-semibold bg-green-600 text-white rounded">
-      {data.currency_symbol || "INR"}
+      {data.currency_symbol || getSettingsCurrency()}
     </span>
   </p>
 );
