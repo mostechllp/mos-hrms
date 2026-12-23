@@ -18,16 +18,31 @@ import {
   clearSelectedProject,
 } from "../../store/slices/accounts/projectsSlice";
 import {
-  Plus, MoreHorizontal, ChevronDown, Box, FileText,
-  Clock, CheckCircle2, X, Search, Filter,
-  User, Trash2, Edit2, FolderKanban,
-  IndianRupee, Square, Settings, Loader2
+  Plus,
+  MoreHorizontal,
+  ChevronDown,
+  Box,
+  FileText,
+  Clock,
+  CheckCircle2,
+  X,
+  Search,
+  Filter,
+  User,
+  Trash2,
+  Edit2,
+  FolderKanban,
+  IndianRupee,
+  Square,
+  Settings,
+  Loader2,
 } from "lucide-react";
 import ConfirmModal from "../../components/common/ConfirmModal";
 import ExportModal from "../../../components/common/ExportModal";
 import ProjectPreferencesModal from "../../components/accounts/time-tracking/ProjectPreferencesModal";
 import LogTimeModal from "../../components/accounts/time-tracking/LogTimeModal";
 import { showToast } from "../../../components/common/Toast";
+import { useCurrency } from "../../hooks/useCurrency";
 
 /* ---------- primitives ---------- */
 
@@ -90,16 +105,26 @@ const IconAction = ({ icon: Icon, label, onClick, tone = "default" }) => {
 
 const DetailItem = ({ label, value }) => (
   <div>
-    <p className="text-[11px] font-medium text-gray-500 uppercase tracking-wider mb-0.5">{label}</p>
-    <p className="text-xs md:text-[12.5px] font-medium text-gray-900 dark:text-gray-100">{value || "—"}</p>
+    <p className="text-[11px] font-medium text-gray-500 uppercase tracking-wider mb-0.5">
+      {label}
+    </p>
+    <p className="text-xs md:text-[12.5px] font-medium text-gray-900 dark:text-gray-100">
+      {value || "—"}
+    </p>
   </div>
 );
 
 const Metric = ({ label, value, sub }) => (
   <div className="text-center">
-    <p className="text-[11px] font-medium text-gray-500 uppercase tracking-wider mb-1">{label}</p>
-    <p className="text-base font-semibold text-gray-900 dark:text-gray-50 tabular-nums">{value}</p>
-    {sub && <p className="text-[11.5px] text-gray-500 mt-0.5 tabular-nums">{sub}</p>}
+    <p className="text-[11px] font-medium text-gray-500 uppercase tracking-wider mb-1">
+      {label}
+    </p>
+    <p className="text-base font-semibold text-gray-900 dark:text-gray-50 tabular-nums">
+      {value}
+    </p>
+    {sub && (
+      <p className="text-[11.5px] text-gray-500 mt-0.5 tabular-nums">{sub}</p>
+    )}
   </div>
 );
 
@@ -107,7 +132,10 @@ const Metric = ({ label, value, sub }) => (
 
 const formatElapsed = (startedAt, baseSeconds = 0) => {
   const startMs = startedAt ? new Date(startedAt).getTime() : Date.now();
-  const diffSec = Math.max(0, Math.floor((Date.now() - startMs) / 1000) + Number(baseSeconds || 0));
+  const diffSec = Math.max(
+    0,
+    Math.floor((Date.now() - startMs) / 1000) + Number(baseSeconds || 0),
+  );
   const hrs = String(Math.floor(diffSec / 3600)).padStart(2, "0");
   const mins = String(Math.floor((diffSec % 3600) / 60)).padStart(2, "0");
   const secs = String(diffSec % 60).padStart(2, "0");
@@ -118,7 +146,9 @@ const ProjectsPage = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const dispatch = useDispatch();
-  const routeBase = location.pathname.startsWith("/employee") ? "/employee" : "/admin";
+  const routeBase = location.pathname.startsWith("/employee")
+    ? "/employee"
+    : "/admin";
   const projectsBasePath = `${routeBase}/accounts/time-tracking/projects`;
 
   const {
@@ -131,6 +161,8 @@ const ProjectsPage = () => {
     preferences,
     preferencesLoading,
   } = useSelector((s) => s.accountProjects);
+
+  const { currency: defaultCurrency, format } = useCurrency();
 
   const [selectedProject, setSelectedProject] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
@@ -156,7 +188,9 @@ const ProjectsPage = () => {
   const menuRef = useRef(null);
 
   const activeProject =
-    reduxSelectedProject && selectedProject && String(reduxSelectedProject.id) === String(selectedProject.id)
+    reduxSelectedProject &&
+    selectedProject &&
+    String(reduxSelectedProject.id) === String(selectedProject.id)
       ? reduxSelectedProject
       : selectedProject;
 
@@ -176,7 +210,12 @@ const ProjectsPage = () => {
       return undefined;
     }
     const updateTick = () => {
-      setElapsedLabel(formatElapsed(activeTimer.started_at || activeTimer.startedAt, activeTimer.elapsed_seconds));
+      setElapsedLabel(
+        formatElapsed(
+          activeTimer.started_at || activeTimer.startedAt,
+          activeTimer.elapsed_seconds,
+        ),
+      );
     };
     updateTick();
     const id = setInterval(updateTick, 1000);
@@ -185,7 +224,8 @@ const ProjectsPage = () => {
 
   useEffect(() => {
     const onDoc = (e) => {
-      if (menuRef.current && !menuRef.current.contains(e.target)) setShowMoreMenu(false);
+      if (menuRef.current && !menuRef.current.contains(e.target))
+        setShowMoreMenu(false);
     };
     document.addEventListener("mousedown", onDoc);
     return () => document.removeEventListener("mousedown", onDoc);
@@ -221,7 +261,9 @@ const ProjectsPage = () => {
 
   const openTimerModal = (e, defaultProjectId = "") => {
     if (e) e.stopPropagation();
-    setTimerProjectId(defaultProjectId || activeProject?.id || projects[0]?.id || "");
+    setTimerProjectId(
+      defaultProjectId || activeProject?.id || projects[0]?.id || "",
+    );
     setTimerTaskId("");
     setTimerBillable(true);
     setTimerNote("");
@@ -283,7 +325,9 @@ const ProjectsPage = () => {
 
   const handleDeleteTimeLog = async (timeLogId) => {
     if (!activeProject?.id) return;
-    const res = await dispatch(deleteProjectTimeLog({ timeLogId, projectId: activeProject.id }));
+    const res = await dispatch(
+      deleteProjectTimeLog({ timeLogId, projectId: activeProject.id }),
+    );
     if (deleteProjectTimeLog.fulfilled.match(res)) {
       showToast("Time log deleted", "success");
       dispatch(fetchProjectById(activeProject.id));
@@ -303,7 +347,9 @@ const ProjectsPage = () => {
     setExporting(false);
 
     if (exportProjects.fulfilled.match(res)) {
-      const blob = new Blob([res.payload], { type: "application/octet-stream" });
+      const blob = new Blob([res.payload], {
+        type: "application/octet-stream",
+      });
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
@@ -336,25 +382,46 @@ const ProjectsPage = () => {
   };
 
   const totalProjects = projects.length;
-  const hourlyProjects = projects.filter((p) => p.billingMethod?.toLowerCase().includes("hourly")).length;
-  const fixedProjects = projects.filter((p) => p.billingMethod?.toLowerCase().includes("fixed")).length;
+  const hourlyProjects = projects.filter((p) =>
+    p.billingMethod?.toLowerCase().includes("hourly"),
+  ).length;
+  const fixedProjects = projects.filter((p) =>
+    p.billingMethod?.toLowerCase().includes("fixed"),
+  ).length;
   const totalUnbilled = projects.reduce(
     (s, p) => s + Number(p.stats?.unbilledAmount ?? 0),
-    0
+    0,
   );
-  const timerProjectObj = projects.find((p) => String(p.id) === String(timerProjectId));
+  const timerProjectObj = projects.find(
+    (p) => String(p.id) === String(timerProjectId),
+  );
 
   return (
     <div className="w-full overflow-x-hidden">
       {/* ---- Stats Cards ---- */}
       <div className="stats-grid grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4 mb-6">
-        <MiniStat label="Total Projects" value={totalProjects} icon={FolderKanban} color="green" />
-        <MiniStat label="Hourly Billed" value={hourlyProjects} icon={Clock} color="blue" />
-        <MiniStat label="Fixed Cost" value={fixedProjects} icon={FileText} color="violet" />
+        <MiniStat
+          label="Total Projects"
+          value={totalProjects}
+          icon={FolderKanban}
+          color="green"
+        />
+        <MiniStat
+          label="Hourly Billed"
+          value={hourlyProjects}
+          icon={Clock}
+          color="blue"
+        />
+        <MiniStat
+          label="Fixed Cost"
+          value={fixedProjects}
+          icon={FileText}
+          color="violet"
+        />
         <MiniStat
           label="Unbilled Amount"
-          value={`₹${totalUnbilled.toFixed(2)}`}
-          icon={IndianRupee}
+          value={format(totalUnbilled, defaultCurrency)}
+          icon={FileText}
           color="amber"
           isMoney
         />
@@ -367,10 +434,15 @@ const ProjectsPage = () => {
             <span className="w-2.5 h-2.5 rounded-full bg-green-500 animate-pulse" />
             <div>
               <p className="text-xs font-semibold text-gray-800 dark:text-gray-100">
-                Timer running{activeTimer.project?.project_name || activeTimer.project_name ? ` — ${activeTimer.project?.project_name || activeTimer.project_name}` : ""}
+                Timer running
+                {activeTimer.project?.project_name || activeTimer.project_name
+                  ? ` — ${activeTimer.project?.project_name || activeTimer.project_name}`
+                  : ""}
               </p>
               {activeTimer.notes && (
-                <p className="text-[11px] text-gray-500 dark:text-gray-400">{activeTimer.notes}</p>
+                <p className="text-[11px] text-gray-500 dark:text-gray-400">
+                  {activeTimer.notes}
+                </p>
               )}
             </div>
           </div>
@@ -481,7 +553,10 @@ const ProjectsPage = () => {
       {showFilterBar && (
         <div className="mb-4 flex items-center gap-3">
           <div className="relative w-full sm:w-72">
-            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+            <Search
+              size={14}
+              className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
+            />
             <input
               type="text"
               placeholder="Search projects…"
@@ -496,7 +571,10 @@ const ProjectsPage = () => {
       {/* ---- Empty state ---- */}
       {loading && totalProjects === 0 ? (
         <Card className="py-16 text-center text-sm text-gray-500">
-          <Loader2 size={20} className="animate-spin mx-auto mb-2 text-green-500" />
+          <Loader2
+            size={20}
+            className="animate-spin mx-auto mb-2 text-green-500"
+          />
           Loading projects...
         </Card>
       ) : totalProjects === 0 ? (
@@ -513,11 +591,21 @@ const ProjectsPage = () => {
                     <th className="px-3 md:px-4 py-2 md:py-3 text-left text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400">
                       Project name
                     </th>
-                    <th className="px-3 md:px-4 py-2 md:py-3 text-left text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400">Customer</th>
-                    <th className="px-3 md:px-4 py-2 md:py-3 text-left text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400">Billing method</th>
-                    <th className="px-3 md:px-4 py-2 md:py-3 text-right text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400">Logged hours</th>
-                    <th className="px-3 md:px-4 py-2 md:py-3 text-right text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400">Unbilled amount</th>
-                    <th className="px-3 md:px-4 py-2 md:py-3 text-right text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400">Action</th>
+                    <th className="px-3 md:px-4 py-2 md:py-3 text-left text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400">
+                      Customer
+                    </th>
+                    <th className="px-3 md:px-4 py-2 md:py-3 text-left text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400">
+                      Billing method
+                    </th>
+                    <th className="px-3 md:px-4 py-2 md:py-3 text-right text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400">
+                      Logged hours
+                    </th>
+                    <th className="px-3 md:px-4 py-2 md:py-3 text-right text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400">
+                      Unbilled amount
+                    </th>
+                    <th className="px-3 md:px-4 py-2 md:py-3 text-right text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400">
+                      Action
+                    </th>
                   </tr>
                 </thead>
 
@@ -528,7 +616,10 @@ const ProjectsPage = () => {
                       onClick={() => handleSelectProject(project)}
                       className="border-b border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors cursor-pointer group"
                     >
-                      <td className="px-3 md:px-4 py-2 md:py-3" onClick={(e) => e.stopPropagation()}>
+                      <td
+                        className="px-3 md:px-4 py-2 md:py-3"
+                        onClick={(e) => e.stopPropagation()}
+                      >
                         <input
                           type="checkbox"
                           className="rounded border-gray-300 dark:border-gray-600 text-green-500 focus:ring-green-400"
@@ -559,19 +650,37 @@ const ProjectsPage = () => {
                         {project.stats?.loggedHours || "00:00"}
                       </td>
                       <td className="px-3 md:px-4 py-2 md:py-3 text-right text-xs md:text-sm font-semibold text-gray-800 dark:text-gray-100 tabular-nums">
-                        ₹{Number(project.stats?.unbilledAmount ?? 0).toFixed(2)}
+                        {format(
+                          Number(project.stats?.unbilledAmount ?? 0),
+                          defaultCurrency,
+                        )}
                       </td>
 
-                      <td className="px-3 md:px-4 py-2 md:py-3 text-right" onClick={(e) => e.stopPropagation()}>
+                      <td
+                        className="px-3 md:px-4 py-2 md:py-3 text-right"
+                        onClick={(e) => e.stopPropagation()}
+                      >
                         <div className="flex items-center justify-end gap-1">
-                          <IconAction icon={Search} label="View" tone="primary" onClick={() => handleSelectProject(project)} />
+                          <IconAction
+                            icon={Search}
+                            label="View"
+                            tone="primary"
+                            onClick={() => handleSelectProject(project)}
+                          />
                           <IconAction
                             icon={Edit2}
                             label="Edit"
                             tone="warning"
-                            onClick={() => navigate(`${projectsBasePath}/edit/${project.id}`)}
+                            onClick={() =>
+                              navigate(`${projectsBasePath}/edit/${project.id}`)
+                            }
                           />
-                          <IconAction icon={Trash2} label="Delete" tone="danger" onClick={() => setDeleteTarget(project)} />
+                          <IconAction
+                            icon={Trash2}
+                            label="Delete"
+                            tone="danger"
+                            onClick={() => setDeleteTarget(project)}
+                          />
                         </div>
                       </td>
                     </tr>
@@ -591,11 +700,12 @@ const ProjectsPage = () => {
             onClick={handleCloseDrawer}
           />
           <aside className="fixed top-0 right-0 h-full w-full md:w-[70%] lg:w-[65%] bg-gray-50 dark:bg-gray-900 shadow-2xl z-50 flex flex-col border-l border-gray-200 dark:border-gray-700 animate-slide-in">
-
             {/* Drawer header */}
             <div className="px-5 sm:px-6 py-4 border-b border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <p className="text-[11px] font-medium text-gray-500 uppercase tracking-wider">Project</p>
+                <p className="text-[11px] font-medium text-gray-500 uppercase tracking-wider">
+                  Project
+                </p>
                 <h2 className="text-base font-semibold text-gray-800 dark:text-gray-100 tracking-tight truncate mt-0.5">
                   {activeProject.projectName}
                 </h2>
@@ -603,7 +713,9 @@ const ProjectsPage = () => {
               <div className="flex items-center gap-2 shrink-0">
                 <button
                   type="button"
-                  onClick={() => navigate(`${projectsBasePath}/edit/${activeProject.id}`)}
+                  onClick={() =>
+                    navigate(`${projectsBasePath}/edit/${activeProject.id}`)
+                  }
                   className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs md:text-sm font-medium text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-full hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors"
                 >
                   <Edit2 size={13} /> Edit
@@ -629,7 +741,15 @@ const ProjectsPage = () => {
             {/* Tabs */}
             <div className="px-5 sm:px-6 bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700">
               <div className="flex gap-1 -mb-px overflow-x-auto">
-                {["Overview", "Timesheet", "Purchases", "Sales", "Budget configuration", "Journals", "Activity logs"].map((tab) => (
+                {[
+                  "Overview",
+                  "Timesheet",
+                  "Purchases",
+                  "Sales",
+                  "Budget configuration",
+                  "Journals",
+                  "Activity logs",
+                ].map((tab) => (
                   <button
                     key={tab}
                     onClick={() => setActiveTab(tab)}
@@ -647,7 +767,6 @@ const ProjectsPage = () => {
 
             {/* Body */}
             <div className="flex-1 overflow-y-auto px-5 sm:px-6 py-5 space-y-4">
-
               {activeTab === "Overview" && (
                 <div className="flex flex-col lg:flex-row gap-4">
                   {/* Left panel */}
@@ -658,21 +777,38 @@ const ProjectsPage = () => {
                           <Box size={16} />
                         </div>
                         <div className="min-w-0">
-                          <p className="text-xs md:text-[13px] font-semibold text-gray-800 dark:text-gray-100 truncate">{activeProject.projectName}</p>
-                          <p className="text-[11.5px] text-gray-500">{activeProject.billingMethod}</p>
+                          <p className="text-xs md:text-[13px] font-semibold text-gray-800 dark:text-gray-100 truncate">
+                            {activeProject.projectName}
+                          </p>
+                          <p className="text-[11.5px] text-gray-500">
+                            {activeProject.billingMethod}
+                          </p>
                         </div>
                       </div>
                       <div className="space-y-3 pt-3 border-t border-gray-200 dark:border-gray-700">
-                        <DetailItem label="Customer"      value={activeProject.customerName} />
-                        <DetailItem label="Rate per hour" value={`₹${Number(activeProject.ratePerHour || 0).toFixed(2)}`} />
-                        <DetailItem label="Watchlist"     value={activeProject.watchlist ? "Enabled" : "Disabled"} />
+                        <DetailItem
+                          label="Customer"
+                          value={activeProject.customerName}
+                        />
+                        <DetailItem
+                          label="Rate per hour"
+                          value={format(
+                            Number(activeProject.ratePerHour || 0),
+                            defaultCurrency,
+                          )}
+                        />
+                        <DetailItem
+                          label="Watchlist"
+                          value={
+                            activeProject.watchlist ? "Enabled" : "Disabled"
+                          }
+                        />
                       </div>
                     </Card>
                   </div>
 
                   {/* Right panel */}
                   <div className="flex-1 min-w-0 space-y-4">
-
                     {/* Chart card */}
                     <Card className="p-4">
                       <div className="flex items-center justify-between mb-4">
@@ -691,18 +827,54 @@ const ProjectsPage = () => {
 
                       <div className="h-40 flex items-end justify-between gap-1 px-1">
                         {[25, 26, 27, 28, 29, 30, 31].map((day) => (
-                          <div key={day} className="flex-1 flex flex-col items-center gap-1.5">
-                            <div className="w-full max-w-[8px] bg-gray-200 dark:bg-gray-700 rounded-t" style={{ height: `${8 + (day % 5) * 8}px` }}></div>
-                            <span className="text-[10px] text-gray-400">{day}</span>
+                          <div
+                            key={day}
+                            className="flex-1 flex flex-col items-center gap-1.5"
+                          >
+                            <div
+                              className="w-full max-w-[8px] bg-gray-200 dark:bg-gray-700 rounded-t"
+                              style={{ height: `${8 + (day % 5) * 8}px` }}
+                            ></div>
+                            <span className="text-[10px] text-gray-400">
+                              {day}
+                            </span>
                           </div>
                         ))}
                       </div>
 
                       <div className="grid grid-cols-4 divide-x divide-gray-200 dark:divide-gray-700 border-t border-gray-200 dark:border-gray-700 pt-3 mt-3">
-                        <Metric label="Logged"   value={activeProject.stats?.loggedHours || "00:00"}   sub={`₹${Number(activeProject.stats?.loggedAmount ?? 0).toFixed(2)}`} />
-                        <Metric label="Billable" value={activeProject.stats?.billableHours || "00:00"} sub={`₹${Number(activeProject.stats?.billableAmount ?? 0).toFixed(2)}`} />
-                        <Metric label="Billed"   value={activeProject.stats?.billedHours || "00:00"}   sub={`₹${Number(activeProject.stats?.billedAmount ?? 0).toFixed(2)}`} />
-                        <Metric label="Unbilled" value={activeProject.stats?.unbilledHours || "00:00"} sub={`₹${Number(activeProject.stats?.unbilledAmount ?? 0).toFixed(2)}`} />
+                        <Metric
+                          label="Logged"
+                          value={activeProject.stats?.loggedHours || "00:00"}
+                          sub={format(
+                            Number(activeProject.stats?.loggedAmount ?? 0),
+                            defaultCurrency,
+                          )}
+                        />
+                        <Metric
+                          label="Billable"
+                          value={activeProject.stats?.billableHours || "00:00"}
+                          sub={format(
+                            Number(activeProject.stats?.billableAmount ?? 0),
+                            defaultCurrency,
+                          )}
+                        />
+                        <Metric
+                          label="Billed"
+                          value={activeProject.stats?.billedHours || "00:00"}
+                          sub={format(
+                            Number(activeProject.stats?.billedAmount ?? 0),
+                            defaultCurrency,
+                          )}
+                        />
+                        <Metric
+                          label="Unbilled"
+                          value={activeProject.stats?.unbilledHours || "00:00"}
+                          sub={format(
+                            Number(activeProject.stats?.unbilledAmount ?? 0),
+                            defaultCurrency,
+                          )}
+                        />
                       </div>
                     </Card>
 
@@ -712,7 +884,11 @@ const ProjectsPage = () => {
                         <SectionLabel>Users</SectionLabel>
                         <button
                           type="button"
-                          onClick={() => navigate(`${projectsBasePath}/edit/${activeProject.id}`)}
+                          onClick={() =>
+                            navigate(
+                              `${projectsBasePath}/edit/${activeProject.id}`,
+                            )
+                          }
                           className="text-[11.5px] font-medium text-gray-600 dark:text-gray-300 hover:text-green-600 dark:hover:text-green-400 transition-colors"
                         >
                           Manage users
@@ -722,28 +898,57 @@ const ProjectsPage = () => {
                         <table className="w-full text-[12px]">
                           <thead>
                             <tr className="bg-gray-50 dark:bg-gray-700/50 border-y border-gray-200 dark:border-gray-700 text-[11px] text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                              <th className="text-left  font-medium px-4 py-2">Name</th>
-                              <th className="text-right font-medium px-4 py-2">Logged</th>
-                              <th className="text-right font-medium px-4 py-2">Billed</th>
-                              <th className="text-right font-medium px-4 py-2">Unbilled</th>
-                              <th className="text-right font-medium px-4 py-2">Role</th>
+                              <th className="text-left  font-medium px-4 py-2">
+                                Name
+                              </th>
+                              <th className="text-right font-medium px-4 py-2">
+                                Logged
+                              </th>
+                              <th className="text-right font-medium px-4 py-2">
+                                Billed
+                              </th>
+                              <th className="text-right font-medium px-4 py-2">
+                                Unbilled
+                              </th>
+                              <th className="text-right font-medium px-4 py-2">
+                                Role
+                              </th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-gray-100 dark:divide-gray-700">
-                            {activeProject.users?.length ? activeProject.users.map((user) => (
-                              <tr key={user.id}>
-                                <td className="px-4 py-2.5">
-                                  <p className="font-medium text-gray-800 dark:text-gray-200">{user.name}</p>
-                                  <p className="text-[11px] text-gray-500">{user.email}</p>
-                                </td>
-                                <td className="px-4 py-2.5 text-right tabular-nums">{user.loggedHours || "00:00"}</td>
-                                <td className="px-4 py-2.5 text-right tabular-nums">{user.billedHours || "00:00"}</td>
-                                <td className="px-4 py-2.5 text-right tabular-nums">{user.unbilledHours || "00:00"}</td>
-                                <td className="px-4 py-2.5 text-right text-gray-500">{user.role || "—"}</td>
-                              </tr>
-                            )) : (
+                            {activeProject.users?.length ? (
+                              activeProject.users.map((user) => (
+                                <tr key={user.id}>
+                                  <td className="px-4 py-2.5">
+                                    <p className="font-medium text-gray-800 dark:text-gray-200">
+                                      {user.name}
+                                    </p>
+                                    <p className="text-[11px] text-gray-500">
+                                      {user.email}
+                                    </p>
+                                  </td>
+                                  <td className="px-4 py-2.5 text-right tabular-nums">
+                                    {user.loggedHours || "00:00"}
+                                  </td>
+                                  <td className="px-4 py-2.5 text-right tabular-nums">
+                                    {user.billedHours || "00:00"}
+                                  </td>
+                                  <td className="px-4 py-2.5 text-right tabular-nums">
+                                    {user.unbilledHours || "00:00"}
+                                  </td>
+                                  <td className="px-4 py-2.5 text-right text-gray-500">
+                                    {user.role || "—"}
+                                  </td>
+                                </tr>
+                              ))
+                            ) : (
                               <tr>
-                                <td colSpan={5} className="px-4 py-10 text-center text-xs md:text-[12.5px] text-gray-500">No users yet.</td>
+                                <td
+                                  colSpan={5}
+                                  className="px-4 py-10 text-center text-xs md:text-[12.5px] text-gray-500"
+                                >
+                                  No users yet.
+                                </td>
                               </tr>
                             )}
                           </tbody>
@@ -757,7 +962,11 @@ const ProjectsPage = () => {
                         <SectionLabel>Project tasks</SectionLabel>
                         <button
                           type="button"
-                          onClick={() => navigate(`${projectsBasePath}/edit/${activeProject.id}`)}
+                          onClick={() =>
+                            navigate(
+                              `${projectsBasePath}/edit/${activeProject.id}`,
+                            )
+                          }
                           className="text-[11.5px] font-medium text-gray-600 dark:text-gray-300 hover:text-green-600 dark:hover:text-green-400 transition-colors"
                         >
                           Manage tasks
@@ -766,19 +975,32 @@ const ProjectsPage = () => {
                       {activeProject.tasks?.length ? (
                         <div className="divide-y divide-gray-100 dark:divide-gray-700">
                           {activeProject.tasks.map((t) => (
-                            <div key={t.id} className="py-2 flex items-center justify-between text-xs">
+                            <div
+                              key={t.id}
+                              className="py-2 flex items-center justify-between text-xs"
+                            >
                               <div>
-                                <p className="font-medium text-gray-800 dark:text-gray-200">{t.name}</p>
-                                {t.description && <p className="text-[11px] text-gray-500">{t.description}</p>}
+                                <p className="font-medium text-gray-800 dark:text-gray-200">
+                                  {t.name}
+                                </p>
+                                {t.description && (
+                                  <p className="text-[11px] text-gray-500">
+                                    {t.description}
+                                  </p>
+                                )}
                               </div>
-                              <span className={`px-2 py-0.5 rounded-full text-[10px] font-medium ${t.billable ? "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300" : "bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300"}`}>
+                              <span
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-medium ${t.billable ? "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300" : "bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300"}`}
+                              >
                                 {t.billable ? "Billable" : "Non-billable"}
                               </span>
                             </div>
                           ))}
                         </div>
                       ) : (
-                        <p className="text-xs md:text-[12.5px] text-gray-500">No project tasks have been added.</p>
+                        <p className="text-xs md:text-[12.5px] text-gray-500">
+                          No project tasks have been added.
+                        </p>
                       )}
                     </Card>
                   </div>
@@ -788,12 +1010,19 @@ const ProjectsPage = () => {
               {activeTab === "Purchases" && (
                 <div className="space-y-3">
                   {[
-                    { title: "Expenses",         empty: "There are no expenses" },
-                    { title: "Bills",            empty: "There are no bills" },
-                    { title: "Purchase orders",  empty: "There are no purchase orders" },
-                    { title: "Vendor credits",   empty: "No data to display" },
+                    { title: "Expenses", empty: "There are no expenses" },
+                    { title: "Bills", empty: "There are no bills" },
+                    {
+                      title: "Purchase orders",
+                      empty: "There are no purchase orders",
+                    },
+                    { title: "Vendor credits", empty: "No data to display" },
                   ].map((s) => (
-                    <EmptySection key={s.title} title={s.title} message={s.empty} />
+                    <EmptySection
+                      key={s.title}
+                      title={s.title}
+                      message={s.empty}
+                    />
                   ))}
                 </div>
               )}
@@ -801,12 +1030,22 @@ const ProjectsPage = () => {
               {activeTab === "Sales" && (
                 <div className="space-y-3">
                   {[
-                    { title: "Invoices",       empty: "There are no invoices" },
-                    { title: "Quotes",         empty: "There are no quotes" },
-                    { title: "Sales orders",   empty: "There are no sales orders" },
-                    { title: "Credit notes",   empty: "There are no credit notes" },
+                    { title: "Invoices", empty: "There are no invoices" },
+                    { title: "Quotes", empty: "There are no quotes" },
+                    {
+                      title: "Sales orders",
+                      empty: "There are no sales orders",
+                    },
+                    {
+                      title: "Credit notes",
+                      empty: "There are no credit notes",
+                    },
                   ].map((s) => (
-                    <EmptySection key={s.title} title={s.title} message={s.empty} />
+                    <EmptySection
+                      key={s.title}
+                      title={s.title}
+                      message={s.empty}
+                    />
                   ))}
                 </div>
               )}
@@ -817,9 +1056,12 @@ const ProjectsPage = () => {
                     <div className="w-12 h-12 mx-auto mb-4 rounded-full bg-gray-100 dark:bg-gray-700 flex items-center justify-center">
                       <FileText size={18} className="text-gray-400" />
                     </div>
-                    <p className="text-xs md:text-[13px] font-semibold text-gray-800 dark:text-gray-100 mb-1">Set a budget for this project</p>
+                    <p className="text-xs md:text-[13px] font-semibold text-gray-800 dark:text-gray-100 mb-1">
+                      Set a budget for this project
+                    </p>
                     <p className="text-xs text-gray-500 mb-5">
-                      Track actuals against budgeted cost and revenue to stay ahead of project finances.
+                      Track actuals against budgeted cost and revenue to stay
+                      ahead of project finances.
                     </p>
                     <button className="inline-flex items-center gap-1.5 px-4 py-2 text-xs md:text-sm font-semibold text-white bg-green-500 hover:bg-green-600 rounded-full shadow-md hover:shadow-lg transition-all">
                       Create budget
@@ -845,25 +1087,54 @@ const ProjectsPage = () => {
                       <table className="w-full text-xs">
                         <thead>
                           <tr className="bg-gray-50 dark:bg-gray-700/50 border-b border-gray-200 dark:border-gray-700 text-[11px] text-gray-500 uppercase tracking-wider">
-                            <th className="text-left font-medium px-4 py-2">Date</th>
-                            <th className="text-left font-medium px-4 py-2">Task</th>
-                            <th className="text-left font-medium px-4 py-2">User</th>
-                            <th className="text-left font-medium px-4 py-2">Notes</th>
-                            <th className="text-right font-medium px-4 py-2">Hours</th>
-                            <th className="text-center font-medium px-4 py-2">Billable</th>
-                            <th className="text-right font-medium px-4 py-2">Action</th>
+                            <th className="text-left font-medium px-4 py-2">
+                              Date
+                            </th>
+                            <th className="text-left font-medium px-4 py-2">
+                              Task
+                            </th>
+                            <th className="text-left font-medium px-4 py-2">
+                              User
+                            </th>
+                            <th className="text-left font-medium px-4 py-2">
+                              Notes
+                            </th>
+                            <th className="text-right font-medium px-4 py-2">
+                              Hours
+                            </th>
+                            <th className="text-center font-medium px-4 py-2">
+                              Billable
+                            </th>
+                            <th className="text-right font-medium px-4 py-2">
+                              Action
+                            </th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-gray-100 dark:divide-gray-700">
                           {activeProject.timeLogs.map((log) => (
-                            <tr key={log.id} className="hover:bg-gray-50 dark:hover:bg-gray-700/30">
-                              <td className="px-4 py-2.5 whitespace-nowrap text-gray-700 dark:text-gray-200">{log.date || "—"}</td>
-                              <td className="px-4 py-2.5 text-gray-700 dark:text-gray-200">{log.taskName || "—"}</td>
-                              <td className="px-4 py-2.5 text-gray-500">{log.userName || "—"}</td>
-                              <td className="px-4 py-2.5 text-gray-500 max-w-[200px] truncate">{log.notes || "—"}</td>
-                              <td className="px-4 py-2.5 text-right font-semibold tabular-nums text-gray-800 dark:text-gray-100">{log.hours}</td>
+                            <tr
+                              key={log.id}
+                              className="hover:bg-gray-50 dark:hover:bg-gray-700/30"
+                            >
+                              <td className="px-4 py-2.5 whitespace-nowrap text-gray-700 dark:text-gray-200">
+                                {log.date || "—"}
+                              </td>
+                              <td className="px-4 py-2.5 text-gray-700 dark:text-gray-200">
+                                {log.taskName || "—"}
+                              </td>
+                              <td className="px-4 py-2.5 text-gray-500">
+                                {log.userName || "—"}
+                              </td>
+                              <td className="px-4 py-2.5 text-gray-500 max-w-[200px] truncate">
+                                {log.notes || "—"}
+                              </td>
+                              <td className="px-4 py-2.5 text-right font-semibold tabular-nums text-gray-800 dark:text-gray-100">
+                                {log.hours}
+                              </td>
                               <td className="px-4 py-2.5 text-center">
-                                <span className={`px-2 py-0.5 rounded-full text-[10px] font-medium ${log.billable ? "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300" : "bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300"}`}>
+                                <span
+                                  className={`px-2 py-0.5 rounded-full text-[10px] font-medium ${log.billable ? "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300" : "bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300"}`}
+                                >
                                   {log.billable ? "Yes" : "No"}
                                 </span>
                               </td>
@@ -881,18 +1152,30 @@ const ProjectsPage = () => {
                       </table>
                     </div>
                   ) : (
-                    <p className="text-center py-10 text-xs text-gray-500">No time logs recorded for this project yet.</p>
+                    <p className="text-center py-10 text-xs text-gray-500">
+                      No time logs recorded for this project yet.
+                    </p>
                   )}
                 </Card>
               )}
 
-              {!["Overview", "Timesheet", "Purchases", "Sales", "Budget configuration"].includes(activeTab) && (
+              {![
+                "Overview",
+                "Timesheet",
+                "Purchases",
+                "Sales",
+                "Budget configuration",
+              ].includes(activeTab) && (
                 <Card className="py-20 text-center">
                   <div className="w-10 h-10 mx-auto mb-3 rounded-full bg-gray-100 dark:bg-gray-700 flex items-center justify-center">
                     <FileText size={16} className="text-gray-400" />
                   </div>
-                  <p className="text-xs md:text-[13px] font-medium text-gray-700 dark:text-gray-200 mb-1">No data</p>
-                  <p className="text-xs text-gray-500">Nothing to show under {activeTab} yet.</p>
+                  <p className="text-xs md:text-[13px] font-medium text-gray-700 dark:text-gray-200 mb-1">
+                    No data
+                  </p>
+                  <p className="text-xs text-gray-500">
+                    Nothing to show under {activeTab} yet.
+                  </p>
                 </Card>
               )}
             </div>
@@ -977,7 +1260,9 @@ const ProjectsPage = () => {
               </label>
 
               <div className="space-y-1.5">
-                <label className="text-xs md:text-[12px] font-medium text-gray-600 dark:text-gray-300">Notes</label>
+                <label className="text-xs md:text-[12px] font-medium text-gray-600 dark:text-gray-300">
+                  Notes
+                </label>
                 <textarea
                   rows={3}
                   className="w-full px-3 py-2 text-xs md:text-[12.5px] bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg text-gray-800 dark:text-gray-100 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-green-500/20 focus:border-green-400 transition"
@@ -1064,30 +1349,36 @@ const ProjectsPage = () => {
 /* ---------- sub-components ---------- */
 
 const MiniStat = ({ label, value, icon: Icon, color, isMoney }) => {
-  const bg = {
-    green: "bg-green-100 dark:bg-green-900/30",
-    blue: "bg-blue-100 dark:bg-blue-900/30",
-    amber: "bg-amber-100 dark:bg-amber-900/30",
-    red: "bg-red-100 dark:bg-red-900/30",
-    violet: "bg-violet-100 dark:bg-violet-900/30",
-  }[color] || "bg-gray-100 dark:bg-gray-700";
+  const bg =
+    {
+      green: "bg-green-100 dark:bg-green-900/30",
+      blue: "bg-blue-100 dark:bg-blue-900/30",
+      amber: "bg-amber-100 dark:bg-amber-900/30",
+      red: "bg-red-100 dark:bg-red-900/30",
+      violet: "bg-violet-100 dark:bg-violet-900/30",
+    }[color] || "bg-gray-100 dark:bg-gray-700";
 
-  const fg = {
-    green: "text-green-600 dark:text-green-400",
-    blue: "text-blue-600 dark:text-blue-400",
-    amber: "text-amber-600 dark:text-amber-400",
-    red: "text-red-600 dark:text-red-400",
-    violet: "text-violet-600 dark:text-violet-400",
-  }[color] || "text-gray-600 dark:text-gray-400";
+  const fg =
+    {
+      green: "text-green-600 dark:text-green-400",
+      blue: "text-blue-600 dark:text-blue-400",
+      amber: "text-amber-600 dark:text-amber-400",
+      red: "text-red-600 dark:text-red-400",
+      violet: "text-violet-600 dark:text-violet-400",
+    }[color] || "text-gray-600 dark:text-gray-400";
 
   return (
     <div className="bg-white dark:bg-gray-800 rounded-xl p-3 md:p-4 border border-gray-200 dark:border-gray-700 transition-all hover:-translate-y-0.5 hover:shadow-soft">
       <div className="flex justify-between items-start mb-1 md:mb-2">
-        <div className={`w-8 h-8 md:w-10 md:h-10 ${bg} rounded-xl flex items-center justify-center`}>
+        <div
+          className={`w-8 h-8 md:w-10 md:h-10 ${bg} rounded-xl flex items-center justify-center`}
+        >
           {Icon && <Icon size={18} className={fg} />}
         </div>
       </div>
-      <div className={`text-xl md:text-2xl font-bold ${fg} tabular-nums ${isMoney ? "truncate" : ""}`}>
+      <div
+        className={`text-xl md:text-2xl font-bold ${fg} tabular-nums ${isMoney ? "truncate" : ""}`}
+      >
         {value}
       </div>
       <div className="text-[10px] md:text-xs text-gray-500 dark:text-gray-400 font-medium">
@@ -1105,16 +1396,18 @@ const EmptySection = ({ title, message }) => (
         <Filter size={10} /> Status: All <ChevronDown size={10} />
       </button>
     </div>
-    <p className="text-center py-8 text-xs md:text-[12.5px] text-gray-500">{message}</p>
+    <p className="text-center py-8 text-xs md:text-[12.5px] text-gray-500">
+      {message}
+    </p>
   </Card>
 );
 
 const EmptyState = ({ onCreate }) => {
   const steps = [
-    { icon: User,         label: "Customer" },
-    { icon: FileText,     label: "Project",   tone: "accent" },
-    { icon: Clock,        label: "Log time" },
-    { icon: FileText,     label: "Invoices",  tone: "pos" },
+    { icon: User, label: "Customer" },
+    { icon: FileText, label: "Project", tone: "accent" },
+    { icon: Clock, label: "Log time" },
+    { icon: FileText, label: "Invoices", tone: "pos" },
   ];
   return (
     <Card className="py-16 px-6">
@@ -1126,7 +1419,8 @@ const EmptyState = ({ onCreate }) => {
           Create your first project
         </h2>
         <p className="text-sm text-gray-500 mt-1.5 mb-6">
-          Keep track of time spent on various projects and bill clients accurately.
+          Keep track of time spent on various projects and bill clients
+          accurately.
         </p>
         <button
           onClick={onCreate}
@@ -1142,7 +1436,11 @@ const EmptyState = ({ onCreate }) => {
           {steps.map((s, i) => (
             <React.Fragment key={s.label}>
               <LifeStep icon={s.icon} label={s.label} tone={s.tone} />
-              {i < steps.length - 1 && <span className="text-gray-300 dark:text-gray-600 text-xs">→</span>}
+              {i < steps.length - 1 && (
+                <span className="text-gray-300 dark:text-gray-600 text-xs">
+                  →
+                </span>
+              )}
             </React.Fragment>
           ))}
         </div>
@@ -1155,8 +1453,14 @@ const EmptyState = ({ onCreate }) => {
           "Set budgets for projects",
           "Manage projects and their tasks",
         ].map((b) => (
-          <div key={b} className="flex items-start gap-2 text-xs md:text-[12.5px] text-gray-600 dark:text-gray-300">
-            <CheckCircle2 size={14} className="text-green-500 mt-0.5 shrink-0" />
+          <div
+            key={b}
+            className="flex items-start gap-2 text-xs md:text-[12.5px] text-gray-600 dark:text-gray-300"
+          >
+            <CheckCircle2
+              size={14}
+              className="text-green-500 mt-0.5 shrink-0"
+            />
             <span>{b}</span>
           </div>
         ))}
@@ -1167,12 +1471,16 @@ const EmptyState = ({ onCreate }) => {
 
 const LifeStep = ({ icon: Icon, label, tone }) => {
   const tones = {
-    default: "bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-200 border-gray-200 dark:border-gray-700",
-    pos:     "bg-green-50 dark:bg-green-900/20 text-green-700 dark:text-green-300 border-green-100 dark:border-green-900/40",
-    accent:  "bg-blue-50 dark:bg-blue-900/20 text-blue-700 dark:text-blue-300 border-blue-100 dark:border-blue-900/40",
+    default:
+      "bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-200 border-gray-200 dark:border-gray-700",
+    pos: "bg-green-50 dark:bg-green-900/20 text-green-700 dark:text-green-300 border-green-100 dark:border-green-900/40",
+    accent:
+      "bg-blue-50 dark:bg-blue-900/20 text-blue-700 dark:text-blue-300 border-blue-100 dark:border-blue-900/40",
   };
   return (
-    <div className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-[12px] font-medium ${tones[tone || "default"]}`}>
+    <div
+      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-[12px] font-medium ${tones[tone || "default"]}`}
+    >
       <Icon size={13} />
       <span className="whitespace-nowrap">{label}</span>
     </div>

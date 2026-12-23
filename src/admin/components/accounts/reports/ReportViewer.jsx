@@ -300,6 +300,10 @@ import AccountTypeTransactionsReport from "./AccountTypeTransactionsReport";
 import DayBookReport from "./DayBookReport";
 import JournalReport from "./JournalReport";
 
+import { fmtNum, getSettingsCurrency } from "../../../utils/format";
+
+const fmtChartNum = (v) => fmtNum(v, { brackets: false });
+
 const GhostBtn = ({ children, className = "", ...props }) => (
   <button
     className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs md:text-sm font-medium text-gray-600 dark:text-gray-300 rounded-full hover:bg-gray-100 dark:hover:bg-gray-700/50 transition-colors ${className}`}
@@ -317,29 +321,7 @@ const Card = ({ children, className = "" }) => (
   </div>
 );
 
-const fmtNum = (val) => {
-  if (val === null || val === undefined) return "";
-  const num = Number(val);
-  return num < 0
-    ? `(${Math.abs(num).toLocaleString("en-IN", {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2,
-      })})`
-    : num.toLocaleString("en-IN", {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2,
-      });
-};
 
-// Use for charts to show a minus sign instead of accounting brackets
-const fmtChartNum = (val) => {
-  if (val === null || val === undefined) return "";
-  const num = Number(val);
-  return num.toLocaleString("en-IN", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
-};
 
 /* ---------- Filter value normalizers (module scope) ---------- */
 const normalizeDateRange = (v) => {
@@ -885,7 +867,7 @@ const ReportViewer = ({
   onViewModeChange,
   onBack,
   companyName = "HRMS",
-  baseCurrency = "INR",
+  baseCurrency =  getSettingsCurrency(),
   budgetOptions = [],
 }) => {
   const navigate = useNavigate();

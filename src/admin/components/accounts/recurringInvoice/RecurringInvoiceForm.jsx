@@ -44,7 +44,7 @@ const getTaxLabel = (currency) => {
 const todayISO = () => new Date().toISOString().split("T")[0];
 const num = (v) => Number(v) || 0;
 
-const emptyItem = (currency = "INR") => ({
+const emptyItem = (currency = "") => ({
   id: `item-${Date.now()}-${Math.random().toString(36).slice(2)}`,
   itemId: null,
   name: "",
@@ -127,6 +127,14 @@ const RecurringInvoiceForm = () => {
   const pendingCustomerRef = useRef(null);
   const pendingItemRef = useRef(null);
 
+  const { currencies, defaultCurrency } = useDefaultCurrency(
+  formOptions.currencies,
+  [
+    selectedProfile?.currency,
+    ...(selectedProfile?.items || []).map((i) => i.currency),
+  ],
+);
+
   /* ---- derived option lists (safe against empty / unloaded state) ---- */
   const customerOptions = useMemo(() => {
     const base = Array.isArray(formOptions.customers)
@@ -165,14 +173,6 @@ const RecurringInvoiceForm = () => {
     [formOptions.salespersons],
   );
 
-  const currencies = useMemo(() => {
-    const raw = formOptions.currencies;
-    if (!Array.isArray(raw) || raw.length === 0)
-      return [{ value: "INR", label: "INR" }];
-    return raw.map((c) => (typeof c === "string" ? { value: c, label: c } : c));
-  }, [formOptions.currencies]);
-
-  const defaultCurrency = currencies[0]?.value || "INR";
 
   const itemOptions = useMemo(() => {
     const base = Array.isArray(formOptions.items) ? formOptions.items : [];
@@ -209,13 +209,13 @@ const RecurringInvoiceForm = () => {
     salesperson: "",
     subject: "",
     status: "Active",
-    currency: "INR",
+    currency: defaultCurrency,
     notes: "",
     terms: "",
     discount: 0,
     discountType: "percentage",
     adjustment: 0,
-    items: [emptyItem("INR")],
+    items: [emptyItem(defaultCurrency)],
   });
 
   const setField = (key, value) =>
