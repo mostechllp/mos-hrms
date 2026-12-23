@@ -1,6 +1,7 @@
 // src/admin/pages/crm/Products.jsx
 import { useEffect, useMemo, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
+import { useLocation, useNavigate  } from "react-router-dom"; 
 import {
   Plus,
   Search,
@@ -97,6 +98,8 @@ const Products = () => {
     optionsLoaded,
     submitting,
   } = useSelector((s) => s.products);
+  const location = useLocation();
+  const navigate = useNavigate();
 
   const [searchInput, setSearchInput] = useState(filters.search || "");
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -150,6 +153,20 @@ const Products = () => {
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchInput]);
+
+  useEffect(() => {
+  if (location.state?.returnTo === "quotation") {
+    openCreate();
+  }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+}, []);
+
+useEffect(() => {
+  if (location.state?.openCreate) {
+    openCreate();
+  }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+}, []);
 
   const refetchList = () =>
     dispatch(
@@ -239,22 +256,40 @@ const Products = () => {
     setModalOpen(true);
   };
 
-  const handleModalSubmit = async (data, isEdit) => {
-    try {
-      if (isEdit && editingProduct?.id) {
-        await dispatch(updateProduct({ id: editingProduct.id, data })).unwrap();
-        showToast("Product updated successfully", "success");
-      } else {
-        await dispatch(createProduct(data)).unwrap();
-        showToast("Product created successfully", "success");
+ const handleModalSubmit = async (data, isEdit) => {
+  try {
+    if (isEdit && editingProduct?.id) {
+      await dispatch(updateProduct({ id: editingProduct.id, data })).unwrap();
+      showToast("Product updated successfully", "success");
+    } else {
+      const created = await dispatch(createProduct(data)).unwrap();
+      showToast("Product created successfully", "success");
+
+      if (location.state?.returnTo === "quotation") {
+        // ensure we have the full product (create often returns only id)
+        const full =
+          created?.default_price != null
+            ? created
+            : await dispatch(fetchProductById(created.id)).unwrap();
+
+        setModalOpen(false);
+        setEditingProduct(null);
+        navigate(-1, {
+          state: {
+            newProduct: full,
+            itemId: location.state.itemId,
+          },
+        });
+        return;
       }
-      setModalOpen(false);
-      setEditingProduct(null);
-      await refetchList();
-    } catch (err) {
-      showToast(err || "Failed to save product", "error");
     }
-  };
+    setModalOpen(false);
+    setEditingProduct(null);
+    await refetchList();
+  } catch (err) {
+    showToast(err || "Failed to save product", "error");
+  }
+};
 
   const handleDeleteClick = (product) => {
     setPendingDelete(product);

@@ -1,7 +1,7 @@
 // src/admin/pages/crm/AddQuotation.jsx
 
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams, useLocation } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import {
   ArrowLeft,
@@ -134,6 +134,7 @@ const AddQuotation = () => {
   const dispatch = useDispatch();
   const { id: editId } = useParams();          // present when editing
   const isEdit = Boolean(editId);
+  const location = useLocation();
 
   const {
     options,
@@ -150,8 +151,8 @@ const AddQuotation = () => {
 
   // ── Load form options ──
   useEffect(() => {
-    if (!optionsLoaded) dispatch(fetchQuotationFormOptions());
-  }, [dispatch, optionsLoaded]);
+  dispatch(fetchQuotationFormOptions());
+}, [dispatch]);
 
   // ── Load quotation for edit ──
   useEffect(() => {
@@ -193,6 +194,34 @@ const AddQuotation = () => {
     setHydrated(true);
   }, [isEdit, currentQuotation, hydrated]);
 
+  useEffect(() => {
+  const { newProduct, itemId } = location.state || {};
+  if (!newProduct) return;
+
+  // refetch so the new product is in options
+  dispatch(fetchQuotationFormOptions());
+
+  setItems((prev) =>
+    prev.map((it) =>
+      it.id === itemId
+        ? {
+            ...it,
+            product_service: newProduct.name,
+            description: it.description || newProduct.description || "",
+            unit_price: Number(
+              newProduct.default_price ?? newProduct.price ?? 0,
+            ),
+            tax_percent: Number(newProduct.tax_percent ?? it.tax_percent ?? 0),
+          }
+        : it,
+    ),
+  );
+
+  // clear the navigation state so a reload doesn't re-apply
+  navigate(location.pathname, { replace: true, state: null });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+}, [location.state]);
+
   // ── Options ──
   const customerOptions = useMemo(
     () =>
@@ -215,6 +244,35 @@ const AddQuotation = () => {
   const currencyOptions = options.currencies || ["AED", "INR", "USD", "GBP"];
   const paymentTermOptions = options.payment_terms || ["Net 30"];
   const discountTypeOptions = options.discount_types || ["percent", "fixed"];
+  const productOptions = useMemo(
+  () =>
+    (options.products_detail || []).map((p) => ({
+      value: String(p.id),
+      label: `${p.name}${p.code ? ` (${p.code})` : ""}`,
+    })),
+  [options.products_detail],
+);
+
+const applyProductToItem = (itemId, productId) => {
+  const product = (options.products_detail || []).find(
+    (p) => String(p.id) === String(productId),
+  );
+  if (!product) return;
+
+  setItems((prev) =>
+    prev.map((it) =>
+      it.id === itemId
+        ? {
+            ...it,
+            product_service: product.name,
+            description: it.description || product.description || "",
+            unit_price: Number(product.default_price ?? product.price ?? 0),
+            tax_percent: Number(product.tax_percent ?? it.tax_percent ?? 0),
+          }
+        : it,
+    ),
+  );
+};
 
   const update = (k, v) => setForm((f) => ({ ...f, [k]: v }));
 
@@ -481,9 +539,34 @@ const AddQuotation = () => {
             <tbody>
               {items.map((it) => (
                 <tr key={it.id} className="border-b border-gray-100 dark:border-gray-700/40">
-                  <td className="px-2 py-2 min-w-[180px]">
-                    <input value={it.product_service} onChange={(e) => updateItem(it.id, "product_service", e.target.value)} placeholder="Product / Service" className="w-full px-2 py-1.5 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg text-xs focus:outline-none focus:border-blue-500" />
-                  </td>
+                  <td className="px-2 py-2 min-w-[220px]">
+  <SearchableSelect
+    value={
+      (options.products_detail || []).find(
+        (p) => p.name === it.product_service,
+      )?.id
+        ? String(
+            (options.products_detail || []).find(
+              (p) => p.name === it.product_service,
+            ).id,
+          )
+        : ""
+    }
+    onChange={(val) => applyProductToItem(it.id, val)}
+    options={productOptions}
+    placeholder="Select product / service…"
+    searchPlaceholder="Search products…"
+    loading={optionsLoading}
+    emptyMessage="No products found"
+    clearable
+    onAddNew={() =>
+      navigate("/admin/crm/products", {
+        state: { returnTo: "quotation", itemId: it.id, openCreate: true },
+      })
+    }
+    addNewLabel="Add new product / service"
+  />
+</td>
                   <td className="px-2 py-2 min-w-[160px]">
                     <input value={it.description} onChange={(e) => updateItem(it.id, "description", e.target.value)} placeholder="Optional" className="w-full px-2 py-1.5 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg text-xs focus:outline-none focus:border-blue-500" />
                   </td>
@@ -498,7 +581,7 @@ const AddQuotation = () => {
                       <input type="number" min="0" value={it.discount} onChange={(e) => updateItem(it.id, "discount", e.target.value)} className="w-full px-2 py-1.5 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg text-xs focus:outline-none focus:border-blue-500" />
                       <select value={it.discount_type} onChange={(e) => updateItem(it.id, "discount_type", e.target.value)} className="px-1.5 py-1.5 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg text-xs focus:outline-none focus:border-blue-500">
                         {discountTypeOptions.map((dt) => (
-                          <option key={dt} value={dt}>{dt === "percent" ? "%" : "₹"}</option>
+                          <option key={dt} value={dt}>{dt === "percent" ? "%" : "Flat"}</option>
                         ))}
                       </select>
                     </div>
@@ -525,8 +608,33 @@ const AddQuotation = () => {
           {items.map((it) => (
             <div key={it.id} className="p-3 rounded-lg border border-gray-200 dark:border-gray-700 space-y-2">
               <Field label="Product / Service">
-                <input value={it.product_service} onChange={(e) => updateItem(it.id, "product_service", e.target.value)} className="w-full px-2 py-1.5 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg text-xs" />
-              </Field>
+  <SearchableSelect
+    value={
+      (options.products_detail || []).find(
+        (p) => p.name === it.product_service,
+      )?.id
+        ? String(
+            (options.products_detail || []).find(
+              (p) => p.name === it.product_service,
+            ).id,
+          )
+        : ""
+    }
+    onChange={(val) => applyProductToItem(it.id, val)}
+    options={productOptions}
+    placeholder="Select product / service…"
+    searchPlaceholder="Search products…"
+    loading={optionsLoading}
+    emptyMessage="No products found"
+    clearable
+    onAddNew={() =>
+      navigate("/admin/crm/products", {
+        state: { returnTo: "quotation", itemId: it.id, openCreate: true },
+      })
+    }
+    addNewLabel="Add new product / service"
+  />
+</Field>
               <Field label="Description">
                 <input value={it.description} onChange={(e) => updateItem(it.id, "description", e.target.value)} className="w-full px-2 py-1.5 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg text-xs" />
               </Field>

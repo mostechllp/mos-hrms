@@ -7,9 +7,10 @@ export const FALLBACK_QUOTATION_OPTIONS = {
   statuses: ["draft", "sent", "viewed", "accepted", "rejected", "expired", "cancelled"],
   currencies: ["INR", "AED", "USD", "EUR", "GBP"],
   payment_terms: ["Net 15", "Net 30", "Net 45", "Net 60", "Advance"],
-  customers: [],           // [{ id, company_name }]
-  leads: [],               // [{ id, lead_name, company_name }]
-  products_services: [],   // [string] or [{name}]
+  customers: [],
+  leads: [],
+  products: [],
+  products_detail: [],
   tax_percents: [0, 5, 12, 18, 28],
 };
 
