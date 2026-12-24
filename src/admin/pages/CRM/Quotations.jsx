@@ -43,6 +43,43 @@ import {
 } from "../../store/slices/quotationSlice";
 import ExportModal from "../../../components/common/ExportModal";
 
+// ---------- primitives (mirror Leads / Opportunities) ----------
+const Card = ({ children, className = "" }) => (
+  <div
+    className={`bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 shadow-soft ${className}`}
+  >
+    {children}
+  </div>
+);
+
+const IconAction = ({ icon: Icon, label, onClick, tone = "default", disabled }) => {
+  const tones = {
+    default:
+      "text-gray-400 hover:text-gray-900 hover:bg-gray-100 dark:hover:text-gray-100 dark:hover:bg-gray-700",
+    danger:
+      "text-red-500 hover:text-red-700 hover:bg-red-50 dark:text-red-400 dark:hover:text-red-300 dark:hover:bg-red-900/30",
+    primary:
+      "text-blue-500 hover:text-blue-700 hover:bg-blue-50 dark:text-blue-400 dark:hover:text-blue-300 dark:hover:bg-blue-900/30",
+    warning:
+      "text-orange-500 hover:text-orange-700 hover:bg-orange-50 dark:text-orange-400 dark:hover:text-orange-300 dark:hover:bg-orange-900/30",
+    success:
+      "text-green-500 hover:text-green-700 hover:bg-green-50 dark:text-green-400 dark:hover:text-green-300 dark:hover:bg-green-900/30",
+    indigo:
+      "text-indigo-500 hover:text-indigo-700 hover:bg-indigo-50 dark:text-indigo-400 dark:hover:text-indigo-300 dark:hover:bg-indigo-900/30",
+  };
+  return (
+    <button
+      onClick={onClick}
+      disabled={disabled}
+      title={label}
+      aria-label={label}
+      className={`p-2 rounded-full transition-all duration-200 ${tones[tone]} disabled:opacity-30 disabled:cursor-not-allowed`}
+    >
+      <Icon size={15} />
+    </button>
+  );
+};
+
 // ---------- helpers ----------
 const formatDate = (d) => {
   if (!d) return "—";
@@ -130,12 +167,10 @@ const Quotations = () => {
 
   const [exportOpen, setExportOpen] = useState(false);
 
-  // ── initial loads ──
   useEffect(() => {
     dispatch(fetchQuotationFormOptions());
   }, [dispatch]);
 
-  // ── list fetch ──
   useEffect(() => {
     dispatch(
       fetchQuotations({
@@ -148,7 +183,6 @@ const Quotations = () => {
     );
   }, [dispatch, currentPage, perPage, filters]);
 
-  // ── debounced search ──
   useEffect(() => {
     const t = setTimeout(() => {
       if (searchInput !== filters.search) {
@@ -177,13 +211,11 @@ const Quotations = () => {
     [filters],
   );
 
-  // Normalize for display
   const normalized = useMemo(
     () => (quotations || []).map((q) => fromQuotationApi(q)),
     [quotations],
   );
 
-  // Summary
   const summary = useMemo(() => {
     const by = (s) =>
       normalized.filter((q) => String(q.status).toLowerCase() === s).length;
@@ -201,7 +233,6 @@ const Quotations = () => {
     };
   }, [normalized, totalCount]);
 
-  // ---------- handlers ----------
   const handleDeleteClick = (q) => {
     setPendingDelete(q);
     setConfirmOpen(true);
@@ -229,35 +260,34 @@ const Quotations = () => {
   };
 
   const handleSendConfirm = async ({ id, to, cc, subject, message, attach_pdf }) => {
-  if (!pendingSend) return;
-  try {
-    await dispatch(
-      sendQuotationEmailApi({
-        id: pendingSend.id,
-        to,
-        cc,
-        subject,
-        message,
-        attach_pdf,
-      }),
-    ).unwrap();
+    if (!pendingSend) return;
+    try {
+      await dispatch(
+        sendQuotationEmailApi({
+          id: pendingSend.id,
+          to,
+          cc,
+          subject,
+          message,
+          attach_pdf,
+        }),
+      ).unwrap();
 
-    // After sending, flip status to "sent"
-    await dispatch(
-      updateQuotationStatusApi({ id: pendingSend.id, status: "sent" }),
-    ).unwrap();
+      await dispatch(
+        updateQuotationStatusApi({ id: pendingSend.id, status: "sent" }),
+      ).unwrap();
 
-    showToast(
-      `Quotation ${pendingSend.quotationNumber} sent${to ? ` to ${to}` : ""}`,
-      "success",
-    );
-    setSendOpen(false);
-    setPendingSend(null);
-    await refetchList();
-  } catch (err) {
-    showToast(err || "Failed to send quotation", "error");
-  }
-};
+      showToast(
+        `Quotation ${pendingSend.quotationNumber} sent${to ? ` to ${to}` : ""}`,
+        "success",
+      );
+      setSendOpen(false);
+      setPendingSend(null);
+      await refetchList();
+    } catch (err) {
+      showToast(err || "Failed to send quotation", "error");
+    }
+  };
 
   const handleMarkStatus = async (q, status) => {
     try {
@@ -274,15 +304,15 @@ const Quotations = () => {
   };
 
   const handleDownloadPdf = async (q) => {
-  try {
-    await dispatch(
-  downloadQuotationPdfApi({ id: q.id, quotationNumber: q.quotationNumber }),
-).unwrap();
-    showToast("PDF downloaded", "success");
-  } catch (err) {
-    showToast(err || "Failed to download PDF", "error");
-  }
-};
+    try {
+      await dispatch(
+        downloadQuotationPdfApi({ id: q.id, quotationNumber: q.quotationNumber }),
+      ).unwrap();
+      showToast("PDF downloaded", "success");
+    } catch (err) {
+      showToast(err || "Failed to download PDF", "error");
+    }
+  };
 
   const handleExport = async (format) => {
     const exportFilters = {
@@ -316,170 +346,142 @@ const Quotations = () => {
   );
 
   return (
-    <div className="w-full overflow-x-hidden space-y-6">
-      {/* Header */}
-      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
+    <div className="w-full overflow-x-hidden px-2 md:px-4">
+      {/* ---- Stats ---- */}
+      <div className="stats-grid grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 md:gap-4 mb-6">
+        <MiniStat label="Total" value={summary.total} icon={FileText} color="blue" />
+        <MiniStat label="Draft" value={summary.draft} icon={FileEdit} color="gray" />
+        <MiniStat label="Sent" value={summary.sent} icon={SendIcon} color="indigo" />
+        <MiniStat label="Accepted" value={summary.accepted} icon={CheckCircle2} color="green" />
+        <MiniStat label="Rejected" value={summary.rejected} icon={XOctagon} color="red" />
+        <MiniStat label="Total Value" value={formatCurrency(summary.totalValue)} icon={DollarSign} color="purple" />
+      </div>
+
+      {/* ---- Header ---- */}
+      <div className="flex flex-wrap justify-between items-center mb-4 md:mb-6 gap-3">
         <div>
-          <h1 className="text-2xl md:text-3xl font-bold text-gray-900 dark:text-white tracking-tight">
+          <h2 className="text-lg md:text-2xl font-bold gradient-heading bg-clip-text text-transparent">
             Quotations
-          </h1>
-          <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
-            Create, send, and track your price proposals
+          </h2>
+          <p className="text-xs md:text-[13px] text-gray-500 mt-0.5">
+            {totalCount === 0
+              ? "No quotations yet"
+              : `${totalCount} ${totalCount === 1 ? "quotation" : "quotations"} in your list`}
           </p>
         </div>
-
-        <div className="flex flex-wrap gap-2 w-full lg:w-auto">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={() => setExportOpen(true)}
-            className="px-4 py-2 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-full text-sm font-semibold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors flex items-center gap-2"
+            className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs md:text-sm font-medium text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-full hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors"
           >
-            <Download size={15} /> Export
+            <Download size={14} /> Export
           </button>
           <button
             onClick={() => navigate("/admin/crm/quotations/new")}
-            className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-full text-sm font-semibold transition-colors flex items-center gap-2 shadow-sm"
+            className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs md:text-sm font-semibold text-white bg-green-500 hover:bg-green-600 rounded-full shadow-md hover:shadow-lg transition-all"
           >
-            <Plus size={16} /> Add Quotation
+            <Plus size={14} /> Add Quotation
           </button>
         </div>
       </div>
 
-      {/* Summary cards */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
-        <SummaryCard
-          label="Total"
-          value={summary.total}
-          icon={FileText}
-          color="blue"
-        />
-        <SummaryCard
-          label="Draft"
-          value={summary.draft}
-          icon={FileEdit}
-          color="gray"
-        />
-        <SummaryCard
-          label="Sent"
-          value={summary.sent}
-          icon={SendIcon}
-          color="indigo"
-        />
-        <SummaryCard
-          label="Accepted"
-          value={summary.accepted}
-          icon={CheckCircle2}
-          color="green"
-        />
-        <SummaryCard
-          label="Rejected"
-          value={summary.rejected}
-          icon={XOctagon}
-          color="red"
-        />
-        <SummaryCard
-          label="Total Value"
-          value={formatCurrency(summary.totalValue)}
-          icon={DollarSign}
-          color="purple"
-          small
-        />
-      </div>
-
-      {/* Search + Filters */}
-      <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center">
-        <div className="relative flex-1">
-          <Search
-            size={16}
-            className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
-          />
-          <input
-            type="text"
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="Search by number, customer, or opportunity..."
-            className="w-full pl-9 pr-4 py-2 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-full text-sm focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
-          />
-        </div>
-
-        <button
-          onClick={() => setFiltersOpen((v) => !v)}
-          className={`px-4 py-2 rounded-full text-sm font-semibold border transition-colors flex items-center gap-2 ${
-            activeFilterCount > 0
-              ? "bg-blue-50 dark:bg-blue-900/20 border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-400"
-              : "bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700"
-          }`}
-        >
-          <Filter size={15} />
-          Filters
-          {activeFilterCount > 0 && (
-            <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-blue-600 text-white text-[10px] font-bold">
-              {activeFilterCount}
-            </span>
-          )}
-        </button>
-      </div>
-
-      {filtersOpen && (
-        <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-4">
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            <FilterSelect
-              label="Status"
-              value={filters.status}
-              onChange={(v) => updateFilter("status", v)}
-              options={options.statuses || []}
+      {/* ---- Table card ---- */}
+      <Card className="overflow-hidden">
+        {/* Toolbar */}
+        <div className="flex flex-wrap items-center gap-3 px-4 sm:px-5 py-3 border-b border-gray-200 dark:border-gray-700">
+          <div className="relative flex-1 min-w-[200px]">
+            <Search
+              size={14}
+              className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
             />
-            <FilterSelect
-              label="Customer"
-              value={filters.customer_id}
-              onChange={(v) => updateFilter("customer_id", v)}
-              options={customerOptions}
+            <input
+              type="text"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              placeholder="Search by number, customer, or opportunity…"
+              className="w-full pl-9 pr-3 py-1.5 text-xs md:text-sm bg-gray-50 dark:bg-gray-700/50 border border-gray-200 dark:border-gray-700 rounded-full text-gray-700 dark:text-gray-200 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-green-500/30 focus:border-green-400 transition"
             />
           </div>
+
+          <div className="h-5 w-px bg-gray-200 dark:bg-gray-700 hidden sm:block" />
+
+          <button
+            onClick={() => setFiltersOpen((v) => !v)}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs md:text-sm font-medium rounded-full transition-colors ${
+              activeFilterCount > 0
+                ? "bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-400"
+                : "text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700/50"
+            }`}
+          >
+            <Filter size={14} />
+            Filters
+            {activeFilterCount > 0 && (
+              <span className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-blue-600 text-white text-[10px] font-bold">
+                {activeFilterCount}
+              </span>
+            )}
+          </button>
+
           {activeFilterCount > 0 && (
-            <div className="flex justify-end mt-3">
-              <button
-                onClick={clearFilters}
-                className="text-xs font-semibold text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
-              >
-                Clear all filters
-              </button>
-            </div>
+            <button
+              onClick={clearFilters}
+              className="text-xs text-red-500 hover:text-red-600 hover:underline font-medium ml-auto"
+            >
+              Clear Filters
+            </button>
           )}
         </div>
-      )}
 
-      {/* Table */}
-      <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 overflow-x-auto shadow-soft">
-        <div className="min-w-[1000px]">
-          <table className="w-full border-collapse">
+        {/* Filters panel */}
+        {filtersOpen && (
+          <div className="px-4 sm:px-5 py-4 border-b border-gray-200 dark:border-gray-700 bg-gray-50/60 dark:bg-gray-700/20">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+              <FilterSelect
+                label="Status"
+                value={filters.status}
+                onChange={(v) => updateFilter("status", v)}
+                options={options.statuses || []}
+              />
+              <FilterSelect
+                label="Customer"
+                value={filters.customer_id}
+                onChange={(v) => updateFilter("customer_id", v)}
+                options={customerOptions}
+              />
+            </div>
+          </div>
+        )}
+
+        {/* Table */}
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[1000px] border-collapse">
             <thead>
               <tr className="bg-gray-50 dark:bg-gray-700/50 border-b border-gray-200 dark:border-gray-700">
                 {[
-                  "QUOTATION #",
-                  "CUSTOMER",
-                  "ISSUE DATE",
-                  "VALID UNTIL",
-                  "AMOUNT",
-                  "STATUS",
-                  "ACTIONS",
+                  { label: "Quotation #", cls: "w-[140px]" },
+                  { label: "Customer", cls: "w-[22%]" },
+                  { label: "Issue Date", cls: "w-[120px]" },
+                  { label: "Valid Until", cls: "w-[120px]" },
+                  { label: "Amount", cls: "w-[130px]" },
+                  { label: "Status", cls: "w-[110px]" },
                 ].map((h) => (
                   <th
-                    key={h}
-                    className="px-3 py-2.5 text-left text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400 whitespace-nowrap"
+                    key={h.label}
+                    className={`${h.cls} px-3 md:px-4 py-2 md:py-3 text-left text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400 whitespace-nowrap`}
                   >
-                    {h}
+                    {h.label}
                   </th>
                 ))}
+                <th className="px-3 md:px-4 py-2 md:py-3 text-right text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400">
+                  Action
+                </th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
                 <tr>
-                  <td
-                    colSpan={7}
-                    className="px-4 py-8 text-center text-gray-500 dark:text-gray-400"
-                  >
-                    Loading quotations...
+                  <td colSpan={7} className="px-4 py-8 text-center text-gray-500 dark:text-gray-400">
+                    Loading quotations…
                   </td>
                 </tr>
               ) : normalized.length > 0 ? (
@@ -487,24 +489,24 @@ const Quotations = () => {
                   <tr
                     key={q.id}
                     onClick={() => navigate(`/admin/crm/quotations/${q.id}`)}
-                    className="border-b border-gray-100 dark:border-gray-700/50 hover:bg-gray-50 dark:hover:bg-gray-700/30 transition-colors cursor-pointer"
+                    className="border-b border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors cursor-pointer group"
                   >
-                    <td className="px-3 py-2.5 text-xs font-mono font-semibold text-gray-700 dark:text-gray-300 whitespace-nowrap">
+                    <td className="px-3 md:px-4 py-2 md:py-3 text-[11px] font-mono font-semibold text-gray-700 dark:text-gray-300 truncate">
                       {q.quotationNumber}
                     </td>
-                    <td className="px-3 py-2.5 text-xs font-semibold text-gray-800 dark:text-gray-200 whitespace-nowrap">
+                    <td className="px-3 md:px-4 py-2 md:py-3 text-xs md:text-sm font-semibold text-gray-800 dark:text-gray-200 truncate">
                       {q.customerName}
                     </td>
-                    <td className="px-3 py-2.5 text-xs text-gray-600 dark:text-gray-400 whitespace-nowrap">
+                    <td className="px-3 md:px-4 py-2 md:py-3 text-xs md:text-sm text-gray-600 dark:text-gray-400 whitespace-nowrap">
                       {formatDate(q.quotationDate)}
                     </td>
-                    <td className="px-3 py-2.5 text-xs text-gray-600 dark:text-gray-400 whitespace-nowrap">
+                    <td className="px-3 md:px-4 py-2 md:py-3 text-xs md:text-sm text-gray-600 dark:text-gray-400 whitespace-nowrap">
                       {formatDate(q.validUntil)}
                     </td>
-                    <td className="px-3 py-2.5 text-xs font-semibold text-gray-800 dark:text-gray-200 whitespace-nowrap">
+                    <td className="px-3 md:px-4 py-2 md:py-3 text-xs md:text-sm font-semibold text-gray-800 dark:text-gray-200 whitespace-nowrap tabular-nums">
                       {formatCurrency(q.grandTotal, q.currency)}
                     </td>
-                    <td className="px-3 py-2.5">
+                    <td className="px-3 md:px-4 py-2 md:py-3">
                       <span
                         className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold whitespace-nowrap ${statusBadge(
                           q.status,
@@ -514,62 +516,54 @@ const Quotations = () => {
                       </span>
                     </td>
                     <td
-                      className="px-3 py-2.5"
+                      className="px-3 md:px-4 py-2 md:py-3 text-right whitespace-nowrap"
                       onClick={(e) => e.stopPropagation()}
                     >
-                      <div className="flex gap-1">
-                        <IconBtn
+                      <div className="flex items-center justify-end gap-1">
+                        <IconAction
                           icon={Eye}
-                          color="text-blue-500"
-                          title="View"
-                          onClick={() =>
-                            navigate(`/admin/crm/quotations/${q.id}`)
-                          }
+                          label="View"
+                          tone="primary"
+                          onClick={() => navigate(`/admin/crm/quotations/${q.id}`)}
                         />
-                        <IconBtn
+                        <IconAction
                           icon={Pencil}
-                          color="text-amber-500"
-                          title="Edit"
-                          onClick={() =>
-                            navigate(`/admin/crm/quotations/${q.id}/edit`)
-                          }
+                          label="Edit"
+                          tone="warning"
+                          onClick={() => navigate(`/admin/crm/quotations/${q.id}/edit`)}
                         />
-                        <IconBtn
-  icon={FileDown}
-  color="text-gray-600 dark:text-gray-400"
-  title="Download PDF"
-  onClick={() => handleDownloadPdf(q)}
-/>
+                        <IconAction
+                          icon={FileDown}
+                          label="Download PDF"
+                          tone="default"
+                          onClick={() => handleDownloadPdf(q)}
+                        />
                         {q.status === "draft" && (
-                          <IconBtn
+                          <IconAction
                             icon={Send}
-                            color="text-indigo-500"
-                            title="Send"
+                            label="Send"
+                            tone="indigo"
                             onClick={() => handleSendClick(q)}
                           />
                         )}
-                        <IconBtn
+                        <IconAction
                           icon={Check}
-                          color="text-green-600"
-                          title="Mark Accepted"
+                          label="Mark Accepted"
+                          tone="success"
                           onClick={() => handleMarkStatus(q, "accepted")}
-                          disabled={
-                            q.status === "accepted" || q.status === "rejected"
-                          }
+                          disabled={q.status === "accepted" || q.status === "rejected"}
                         />
-                        <IconBtn
+                        <IconAction
                           icon={XCircle}
-                          color="text-red-500"
-                          title="Mark Rejected"
+                          label="Mark Rejected"
+                          tone="danger"
                           onClick={() => handleMarkStatus(q, "rejected")}
-                          disabled={
-                            q.status === "accepted" || q.status === "rejected"
-                          }
+                          disabled={q.status === "accepted" || q.status === "rejected"}
                         />
-                        <IconBtn
+                        <IconAction
                           icon={Trash2}
-                          color="text-red-500"
-                          title="Delete"
+                          label="Delete"
+                          tone="danger"
                           onClick={() => handleDeleteClick(q)}
                         />
                       </div>
@@ -578,10 +572,7 @@ const Quotations = () => {
                 ))
               ) : (
                 <tr>
-                  <td
-                    colSpan={7}
-                    className="px-4 py-8 text-center text-gray-500 dark:text-gray-400"
-                  >
+                  <td colSpan={7} className="px-4 py-8 text-center text-gray-500 dark:text-gray-400">
                     No quotations found
                   </td>
                 </tr>
@@ -589,7 +580,7 @@ const Quotations = () => {
             </tbody>
           </table>
         </div>
-      </div>
+      </Card>
 
       {totalCount > 0 && (
         <Pagination
@@ -624,7 +615,7 @@ const Quotations = () => {
         quotation={pendingSend}
         onSend={handleSendConfirm}
       />
-      {/* Export */}
+
       <ExportModal
         isOpen={exportOpen}
         onClose={() => setExportOpen(false)}
@@ -639,50 +630,52 @@ const Quotations = () => {
   );
 };
 
-// ---------- building blocks ----------
-const SummaryCard = ({ label, value, icon: Icon, color, small }) => {
-  const map = {
-    blue: "bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400",
-    gray: "bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-400",
-    indigo:
-      "bg-indigo-100 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400",
-    green:
-      "bg-green-100 dark:bg-green-900/30 text-green-600 dark:text-green-400",
-    red: "bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-400",
-    purple:
-      "bg-purple-100 dark:bg-purple-900/30 text-purple-600 dark:text-purple-400",
-  };
+// ---- building blocks (mirror Leads / Opportunities) ----
+const MiniStat = ({ label, value, icon: Icon, color }) => {
+  const bg =
+    {
+      green: "bg-green-100 dark:bg-green-900/30",
+      blue: "bg-blue-100 dark:bg-blue-900/30",
+      amber: "bg-amber-100 dark:bg-amber-900/30",
+      red: "bg-red-100 dark:bg-red-900/30",
+      violet: "bg-violet-100 dark:bg-violet-900/30",
+      indigo: "bg-indigo-100 dark:bg-indigo-900/30",
+      purple: "bg-purple-100 dark:bg-purple-900/30",
+      gray: "bg-gray-100 dark:bg-gray-700",
+    }[color] || "bg-gray-100 dark:bg-gray-700";
+
+  const fg =
+    {
+      green: "text-green-600 dark:text-green-400",
+      blue: "text-blue-600 dark:text-blue-400",
+      amber: "text-amber-600 dark:text-amber-400",
+      red: "text-red-600 dark:text-red-400",
+      violet: "text-violet-600 dark:text-violet-400",
+      indigo: "text-indigo-600 dark:text-indigo-400",
+      purple: "text-purple-600 dark:text-purple-400",
+      gray: "text-gray-600 dark:text-gray-400",
+    }[color] || "text-gray-600 dark:text-gray-400";
+
   return (
-    <div className="bg-white dark:bg-gray-800 rounded-xl p-3 border border-gray-200 dark:border-gray-700">
-      <div className="flex items-center justify-between mb-2">
+    <div className="bg-white dark:bg-gray-800 rounded-xl p-3 md:p-4 border border-gray-200 dark:border-gray-700 transition-all hover:-translate-y-0.5 hover:shadow-soft">
+      <div className="flex justify-between items-start mb-1 md:mb-2">
         <div
-          className={`w-8 h-8 rounded-lg flex items-center justify-center ${map[color]}`}
+          className={`w-8 h-8 md:w-10 md:h-10 ${bg} rounded-xl flex items-center justify-center`}
         >
-          <Icon className="w-4 h-4" />
+          <Icon className={`w-4 h-4 md:w-5 md:h-5 ${fg}`} />
         </div>
       </div>
       <div
-        className={`${small ? "text-base" : "text-xl"} font-bold text-gray-900 dark:text-white truncate`}
+        className={`${typeof value === "string" && value.length > 8 ? "text-base md:text-lg" : "text-xl md:text-2xl"} font-bold ${fg} tabular-nums truncate`}
       >
         {value ?? 0}
       </div>
-      <div className="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5">
+      <div className="text-[10px] md:text-xs text-gray-500 dark:text-gray-400 font-medium">
         {label}
       </div>
     </div>
   );
 };
-
-const IconBtn = ({ icon: Icon, color, title, onClick, disabled }) => (
-  <button
-    onClick={onClick}
-    disabled={disabled}
-    title={title}
-    className={`p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors ${color} disabled:opacity-30 disabled:cursor-not-allowed`}
-  >
-    <Icon size={14} />
-  </button>
-);
 
 const FilterSelect = ({ label, value, onChange, options = [] }) => (
   <div>
@@ -692,7 +685,7 @@ const FilterSelect = ({ label, value, onChange, options = [] }) => (
     <select
       value={value}
       onChange={(e) => onChange(e.target.value)}
-      className="w-full px-3 py-1.5 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg text-xs focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+      className="w-full px-3 py-1.5 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-full text-xs text-gray-700 dark:text-gray-200 focus:outline-none focus:ring-2 focus:ring-green-500/30 focus:border-green-400 cursor-pointer"
     >
       <option value="">All</option>
       {options.map((o) =>

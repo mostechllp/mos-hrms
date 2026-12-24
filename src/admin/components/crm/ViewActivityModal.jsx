@@ -155,7 +155,7 @@ const ViewActivityModal = ({
               <TypeIcon size={18} />
             </div>
             <div className="min-w-0">
-              <h2 className="text-lg font-bold text-gray-900 dark:text-white truncate">
+              <h2 className="text-base md:text-lg font-bold text-gray-900 dark:text-white break-words whitespace-normal leading-snug">
                 {activity.title || "Untitled activity"}
               </h2>
               <div className="flex flex-wrap items-center gap-2 mt-1.5">
@@ -228,11 +228,7 @@ const ViewActivityModal = ({
                 <InfoCard
                   icon={RelatedIcon}
                   label={`Related ${activity.relatedToType || "Record"}`}
-                  value={
-                    activity.relatedToLabel ||
-                    activity.relatedToId ||
-                    "—"
-                  }
+                  value={activity.relatedToLabel || activity.relatedToId || "—"}
                 />
               </div>
 
