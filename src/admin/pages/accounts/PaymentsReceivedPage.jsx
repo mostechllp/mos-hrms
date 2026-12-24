@@ -21,6 +21,9 @@ import { showToast } from "../../components/common/Toast";
 import ExportModal from "../../../components/common/ExportModal";
 import ImportModal from "../../../components/common/ImportModal";
 
+import { useDefaultCurrency } from "../../hooks/useDefaultCurrency";
+import { getSettingsCurrency } from "../../utils/format";
+
 /* ---------- config ---------- */
 
 const ALL_COLUMNS = [
@@ -108,6 +111,9 @@ const PaymentsReceivedPage = () => {
   const loading = useSelector((s) => s.paymentsReceived.loading);
   const submitting = useSelector((s) => s.paymentsReceived.submitting);
   const error = useSelector((s) => s.paymentsReceived.error);
+
+  const { defaultCurrency } = useDefaultCurrency([], []);
+  
 
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedPayment, setSelectedPayment] = useState(null);
@@ -245,7 +251,12 @@ const PaymentsReceivedPage = () => {
         <MiniStat label="Total Payments" value={total} icon="fas fa-wallet" color="green" />
         <MiniStat label="Open" value={openCount} icon="fas fa-folder-open" color="blue" />
         <MiniStat label="Drafts" value={draftCount} icon="fas fa-file-alt" color="amber" />
-        <MiniStat label="Total Received" value={totalAmount.toFixed(2)} icon="fas fa-rupee-sign" color="violet" />
+        <MiniStat
+  label="Total Received"
+  value={`${getSettingsCurrency()} ${totalAmount.toFixed(2)}`}
+  icon="fas fa-coins"
+  color="violet"
+/>
       </div>
 
       {/* Header */}
@@ -518,7 +529,7 @@ const PaymentsReceivedPage = () => {
                   <Loader2 size={22} className="animate-spin mx-auto text-gray-400" />
                 </div>
               ) : (
-                <PaymentPreview payment={selectedPayment} />
+                <PaymentPreview payment={selectedPayment} defaultCurrency={defaultCurrency}  />
               )}
             </div>
           </aside>
@@ -645,9 +656,9 @@ const LifeStep = ({ icon: Icon, label, tone }) => {
 
 /* ---------- payment preview ---------- */
 
-const PaymentPreview = ({ payment }) => {
+const PaymentPreview = ({ payment, defaultCurrency = "AED" }) => {
   const invoices = payment.invoices || [];
-  const currency = payment.currency || "INR";
+  const currency = payment.currency || defaultCurrency;
   const applied = invoices.reduce((a, i) => a + (Number(i.appliedAmount) || 0), 0);
   const excess = Number(payment.amountReceived || 0) - applied - Number(payment.bankCharges || 0);
 

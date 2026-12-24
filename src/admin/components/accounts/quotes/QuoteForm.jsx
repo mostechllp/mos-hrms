@@ -101,14 +101,14 @@ const SummaryRow = ({ label, value, valueClass = "" }) => (
 
 /* ---------- page ---------- */
 
-const emptyItem = (defaultCurrency = "INR") => ({
+const emptyItem = (currency = "") => ({
   id: `item-${Date.now()}-${Math.random().toString(36).slice(2)}`,
   itemId: null,
   name: "",
   description: "",
   qty: 1,
   rate: 0,
-  currency: defaultCurrency,
+  currency,
   tax: 0,
 });
 
@@ -135,6 +135,9 @@ const QuoteForm = () => {
   const loading = useSelector((s) => s.quotes.loading);
   const numberPreferences = useSelector((s) => s.quotes.numberPreferences);
 
+  const regional = useSelector((s) => s.settings?.regional);
+  const settingsCurrency = regional?.currency || "AED";
+
   const [isNumberSettingsOpen, setIsNumberSettingsOpen] = useState(false);
   const [createdCustomer, setCreatedCustomer] = useState(null);
   const [createdItems, setCreatedItems] = useState([]);
@@ -148,16 +151,29 @@ const QuoteForm = () => {
   });
 
   const currencies = useMemo(() => {
-    const raw = formOptions.currencies;
-    if (!Array.isArray(raw) || raw.length === 0) {
-      return [{ value: "INR", label: "INR" }];
-    }
-    return raw.map((c) => (typeof c === "string" ? { value: c, label: c } : c));
-  }, [formOptions.currencies]);
+    const raw = Array.isArray(formOptions.currencies)
+      ? formOptions.currencies
+      : [];
+    const list = raw.map((c) =>
+      typeof c === "string" ? { value: c, label: c } : c,
+    );
+    const have = new Set(list.map((c) => c.value));
 
-  const defaultCurrency = currencies[0]?.value || "INR";
+    // Make sure the Settings currency, and any currency already used by the
+    // quote being edited, is always selectable even if the API doesn't list it
+    const extras = [
+      settingsCurrency,
+      selectedQuote?.currency,
+      ...(selectedQuote?.items || []).map((i) => i.currency),
+    ].filter((c) => c && !have.has(c));
 
-  
+    return [
+      ...[...new Set(extras)].map((c) => ({ value: c, label: c })),
+      ...list,
+    ];
+  }, [formOptions.currencies, settingsCurrency, selectedQuote]);
+
+  const defaultCurrency = settingsCurrency;
 
   const customerOptions = useMemo(() => {
     const base = Array.isArray(formOptions.customers)
@@ -186,8 +202,6 @@ const QuoteForm = () => {
       }));
     return [...base, ...extras];
   }, [formOptions.items, createdItems, defaultCurrency]);
-
-  
 
   const [formData, setFormData] = useState({
     quoteNumber: "",

@@ -57,7 +57,7 @@ const Card = ({ title, description, action, children, className = "" }) => (
   </section>
 );
 
-const CurrencyInput = ({ value, onChange, currency = "INR" }) => (
+const CurrencyInput = ({ value, onChange, currency = "" }) => (
   <div className="flex">
     <span className="inline-flex items-center px-3 text-xs font-medium text-gray-500 bg-gray-50 dark:bg-gray-700/50 border border-r-0 border-gray-200 dark:border-gray-700 rounded-l-lg">
       {currency}
@@ -94,6 +94,9 @@ const ProjectForm = () => {
       ? selectedProject
       : null) || projects.find((p) => String(p.id) === String(id));
 
+      const defaultCurrency =
+  useSelector((s) => s.settings?.regional?.currency) || "AED";
+
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState(null);
   const [selectedUserId, setSelectedUserId] = useState("");
@@ -109,7 +112,7 @@ const ProjectForm = () => {
     customerName: "",
     billingMethod: "",
     ratePerHour: "",
-    currency: "INR",
+    currency: defaultCurrency,
     description: "",
     budget: { costBudget: "", revenueBudget: "", hoursBudget: "" },
     users: [],
@@ -140,7 +143,7 @@ const ProjectForm = () => {
         customerName: existingProject.customerName || "",
         billingMethod: existingProject.billingMethod || "",
         ratePerHour: existingProject.ratePerHour ?? "",
-        currency: existingProject.currency || "INR",
+        currency: existingProject.currency || defaultCurrency,
         description: existingProject.description || "",
         budget: {
           costBudget: existingProject.budget?.costBudget ?? "",

@@ -35,6 +35,8 @@ import {
   ChevronRight,
 } from "lucide-react";
 
+import { useCurrency } from "../../hooks/useCurrency";
+
 const inputCls =
   "w-full px-3 py-2 text-sm bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg text-gray-800 dark:text-gray-100 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-green-500/20 focus:border-green-400 transition";
 
@@ -117,7 +119,13 @@ const DetailRow = ({ label, value }) => (
   </div>
 );
 
-const IconAction = ({ icon: Icon, label, onClick, tone = "default", disabled = false }) => {
+const IconAction = ({
+  icon: Icon,
+  label,
+  onClick,
+  tone = "default",
+  disabled = false,
+}) => {
   const tones = {
     default:
       "text-gray-400 hover:text-gray-900 dark:hover:text-gray-100 hover:bg-gray-100 dark:hover:bg-gray-700",
@@ -169,6 +177,8 @@ const ChartOfAccountsPage = () => {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [successMessage, setSuccessMessage] = useState(null);
 
+  const { currency: defaultCurrency, format } = useCurrency();
+
   useEffect(() => {
     if (!openMenuId) return;
     const closeMenu = () => setOpenMenuId(null);
@@ -209,9 +219,17 @@ const ChartOfAccountsPage = () => {
         watchlist: watchlistOnly ? 1 : "",
         page,
         per_page: perPage,
-      })
+      }),
     );
-  }, [dispatch, debouncedSearch, categoryFilter, statusFilter, watchlistOnly, page, perPage]);
+  }, [
+    dispatch,
+    debouncedSearch,
+    categoryFilter,
+    statusFilter,
+    watchlistOnly,
+    page,
+    perPage,
+  ]);
 
   // Escape key closes modal/drawer
   useEffect(() => {
@@ -230,7 +248,9 @@ const ChartOfAccountsPage = () => {
   });
 
   const activeAccount =
-    selectedAccount && drawerFallback && selectedAccount.id === drawerFallback.id
+    selectedAccount &&
+    drawerFallback &&
+    selectedAccount.id === drawerFallback.id
       ? selectedAccount
       : selectedAccount || drawerFallback;
 
@@ -242,9 +262,7 @@ const ChartOfAccountsPage = () => {
     setLocalError(null);
     setEditingAccount(null);
     const defaultType =
-      formOptions.types?.[0]?.value ??
-      formOptions.types?.[0] ??
-      "Other Asset";
+      formOptions.types?.[0]?.value ?? formOptions.types?.[0] ?? "Other Asset";
     setFormData({ ...EMPTY_FORM, type: defaultType });
     setIsModalOpen(true);
   };
@@ -290,7 +308,7 @@ const ChartOfAccountsPage = () => {
     try {
       if (editingAccount) {
         await dispatch(
-          updateAccount({ id: editingAccount.id, formData })
+          updateAccount({ id: editingAccount.id, formData }),
         ).unwrap();
       } else {
         await dispatch(addAccount(formData)).unwrap();
@@ -306,7 +324,7 @@ const ChartOfAccountsPage = () => {
     const nextStatus = acc.isActive ? "inactive" : "active";
     try {
       await dispatch(
-        toggleAccountStatus({ id: acc.id, status: nextStatus })
+        toggleAccountStatus({ id: acc.id, status: nextStatus }),
       ).unwrap();
     } catch {
       // error is stored in Redux state.error
@@ -346,16 +364,24 @@ const ChartOfAccountsPage = () => {
         watchlist: watchlistOnly ? 1 : "",
         page,
         per_page: perPage,
-      })
+      }),
     );
   };
 
   // Normalize account type options from formOptions
   const { groupedCategories, flatTypes } = useMemo(() => {
-    const grouped = Array.isArray(formOptions.groupedTypes) ? formOptions.groupedTypes : [];
+    const grouped = Array.isArray(formOptions.groupedTypes)
+      ? formOptions.groupedTypes
+      : [];
     const types = Array.isArray(formOptions.types) ? formOptions.types : [];
 
-    if (grouped.some((g) => Array.isArray(g?.types || g?.options) && (g.types || g.options).length > 0)) {
+    if (
+      grouped.some(
+        (g) =>
+          Array.isArray(g?.types || g?.options) &&
+          (g.types || g.options).length > 0,
+      )
+    ) {
       return { groupedCategories: grouped, flatTypes: [] };
     }
 
@@ -369,34 +395,53 @@ const ChartOfAccountsPage = () => {
   const accountTypeOptions = useMemo(() => {
     if (groupedCategories.length > 0) {
       return groupedCategories.flatMap((group, gIdx) => {
-        const groupLabel = group.label || group.name || group.category || `Group ${gIdx + 1}`;
+        const groupLabel =
+          group.label || group.name || group.category || `Group ${gIdx + 1}`;
         const items = group.types || group.options || [];
         return [
-          { value: `__heading__${groupLabel}`, label: groupLabel, isHeading: true },
+          {
+            value: `__heading__${groupLabel}`,
+            label: groupLabel,
+            isHeading: true,
+          },
           ...items.map((opt) => {
-            const val = typeof opt === "string" ? opt : opt.value ?? opt.name ?? opt.type;
-            const lbl = typeof opt === "string" ? opt : opt.label ?? opt.name ?? val;
+            const val =
+              typeof opt === "string"
+                ? opt
+                : (opt.value ?? opt.name ?? opt.type);
+            const lbl =
+              typeof opt === "string" ? opt : (opt.label ?? opt.name ?? val);
             return { value: String(val), label: String(lbl) };
           }),
         ];
       });
     }
     return flatTypes.map((opt) => {
-      const val = typeof opt === "string" ? opt : opt.value ?? opt.name ?? opt.type;
-      const lbl = typeof opt === "string" ? opt : opt.label ?? opt.name ?? val;
+      const val =
+        typeof opt === "string" ? opt : (opt.value ?? opt.name ?? opt.type);
+      const lbl =
+        typeof opt === "string" ? opt : (opt.label ?? opt.name ?? val);
       return { value: String(val), label: String(lbl) };
     });
   }, [groupedCategories, flatTypes]);
 
   const categoryFilterOptions = useMemo(() => {
-    if (Array.isArray(formOptions.categories) && formOptions.categories.length > 0) {
+    if (
+      Array.isArray(formOptions.categories) &&
+      formOptions.categories.length > 0
+    ) {
       return formOptions.categories.map((c) =>
         typeof c === "string"
           ? { value: c, label: c }
-          : { value: c.value ?? c.key ?? c.name ?? c.label, label: c.label ?? c.name ?? c.value }
+          : {
+              value: c.value ?? c.key ?? c.name ?? c.label,
+              label: c.label ?? c.name ?? c.value,
+            },
       );
     }
-    const unique = [...new Set(accounts.map((a) => a.category || a.type).filter(Boolean))];
+    const unique = [
+      ...new Set(accounts.map((a) => a.category || a.type).filter(Boolean)),
+    ];
     return unique.map((u) => ({ value: u, label: u }));
   }, [formOptions.categories, accounts]);
 
@@ -410,7 +455,7 @@ const ChartOfAccountsPage = () => {
 
   const categorySelectOptions = useMemo(
     () => [{ value: "all", label: "All Categories" }, ...categoryFilterOptions],
-    [categoryFilterOptions]
+    [categoryFilterOptions],
   );
 
   const statusSelectOptions = useMemo(
@@ -419,32 +464,45 @@ const ChartOfAccountsPage = () => {
       { value: "active", label: "Active" },
       { value: "inactive", label: "Inactive" },
     ],
-    []
+    [],
   );
 
   const perPageSelectOptions = useMemo(
-    () => [15, 25, 50, 100].map((n) => ({ value: String(n), label: `${n} / page` })),
-    []
+    () =>
+      [15, 25, 50, 100].map((n) => ({
+        value: String(n),
+        label: `${n} / page`,
+      })),
+    [],
   );
 
   const parentSelectOptions = useMemo(
     () => [
       { value: "", label: "None (Top-level account)" },
-      ...parentAccountOptions.map((p) => ({ value: String(p.id), label: p.name })),
+      ...parentAccountOptions.map((p) => ({
+        value: String(p.id),
+        label: p.name,
+      })),
     ],
-    [parentAccountOptions]
+    [parentAccountOptions],
   );
 
   const totalAccounts = summary?.total ?? pagination.total ?? accounts.length;
   const assetCount =
     summary?.assets ??
-    accounts.filter((a) => (a.category || a.type || "").toLowerCase().includes("asset")).length;
+    accounts.filter((a) =>
+      (a.category || a.type || "").toLowerCase().includes("asset"),
+    ).length;
   const incomeCount =
     summary?.income ??
-    accounts.filter((a) => (a.category || a.type || "").toLowerCase().includes("income")).length;
+    accounts.filter((a) =>
+      (a.category || a.type || "").toLowerCase().includes("income"),
+    ).length;
   const expenseCount =
     summary?.expenses ??
-    accounts.filter((a) => (a.category || a.type || "").toLowerCase().includes("expense")).length;
+    accounts.filter((a) =>
+      (a.category || a.type || "").toLowerCase().includes("expense"),
+    ).length;
 
   const hasActiveFilters =
     Boolean(debouncedSearch) ||
@@ -456,10 +514,30 @@ const ChartOfAccountsPage = () => {
     <div className="w-full overflow-x-hidden">
       {/* ---- Stats Cards ---- */}
       <div className="stats-grid grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4 mb-6">
-        <MiniStat label="Total Accounts" value={totalAccounts} icon={Book} color="green" />
-        <MiniStat label="Assets" value={assetCount} icon={Building2} color="blue" />
-        <MiniStat label="Income" value={incomeCount} icon={TrendingUp} color="violet" />
-        <MiniStat label="Expenses" value={expenseCount} icon={TrendingDown} color="amber" />
+        <MiniStat
+          label="Total Accounts"
+          value={totalAccounts}
+          icon={Book}
+          color="green"
+        />
+        <MiniStat
+          label="Assets"
+          value={assetCount}
+          icon={Building2}
+          color="blue"
+        />
+        <MiniStat
+          label="Income"
+          value={incomeCount}
+          icon={TrendingUp}
+          color="violet"
+        />
+        <MiniStat
+          label="Expenses"
+          value={expenseCount}
+          icon={TrendingDown}
+          color="amber"
+        />
       </div>
 
       {/* ---- Success Banner ---- */}
@@ -520,7 +598,6 @@ const ChartOfAccountsPage = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-
           <button
             type="button"
             onClick={openCreateModal}
@@ -608,12 +685,16 @@ const ChartOfAccountsPage = () => {
                 setWatchlistOnly((v) => !v);
                 setPage(1);
               }}
-              className={`inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-full border transition-colors ${watchlistOnly
-                ? "bg-amber-50 dark:bg-amber-900/20 border-amber-300 dark:border-amber-700 text-amber-700 dark:text-amber-300"
-                : "bg-gray-50 dark:bg-gray-700/50 border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300"
-                }`}
+              className={`inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-full border transition-colors ${
+                watchlistOnly
+                  ? "bg-amber-50 dark:bg-amber-900/20 border-amber-300 dark:border-amber-700 text-amber-700 dark:text-amber-300"
+                  : "bg-gray-50 dark:bg-gray-700/50 border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300"
+              }`}
             >
-              <Star size={12} className={watchlistOnly ? "fill-amber-500 text-amber-500" : ""} />
+              <Star
+                size={12}
+                className={watchlistOnly ? "fill-amber-500 text-amber-500" : ""}
+              />
               Watchlist
             </button>
 
@@ -637,25 +718,45 @@ const ChartOfAccountsPage = () => {
               <table className="w-full border-collapse">
                 <thead>
                   <tr className="bg-gray-50 dark:bg-gray-700/50 border-b border-gray-200 dark:border-gray-700">
-                    <th className="px-4 py-2 md:py-3 text-left text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400">Account name</th>
-                    <th className="px-3 md:px-4 py-2 md:py-3 text-left text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400">Account code</th>
-                    <th className="px-3 md:px-4 py-2 md:py-3 text-left text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400">Account type</th>
-                    <th className="px-3 md:px-4 py-2 md:py-3 text-left text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400">Status</th>
-                    <th className="px-3 md:px-4 py-2 md:py-3 text-left text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400">Parent account</th>
-                    <th className="px-3 md:px-4 py-2 md:py-3 text-right text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400">Closing balance</th>
-                    <th className="px-4 py-2 md:py-3 text-right text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400">Action</th>
+                    <th className="px-4 py-2 md:py-3 text-left text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400">
+                      Account name
+                    </th>
+                    <th className="px-3 md:px-4 py-2 md:py-3 text-left text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400">
+                      Account code
+                    </th>
+                    <th className="px-3 md:px-4 py-2 md:py-3 text-left text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400">
+                      Account type
+                    </th>
+                    <th className="px-3 md:px-4 py-2 md:py-3 text-left text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400">
+                      Status
+                    </th>
+                    <th className="px-3 md:px-4 py-2 md:py-3 text-left text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400">
+                      Parent account
+                    </th>
+                    <th className="px-3 md:px-4 py-2 md:py-3 text-right text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400">
+                      Closing balance
+                    </th>
+                    <th className="px-4 py-2 md:py-3 text-right text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400">
+                      Action
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
                   {loading && accounts.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="px-6 py-12 text-center text-xs md:text-sm text-gray-500">
+                      <td
+                        colSpan={7}
+                        className="px-6 py-12 text-center text-xs md:text-sm text-gray-500"
+                      >
                         Loading chart of accounts…
                       </td>
                     </tr>
                   ) : accounts.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="px-6 py-12 text-center text-xs md:text-[13px] text-gray-500">
+                      <td
+                        colSpan={7}
+                        className="px-6 py-12 text-center text-xs md:text-[13px] text-gray-500"
+                      >
                         No accounts match your current filters
                       </td>
                     </tr>
@@ -667,7 +768,8 @@ const ChartOfAccountsPage = () => {
                         : acc.hasSubAccounts
                           ? "Account with sub-accounts cannot be deleted"
                           : "Delete";
-                      const openUpward = accounts.length > 2 && idx >= accounts.length - 2;
+                      const openUpward =
+                        accounts.length > 2 && idx >= accounts.length - 2;
 
                       return (
                         <tr
@@ -688,10 +790,18 @@ const ChartOfAccountsPage = () => {
                                 {acc.name}
                               </button>
                               {acc.watchlist && (
-                                <Star size={12} className="fill-amber-400 text-amber-400 shrink-0" title="On watchlist" />
+                                <Star
+                                  size={12}
+                                  className="fill-amber-400 text-amber-400 shrink-0"
+                                  title="On watchlist"
+                                />
                               )}
                               {acc.isSystem && (
-                                <Lock size={11} className="text-gray-400 shrink-0" title="System account" />
+                                <Lock
+                                  size={11}
+                                  className="text-gray-400 shrink-0"
+                                  title="System account"
+                                />
                               )}
                             </div>
                           </td>
@@ -709,10 +819,11 @@ const ChartOfAccountsPage = () => {
                               type="button"
                               onClick={() => handleToggleStatus(acc)}
                               title="Click to toggle status"
-                              className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold transition-colors ${acc.isActive
-                                ? "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400 hover:bg-green-200"
-                                : "bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300 hover:bg-gray-200"
-                                }`}
+                              className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold transition-colors ${
+                                acc.isActive
+                                  ? "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400 hover:bg-green-200"
+                                  : "bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300 hover:bg-gray-200"
+                              }`}
                             >
                               {acc.isActive ? "Active" : "Inactive"}
                             </button>
@@ -721,7 +832,7 @@ const ChartOfAccountsPage = () => {
                             {acc.parent || "—"}
                           </td>
                           <td className="px-3 md:px-4 py-2 md:py-3 text-right text-xs md:text-sm font-medium text-gray-800 dark:text-gray-200 tabular-nums whitespace-nowrap">
-                            ₹{Number(acc.balance || 0).toFixed(2)}{" "}
+                            {format(Number(acc.balance || 0), defaultCurrency)}{" "}
                             <span className="text-[10px] text-gray-500 uppercase">
                               {acc.balanceType}
                             </span>
@@ -743,13 +854,17 @@ const ChartOfAccountsPage = () => {
                                   label="Settings"
                                   onClick={(e) => {
                                     e.stopPropagation();
-                                    setOpenMenuId((prev) => (prev === acc.id ? null : acc.id));
+                                    setOpenMenuId((prev) =>
+                                      prev === acc.id ? null : acc.id,
+                                    );
                                   }}
                                 />
                                 {openMenuId === acc.id && (
                                   <div
                                     className={`absolute right-0 ${
-                                      openUpward ? "bottom-full mb-1" : "top-full mt-1"
+                                      openUpward
+                                        ? "bottom-full mb-1"
+                                        : "top-full mt-1"
                                     } w-44 rounded-xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 shadow-lg z-30 py-1 text-left`}
                                   >
                                     <button
@@ -760,7 +875,10 @@ const ChartOfAccountsPage = () => {
                                       }}
                                       className="w-full px-3 py-2 text-xs font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700/60 flex items-center gap-2 transition-colors"
                                     >
-                                      <Power size={13} className="text-blue-500" />
+                                      <Power
+                                        size={13}
+                                        className="text-blue-500"
+                                      />
                                       {acc.isActive ? "Deactivate" : "Activate"}
                                     </button>
                                     <button
@@ -795,7 +913,8 @@ const ChartOfAccountsPage = () => {
             <div className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-5 py-3 border-t border-gray-200 dark:border-gray-700 text-xs text-gray-500 dark:text-gray-400">
               <div className="flex items-center gap-2">
                 <span>
-                  Page {pagination.currentPage} of {pagination.lastPage} ({pagination.total} total)
+                  Page {pagination.currentPage} of {pagination.lastPage} (
+                  {pagination.total} total)
                 </span>
                 <div className="w-28">
                   <SearchableSelect
@@ -822,7 +941,9 @@ const ChartOfAccountsPage = () => {
                 </button>
                 <button
                   type="button"
-                  disabled={pagination.currentPage >= pagination.lastPage || loading}
+                  disabled={
+                    pagination.currentPage >= pagination.lastPage || loading
+                  }
                   onClick={() => setPage((p) => p + 1)}
                   className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700/50 disabled:opacity-40 disabled:cursor-not-allowed"
                 >
@@ -869,12 +990,19 @@ const ChartOfAccountsPage = () => {
 
             {/* Quick actions */}
             <div className="px-5 py-3 border-b border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 flex items-center gap-1">
-              <GhostBtn type="button" onClick={() => openEditModal(activeAccount)}>
+              <GhostBtn
+                type="button"
+                onClick={() => openEditModal(activeAccount)}
+              >
                 <Edit2 size={13} /> Edit
               </GhostBtn>
               <div className="h-4 w-px bg-gray-200 dark:bg-gray-700" />
-              <GhostBtn type="button" onClick={() => handleToggleStatus(activeAccount)}>
-                <Power size={13} /> {activeAccount.isActive ? "Deactivate" : "Activate"}
+              <GhostBtn
+                type="button"
+                onClick={() => handleToggleStatus(activeAccount)}
+              >
+                <Power size={13} />{" "}
+                {activeAccount.isActive ? "Deactivate" : "Activate"}
               </GhostBtn>
               {!activeAccount.isSystem && !activeAccount.hasSubAccounts && (
                 <>
@@ -893,14 +1021,16 @@ const ChartOfAccountsPage = () => {
             {/* Body */}
             <div className="flex-1 overflow-y-auto px-5 py-5 space-y-4">
               {loadingDetail && (
-                <p className="text-xs text-gray-500">Refreshing account details…</p>
+                <p className="text-xs text-gray-500">
+                  Refreshing account details…
+                </p>
               )}
 
               {/* Balance + details */}
               <Card className="px-5 py-5">
                 <SectionLabel>Closing balance</SectionLabel>
                 <p className="text-2xl font-semibold text-gray-900 dark:text-gray-50 tabular-nums">
-                  ₹{Number(activeAccount.balance || 0).toFixed(2)}
+                  {format(Number(activeAccount.balance || 0), defaultCurrency)}
                   <span className="text-[11px] font-medium text-gray-500 ml-1.5 align-middle uppercase tracking-wider">
                     {activeAccount.balanceType}
                   </span>
@@ -912,7 +1042,10 @@ const ChartOfAccountsPage = () => {
                     label="Status"
                     value={activeAccount.isActive ? "Active" : "Inactive"}
                   />
-                  <DetailRow label="Parent account" value={activeAccount.parent} />
+                  <DetailRow
+                    label="Parent account"
+                    value={activeAccount.parent}
+                  />
                   <DetailRow
                     label="Watchlist"
                     value={activeAccount.watchlist ? "Yes" : "No"}
@@ -930,15 +1063,21 @@ const ChartOfAccountsPage = () => {
               {/* Sub-accounts */}
               {activeAccount.subAccounts?.length > 0 && (
                 <Card className="px-5 py-4">
-                  <SectionLabel>Sub-accounts ({activeAccount.subAccounts.length})</SectionLabel>
+                  <SectionLabel>
+                    Sub-accounts ({activeAccount.subAccounts.length})
+                  </SectionLabel>
                   <ul className="divide-y divide-gray-200 dark:divide-gray-700">
                     {activeAccount.subAccounts.map((sub) => (
-                      <li key={sub.id} className="py-2 flex items-center justify-between text-xs">
+                      <li
+                        key={sub.id}
+                        className="py-2 flex items-center justify-between text-xs"
+                      >
                         <span className="font-medium text-gray-800 dark:text-gray-200">
                           {sub.name}
                         </span>
                         <span className="text-gray-500 tabular-nums">
-                          ₹{Number(sub.balance || 0).toFixed(2)} {sub.balanceType}
+                          {format(Number(sub.balance || 0), defaultCurrency)}{" "}
+                          {sub.balanceType}
                         </span>
                       </li>
                     ))}
@@ -949,18 +1088,30 @@ const ChartOfAccountsPage = () => {
               {/* Transactions */}
               {activeAccount.transactions?.length > 0 ? (
                 <Card className="px-5 py-4">
-                  <SectionLabel>Recent transactions ({activeAccount.transactions.length})</SectionLabel>
+                  <SectionLabel>
+                    Recent transactions ({activeAccount.transactions.length})
+                  </SectionLabel>
                   <ul className="divide-y divide-gray-200 dark:divide-gray-700">
                     {activeAccount.transactions.map((tx, idx) => (
-                      <li key={tx.id ?? idx} className="py-2.5 flex items-center justify-between text-xs">
+                      <li
+                        key={tx.id ?? idx}
+                        className="py-2.5 flex items-center justify-between text-xs"
+                      >
                         <div>
                           <p className="font-medium text-gray-800 dark:text-gray-200">
-                            {tx.description || tx.reference || tx.type || "Transaction"}
+                            {tx.description ||
+                              tx.reference ||
+                              tx.type ||
+                              "Transaction"}
                           </p>
-                          {tx.date && <p className="text-[11px] text-gray-500">{tx.date}</p>}
+                          {tx.date && (
+                            <p className="text-[11px] text-gray-500">
+                              {tx.date}
+                            </p>
+                          )}
                         </div>
                         <span className="font-semibold tabular-nums text-gray-900 dark:text-gray-100">
-                          ₹{Number(tx.amount ?? 0).toFixed(2)}
+                          {format(Number(tx.amount ?? 0), defaultCurrency)}
                         </span>
                       </li>
                     ))}
@@ -1027,7 +1178,9 @@ const ChartOfAccountsPage = () => {
                 <Field
                   label="Account type"
                   required
-                  error={fieldErrors?.account_type?.[0] || fieldErrors?.type?.[0]}
+                  error={
+                    fieldErrors?.account_type?.[0] || fieldErrors?.type?.[0]
+                  }
                 >
                   <SearchableSelect
                     value={formData.type}
@@ -1035,7 +1188,9 @@ const ChartOfAccountsPage = () => {
                     options={accountTypeOptions}
                     placeholder="Select account type…"
                     searchPlaceholder="Search account types…"
-                    error={Boolean(fieldErrors?.account_type?.[0] || fieldErrors?.type?.[0])}
+                    error={Boolean(
+                      fieldErrors?.account_type?.[0] || fieldErrors?.type?.[0],
+                    )}
                     clearable={false}
                   />
                 </Field>
@@ -1043,7 +1198,9 @@ const ChartOfAccountsPage = () => {
                 <Field
                   label="Account name"
                   required
-                  error={fieldErrors?.account_name?.[0] || fieldErrors?.name?.[0]}
+                  error={
+                    fieldErrors?.account_name?.[0] || fieldErrors?.name?.[0]
+                  }
                 >
                   <input
                     type="text"
@@ -1057,7 +1214,9 @@ const ChartOfAccountsPage = () => {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <Field
                     label="Account code"
-                    error={fieldErrors?.account_code?.[0] || fieldErrors?.code?.[0]}
+                    error={
+                      fieldErrors?.account_code?.[0] || fieldErrors?.code?.[0]
+                    }
                   >
                     <input
                       type="text"
@@ -1067,7 +1226,10 @@ const ChartOfAccountsPage = () => {
                     />
                   </Field>
 
-                  <Field label="Parent account" error={fieldErrors?.parent_id?.[0]}>
+                  <Field
+                    label="Parent account"
+                    error={fieldErrors?.parent_id?.[0]}
+                  >
                     <SearchableSelect
                       value={formData.parent_id}
                       onChange={(val) => setField("parent_id", val)}
@@ -1213,30 +1375,36 @@ const ChartOfAccountsPage = () => {
 /* ---------- sub-components ---------- */
 
 const MiniStat = ({ label, value, icon: Icon, color, isMoney }) => {
-  const bg = {
-    green: "bg-green-100 dark:bg-green-900/30",
-    blue: "bg-blue-100 dark:bg-blue-900/30",
-    amber: "bg-amber-100 dark:bg-amber-900/30",
-    red: "bg-red-100 dark:bg-red-900/30",
-    violet: "bg-violet-100 dark:bg-violet-900/30",
-  }[color] || "bg-gray-100 dark:bg-gray-700";
+  const bg =
+    {
+      green: "bg-green-100 dark:bg-green-900/30",
+      blue: "bg-blue-100 dark:bg-blue-900/30",
+      amber: "bg-amber-100 dark:bg-amber-900/30",
+      red: "bg-red-100 dark:bg-red-900/30",
+      violet: "bg-violet-100 dark:bg-violet-900/30",
+    }[color] || "bg-gray-100 dark:bg-gray-700";
 
-  const fg = {
-    green: "text-green-600 dark:text-green-400",
-    blue: "text-blue-600 dark:text-blue-400",
-    amber: "text-amber-600 dark:text-amber-400",
-    red: "text-red-600 dark:text-red-400",
-    violet: "text-violet-600 dark:text-violet-400",
-  }[color] || "text-gray-600 dark:text-gray-400";
+  const fg =
+    {
+      green: "text-green-600 dark:text-green-400",
+      blue: "text-blue-600 dark:text-blue-400",
+      amber: "text-amber-600 dark:text-amber-400",
+      red: "text-red-600 dark:text-red-400",
+      violet: "text-violet-600 dark:text-violet-400",
+    }[color] || "text-gray-600 dark:text-gray-400";
 
   return (
     <div className="bg-white dark:bg-gray-800 rounded-xl p-3 md:p-4 border border-gray-200 dark:border-gray-700 transition-all hover:-translate-y-0.5 hover:shadow-soft">
       <div className="flex justify-between items-start mb-1 md:mb-2">
-        <div className={`w-8 h-8 md:w-10 md:h-10 ${bg} rounded-xl flex items-center justify-center`}>
+        <div
+          className={`w-8 h-8 md:w-10 md:h-10 ${bg} rounded-xl flex items-center justify-center`}
+        >
           {Icon && <Icon size={18} className={fg} />}
         </div>
       </div>
-      <div className={`text-xl md:text-2xl font-bold ${fg} tabular-nums ${isMoney ? "truncate" : ""}`}>
+      <div
+        className={`text-xl md:text-2xl font-bold ${fg} tabular-nums ${isMoney ? "truncate" : ""}`}
+      >
         {value}
       </div>
       <div className="text-[10px] md:text-xs text-gray-500 dark:text-gray-400 font-medium">

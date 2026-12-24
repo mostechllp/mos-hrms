@@ -22,6 +22,7 @@ import {
   XOctagon,
   IndianRupee,
   Clock,
+  DollarSign,
 } from "lucide-react";
 import { showToast } from "../../../components/common/Toast";
 import Pagination from "../../components/common/Paginations";
@@ -54,7 +55,7 @@ const formatDate = (d) => {
   });
 };
 
-const formatCurrency = (n, currency = "INR") => {
+const formatCurrency = (n, currency = "AED") => {
   const symbol =
     currency === "INR"
       ? "₹"
@@ -378,7 +379,7 @@ const Quotations = () => {
         <SummaryCard
           label="Total Value"
           value={formatCurrency(summary.totalValue)}
-          icon={IndianRupee}
+          icon={DollarSign}
           color="purple"
           small
         />

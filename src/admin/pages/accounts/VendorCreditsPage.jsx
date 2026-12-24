@@ -51,6 +51,9 @@ import ImportModal from "../../../components/common/ImportModal";
 import ExportModal from "../../../components/common/ExportModal";
 import { showToast } from "../../../components/common/Toast";
 
+import { useDefaultCurrency } from "../../hooks/useDefaultCurrency";
+import { getSettingsCurrency } from "../../utils/format";
+
 /* ---------- primitives ---------- */
 
 const ALL_COLUMNS = [
@@ -89,12 +92,22 @@ const SectionLabel = ({ children }) => (
   </h3>
 );
 
-const IconAction = ({ icon: Icon, label, onClick, tone = "default", disabled }) => {
+const IconAction = ({
+  icon: Icon,
+  label,
+  onClick,
+  tone = "default",
+  disabled,
+}) => {
   const tones = {
-    default: "text-gray-400 hover:text-gray-900 hover:bg-gray-100 dark:hover:text-gray-100 dark:hover:bg-gray-700",
-    danger: "text-red-500 hover:text-red-700 hover:bg-red-50 dark:text-red-400 dark:hover:text-red-300 dark:hover:bg-red-900/30",
-    primary: "text-blue-500 hover:text-blue-700 hover:bg-blue-50 dark:text-blue-400 dark:hover:text-blue-300 dark:hover:bg-blue-900/30",
-    warning: "text-orange-500 hover:text-orange-700 hover:bg-orange-50 dark:text-orange-400 dark:hover:text-orange-300 dark:hover:bg-orange-900/30",
+    default:
+      "text-gray-400 hover:text-gray-900 hover:bg-gray-100 dark:hover:text-gray-100 dark:hover:bg-gray-700",
+    danger:
+      "text-red-500 hover:text-red-700 hover:bg-red-50 dark:text-red-400 dark:hover:text-red-300 dark:hover:bg-red-900/30",
+    primary:
+      "text-blue-500 hover:text-blue-700 hover:bg-blue-50 dark:text-blue-400 dark:hover:text-blue-300 dark:hover:bg-blue-900/30",
+    warning:
+      "text-orange-500 hover:text-orange-700 hover:bg-orange-50 dark:text-orange-400 dark:hover:text-orange-300 dark:hover:bg-orange-900/30",
   };
   return (
     <button
@@ -130,7 +143,11 @@ const GhostAction = ({ icon: Icon, label, onClick, loading, disabled }) => (
     disabled={loading || disabled}
     className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs md:text-sm font-medium text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-full hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors disabled:opacity-60"
   >
-    {loading ? <Loader2 size={13} className="animate-spin" /> : <Icon size={13} />}{" "}
+    {loading ? (
+      <Loader2 size={13} className="animate-spin" />
+    ) : (
+      <Icon size={13} />
+    )}{" "}
     {label}
   </button>
 );
@@ -151,7 +168,9 @@ const safeTime = (v) => {
 
 const formatDisplayDate = (v) => {
   if (!v) return "—";
-  const m = String(v).slice(0, 10).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  const m = String(v)
+    .slice(0, 10)
+    .match(/^(\d{4})-(\d{2})-(\d{2})$/);
   return m ? `${m[2]}-${m[3]}-${m[1]}` : String(v);
 };
 
@@ -241,14 +260,14 @@ const VendorCreditsPage = () => {
   const [isApplyModalOpen, setIsApplyModalOpen] = useState(false);
   const [applyAmounts, setApplyAmounts] = useState({});
   const [applyDate, setApplyDate] = useState(
-    new Date().toISOString().split("T")[0]
+    new Date().toISOString().split("T")[0],
   );
   const [applyError, setApplyError] = useState(null);
 
   // Column Customization State
   const [isColumnModalOpen, setIsColumnModalOpen] = useState(false);
   const [visibleColumns, setVisibleColumns] = useState(
-    ALL_COLUMNS.reduce((acc, col) => ({ ...acc, [col.id]: true }), {})
+    ALL_COLUMNS.reduce((acc, col) => ({ ...acc, [col.id]: true }), {}),
   );
 
   const toggleColumn = (id) => {
@@ -262,6 +281,11 @@ const VendorCreditsPage = () => {
       : selectedCredit;
 
   const attachments = activeCredit?.attachments || [];
+
+  const { defaultCurrency } = useDefaultCurrency(
+    formOptions?.currencies || [],
+    [activeCredit?.currency, ...(vendorCredits || []).map((c) => c.currency)],
+  );
 
   // Close attachments popover on outside click
   useEffect(() => {
@@ -312,7 +336,16 @@ const VendorCreditsPage = () => {
       dispatch(fetchVendorCredits(query));
     }, 350);
     return () => clearTimeout(t);
-  }, [dispatch, searchQuery, statusFilter, vendorFilter, dateFrom, dateTo, sortBy, currentPage]);
+  }, [
+    dispatch,
+    searchQuery,
+    statusFilter,
+    vendorFilter,
+    dateFrom,
+    dateTo,
+    sortBy,
+    currentPage,
+  ]);
 
   const processedCredits = useMemo(() => {
     let result = (vendorCredits || []).filter((c) => {
@@ -321,8 +354,7 @@ const VendorCreditsPage = () => {
         !q ||
         c.vendor?.toLowerCase().includes(q) ||
         c.creditNoteNumber?.toLowerCase().includes(q);
-      const matchesStatus =
-        statusFilter === "all" || c.status === statusFilter;
+      const matchesStatus = statusFilter === "all" || c.status === statusFilter;
       const matchesVendor =
         vendorFilter === "all" || String(c.vendorId) === String(vendorFilter);
       const matchesDateFrom = !dateFrom || (c.date && c.date >= dateFrom);
@@ -345,7 +377,15 @@ const VendorCreditsPage = () => {
     });
 
     return result;
-  }, [vendorCredits, searchQuery, statusFilter, vendorFilter, dateFrom, dateTo, sortBy]);
+  }, [
+    vendorCredits,
+    searchQuery,
+    statusFilter,
+    vendorFilter,
+    dateFrom,
+    dateTo,
+    sortBy,
+  ]);
 
   const openCreditDrawer = async (credit) => {
     setSelectedCredit(credit);
@@ -404,13 +444,15 @@ const VendorCreditsPage = () => {
         deleteVendorCreditAttachment({
           creditId: activeCredit.id,
           attachmentId,
-        })
+        }),
       ).unwrap();
-      // The slice reducer already handles removing it from selectedCredit, 
+      // The slice reducer already handles removing it from selectedCredit,
       // but we also update the local `selectedCredit` state for immediate UI feedback
       setSelectedCredit((prev) => ({
         ...prev,
-        attachments: (prev.attachments || []).filter((a) => a.id !== attachmentId),
+        attachments: (prev.attachments || []).filter(
+          (a) => a.id !== attachmentId,
+        ),
       }));
     } catch (err) {
       showToast("Failed to delete attachment", "error");
@@ -424,7 +466,7 @@ const VendorCreditsPage = () => {
     setIsDownloadingPdf(true);
     try {
       const res = await dispatch(
-        downloadVendorCreditPdf({ id: activeCredit.id, preview })
+        downloadVendorCreditPdf({ id: activeCredit.id, preview }),
       ).unwrap();
       if (preview) {
         const url = window.URL.createObjectURL(res.blob);
@@ -454,7 +496,7 @@ const VendorCreditsPage = () => {
         date_from: dateFrom || undefined,
         date_to: dateTo || undefined,
         sort: sortBy,
-      })
+      }),
     ).unwrap();
     downloadBlob(res.blob, res.filename);
     showToast("Export downloaded successfully", "success");
@@ -463,7 +505,7 @@ const VendorCreditsPage = () => {
   const handleDownloadTemplate = async () => {
     try {
       const res = await dispatch(
-        downloadVendorCreditImportTemplate("csv")
+        downloadVendorCreditImportTemplate("csv"),
       ).unwrap();
       downloadBlob(res.blob, res.filename);
     } catch {
@@ -492,11 +534,11 @@ const VendorCreditsPage = () => {
       const amountApplied = Number(amt) || 0;
       if (amountApplied <= 0) continue;
       const targetBill = unpaidBills.find(
-        (b) => String(b.billId) === String(billId)
+        (b) => String(b.billId) === String(billId),
       );
       if (targetBill && amountApplied > Number(targetBill.balanceDue)) {
         setApplyError(
-          `Applied amount for bill #${targetBill.billNumber} cannot exceed balance due (₹${Number(targetBill.balanceDue).toFixed(2)}).`
+          `Applied amount for bill #${targetBill.billNumber} cannot exceed balance due (${getSettingsCurrency(activeCredit.currency || defaultCurrency)} ${Number(targetBill.balanceDue).toFixed(2)}).`,
         );
         return;
       }
@@ -513,21 +555,26 @@ const VendorCreditsPage = () => {
     }
 
     const totalApplying = bills.reduce((s, b) => s + b.amount_applied, 0);
-    if (totalApplying > Number(activeCredit.creditsRemaining ?? activeCredit.total)) {
+    if (
+      totalApplying >
+      Number(activeCredit.creditsRemaining ?? activeCredit.total)
+    ) {
       setApplyError("Total applied amount cannot exceed remaining credits.");
       return;
     }
 
     try {
       await dispatch(
-        applyVendorCreditToBills({ id: activeCredit.id, bills })
+        applyVendorCreditToBills({ id: activeCredit.id, bills }),
       ).unwrap();
       setIsApplyModalOpen(false);
       dispatch(fetchVendorCreditById(activeCredit.id));
       dispatch(fetchVendorCredits(buildListQuery()));
     } catch (err) {
       setApplyError(
-        typeof err === "string" ? err : err?.message || "Failed to apply credit."
+        typeof err === "string"
+          ? err
+          : err?.message || "Failed to apply credit.",
       );
     }
   };
@@ -539,7 +586,7 @@ const VendorCreditsPage = () => {
         unapplyVendorCreditFromBill({
           creditId: activeCredit.id,
           appliedBillId,
-        })
+        }),
       ).unwrap();
       dispatch(fetchVendorCreditById(activeCredit.id));
       dispatch(fetchVendorCredits(buildListQuery()));
@@ -562,7 +609,10 @@ const VendorCreditsPage = () => {
     vendorCredits.reduce((s, c) => s + (Number(c.total) || 0), 0);
 
   const hasActiveFilters =
-    statusFilter !== "all" || vendorFilter !== "all" || Boolean(dateFrom) || Boolean(dateTo);
+    statusFilter !== "all" ||
+    vendorFilter !== "all" ||
+    Boolean(dateFrom) ||
+    Boolean(dateTo);
 
   return (
     <div className="w-full overflow-x-hidden px-2 md:px-4">
@@ -577,13 +627,28 @@ const VendorCreditsPage = () => {
 
       {/* ---- Stats Cards ---- */}
       <div className="stats-grid grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4 mb-6">
-        <MiniStat label="Total Credits" value={totalCredits} icon="fas fa-receipt" color="green" />
-        <MiniStat label="Open" value={openCredits} icon="fas fa-circle-check" color="blue" />
-        <MiniStat label="Draft" value={draftCredits} icon="fas fa-file-lines" color="violet" />
+        <MiniStat
+          label="Total Credits"
+          value={totalCredits}
+          icon="fas fa-receipt"
+          color="green"
+        />
+        <MiniStat
+          label="Open"
+          value={openCredits}
+          icon="fas fa-circle-check"
+          color="blue"
+        />
+        <MiniStat
+          label="Draft"
+          value={draftCredits}
+          icon="fas fa-file-lines"
+          color="violet"
+        />
         <MiniStat
           label="Total Value"
-          value={`₹${Number(totalValue).toFixed(2)}`}
-          icon="fas fa-indian-rupee-sign"
+          value={`${getSettingsCurrency()} ${Number(totalValue).toFixed(2)}`}
+          icon="fas fa-coins"
           color="amber"
           isMoney
         />
@@ -625,11 +690,18 @@ const VendorCreditsPage = () => {
             disabled={exporting}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs md:text-sm font-medium text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-full hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors disabled:opacity-60"
           >
-            {exporting ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />} Export
+            {exporting ? (
+              <Loader2 size={14} className="animate-spin" />
+            ) : (
+              <Upload size={14} />
+            )}{" "}
+            Export
           </button>
 
           <button
-            onClick={() => navigate("/admin/accounts/purchases/vendor-credits/new")}
+            onClick={() =>
+              navigate("/admin/accounts/purchases/vendor-credits/new")
+            }
             className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs md:text-sm font-semibold text-white bg-green-500 hover:bg-green-600 rounded-full shadow-md hover:shadow-lg transition-all"
           >
             <Plus size={14} /> New Credit
@@ -643,12 +715,19 @@ const VendorCreditsPage = () => {
           <Loader2 size={28} className="animate-spin text-green-500" />
         </Card>
       ) : totalCredits === 0 && !hasActiveFilters && !searchQuery ? (
-        <EmptyState onCreate={() => navigate("/admin/accounts/purchases/vendor-credits/new")} />
+        <EmptyState
+          onCreate={() =>
+            navigate("/admin/accounts/purchases/vendor-credits/new")
+          }
+        />
       ) : (
         <Card className="overflow-hidden">
           <div className="flex flex-wrap items-center gap-3 px-4 sm:px-5 py-3 border-b border-gray-200 dark:border-gray-700">
             <div className="relative w-full sm:w-56">
-              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+              <Search
+                size={14}
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
+              />
               <input
                 type="text"
                 placeholder="Search credits…"
@@ -837,7 +916,8 @@ const VendorCreditsPage = () => {
 
                         {visibleColumns.total && (
                           <td className="px-3 md:px-4 py-2 md:py-3 text-right text-xs md:text-sm font-semibold text-gray-800 dark:text-gray-100 tabular-nums">
-                            ₹{Number(credit.total || 0).toFixed(2)}
+                            {getSettingsCurrency()}
+                            {Number(credit.total || 0).toFixed(2)}
                           </td>
                         )}
 
@@ -865,7 +945,7 @@ const VendorCreditsPage = () => {
                               disabled={credit.status === "Closed"}
                               onClick={() =>
                                 navigate(
-                                  `/admin/accounts/purchases/vendor-credits/edit/${credit.id}`
+                                  `/admin/accounts/purchases/vendor-credits/edit/${credit.id}`,
                                 )
                               }
                             />
@@ -1003,11 +1083,17 @@ const VendorCreditsPage = () => {
                       ) : (
                         <ul className="divide-y divide-gray-100 dark:divide-gray-700 max-h-64 overflow-y-auto">
                           {attachments.map((att) => {
-                            const name = att.file_name || att.name || `Attachment ${att.id}`;
+                            const name =
+                              att.file_name ||
+                              att.name ||
+                              `Attachment ${att.id}`;
                             const fileUrl = att.url || att.file_path || "#";
 
                             return (
-                              <li key={att.id} className="px-4 py-3 flex items-start gap-3 hover:bg-gray-50 dark:hover:bg-gray-700/40">
+                              <li
+                                key={att.id}
+                                className="px-4 py-3 flex items-start gap-3 hover:bg-gray-50 dark:hover:bg-gray-700/40"
+                              >
                                 <div className="w-9 h-9 rounded-md bg-red-50 dark:bg-red-900/30 text-red-500 flex items-center justify-center shrink-0">
                                   <FileText size={16} />
                                 </div>
@@ -1024,7 +1110,9 @@ const VendorCreditsPage = () => {
                                   </a>
                                   <p className="text-[11px] text-gray-500 mt-0.5">
                                     File Size:{" "}
-                                    {att.file_size ? formatFileSize(att.file_size) : "—"}
+                                    {att.file_size
+                                      ? formatFileSize(att.file_size)
+                                      : "—"}
                                   </p>
                                 </div>
 
@@ -1032,7 +1120,9 @@ const VendorCreditsPage = () => {
                                   {/* Open in new tab */}
                                   <button
                                     type="button"
-                                    onClick={() => window.open(fileUrl, "_blank")}
+                                    onClick={() =>
+                                      window.open(fileUrl, "_blank")
+                                    }
                                     className="text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 p-1.5 rounded-md transition-colors"
                                     title="Open in new tab"
                                     aria-label="Open in new tab"
@@ -1044,13 +1134,18 @@ const VendorCreditsPage = () => {
                                   <button
                                     type="button"
                                     disabled={deletingAttachmentId === att.id}
-                                    onClick={() => handleDeleteAttachment(att.id)}
+                                    onClick={() =>
+                                      handleDeleteAttachment(att.id)
+                                    }
                                     className="text-gray-400 hover:text-red-600 dark:hover:text-red-400 p-1.5 rounded-md transition-colors disabled:opacity-50"
                                     aria-label="Delete attachment"
                                     title="Delete attachment"
                                   >
                                     {deletingAttachmentId === att.id ? (
-                                      <RefreshCw size={14} className="animate-spin" />
+                                      <RefreshCw
+                                        size={14}
+                                        className="animate-spin"
+                                      />
                                     ) : (
                                       <Trash2 size={14} />
                                     )}
@@ -1061,7 +1156,6 @@ const VendorCreditsPage = () => {
                           })}
                         </ul>
                       )}
-
                     </div>
                   )}
                 </div>
@@ -1079,7 +1173,9 @@ const VendorCreditsPage = () => {
             </div>
 
             <div className="flex-1 overflow-y-auto px-5 sm:px-6 py-5 space-y-5">
-              {detailLoading && !activeCredit.company && !activeCredit.items?.length ? (
+              {detailLoading &&
+              !activeCredit.company &&
+              !activeCredit.items?.length ? (
                 <div className="flex justify-center py-12">
                   <Loader2 size={26} className="animate-spin text-green-500" />
                 </div>
@@ -1090,7 +1186,7 @@ const VendorCreditsPage = () => {
                       <button
                         onClick={() =>
                           navigate(
-                            `/admin/accounts/purchases/vendor-credits/edit/${activeCredit.id}`
+                            `/admin/accounts/purchases/vendor-credits/edit/${activeCredit.id}`,
                           )
                         }
                         className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs md:text-sm font-semibold text-white bg-green-500 hover:bg-green-600 rounded-full shadow-md hover:shadow-lg transition-all"
@@ -1111,7 +1207,9 @@ const VendorCreditsPage = () => {
                       loading={isDownloadingPdf}
                     />
                     {activeCredit.status === "Open" &&
-                      Number(activeCredit.creditsRemaining ?? activeCredit.total) > 0 && (
+                      Number(
+                        activeCredit.creditsRemaining ?? activeCredit.total,
+                      ) > 0 && (
                         <GhostAction
                           icon={FileText}
                           label="Apply to bills"
@@ -1123,13 +1221,17 @@ const VendorCreditsPage = () => {
                   {activeCredit.status === "Draft" && (
                     <Card className="p-4 bg-blue-50/60 dark:bg-blue-900/10 !border-blue-100 dark:!border-blue-900/40">
                       <div className="flex items-start gap-2">
-                        <Sparkles size={14} className="text-blue-500 mt-0.5 shrink-0" />
+                        <Sparkles
+                          size={14}
+                          className="text-blue-500 mt-0.5 shrink-0"
+                        />
                         <div className="min-w-0">
                           <p className="text-xs md:text-[12.5px] font-semibold text-blue-900 dark:text-blue-200">
                             What's next?
                           </p>
                           <p className="text-xs text-blue-700 dark:text-blue-300 mt-0.5">
-                            Mark this credit as open to apply it to future bills or record a refund.
+                            Mark this credit as open to apply it to future bills
+                            or record a refund.
                           </p>
                           <button
                             onClick={() => handleMarkAsOpen(activeCredit.id)}
@@ -1148,7 +1250,10 @@ const VendorCreditsPage = () => {
                     </Card>
                   )}
 
-                  <CreditPreview credit={activeCredit} />
+                  <CreditPreview
+                    credit={activeCredit}
+                    defaultCurrency={defaultCurrency}
+                  />
 
                   {/* Applied Bills */}
                   {appliedBills.length > 0 && (
@@ -1185,7 +1290,8 @@ const VendorCreditsPage = () => {
                                   {formatDisplayDate(ab.appliedDate)}
                                 </td>
                                 <td className="px-2 py-2 text-right tabular-nums text-gray-800 dark:text-gray-200">
-                                  ₹{Number(ab.amountApplied || 0).toFixed(2)}
+                                  {getSettingsCurrency()}
+                                  {Number(ab.amountApplied || 0).toFixed(2)}
                                 </td>
                                 <td className="px-2 py-2 text-right">
                                   <button
@@ -1245,7 +1351,8 @@ const VendorCreditsPage = () => {
                       </div>
                     ) : (
                       <p className="text-xs md:text-[12.5px] text-gray-500 leading-relaxed">
-                        Journal entries will not be available for vendor credits in the{" "}
+                        Journal entries will not be available for vendor credits
+                        in the{" "}
                         <span className="font-medium text-gray-700 dark:text-gray-300">
                           {activeCredit.status}
                         </span>{" "}
@@ -1270,9 +1377,9 @@ const VendorCreditsPage = () => {
                   Apply credit #{activeCredit.creditNoteNumber} to bills
                 </h3>
                 <p className="text-xs text-gray-500 mt-0.5">
-                  Available credit: ₹
+                  Available credit: {getSettingsCurrency()}
                   {Number(
-                    activeCredit.creditsRemaining ?? activeCredit.total
+                    activeCredit.creditsRemaining ?? activeCredit.total,
                   ).toFixed(2)}
                 </p>
               </div>
@@ -1306,7 +1413,8 @@ const VendorCreditsPage = () => {
             <div className="max-h-64 overflow-y-auto border border-gray-200 dark:border-gray-700 rounded-lg">
               {billsLoading ? (
                 <div className="py-8 flex justify-center text-xs text-gray-500 gap-2">
-                  <Loader2 size={14} className="animate-spin" /> Loading unpaid bills…
+                  <Loader2 size={14} className="animate-spin" /> Loading unpaid
+                  bills…
                 </div>
               ) : unpaidBills.length === 0 ? (
                 <div className="py-8 text-center text-xs text-gray-500">
@@ -1319,7 +1427,9 @@ const VendorCreditsPage = () => {
                       <th className="text-left px-3 py-2">Bill #</th>
                       <th className="text-left px-3 py-2">Date</th>
                       <th className="text-right px-3 py-2">Balance due</th>
-                      <th className="text-right px-3 py-2 w-36">Apply amount</th>
+                      <th className="text-right px-3 py-2 w-36">
+                        Apply amount
+                      </th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1328,10 +1438,15 @@ const VendorCreditsPage = () => {
                         key={b.billId}
                         className="border-b border-gray-200 dark:border-gray-700"
                       >
-                        <td className="px-3 py-2 font-medium">{b.billNumber}</td>
-                        <td className="px-3 py-2 text-gray-500">{formatDisplayDate(b.billDate)}</td>
+                        <td className="px-3 py-2 font-medium">
+                          {b.billNumber}
+                        </td>
+                        <td className="px-3 py-2 text-gray-500">
+                          {formatDisplayDate(b.billDate)}
+                        </td>
                         <td className="px-3 py-2 text-right tabular-nums">
-                          ₹{Number(b.balanceDue).toFixed(2)}
+                          {getSettingsCurrency()}
+                          {Number(b.balanceDue).toFixed(2)}
                         </td>
                         <td className="px-3 py-2 text-right">
                           <input
@@ -1401,30 +1516,36 @@ const VendorCreditsPage = () => {
 /* ---------- sub-components ---------- */
 
 const MiniStat = ({ label, value, icon, color, isMoney }) => {
-  const bg = {
-    green: "bg-green-100 dark:bg-green-900/30",
-    blue: "bg-blue-100 dark:bg-blue-900/30",
-    amber: "bg-amber-100 dark:bg-amber-900/30",
-    red: "bg-red-100 dark:bg-red-900/30",
-    violet: "bg-violet-100 dark:bg-violet-900/30",
-  }[color] || "bg-gray-100 dark:bg-gray-700";
+  const bg =
+    {
+      green: "bg-green-100 dark:bg-green-900/30",
+      blue: "bg-blue-100 dark:bg-blue-900/30",
+      amber: "bg-amber-100 dark:bg-amber-900/30",
+      red: "bg-red-100 dark:bg-red-900/30",
+      violet: "bg-violet-100 dark:bg-violet-900/30",
+    }[color] || "bg-gray-100 dark:bg-gray-700";
 
-  const fg = {
-    green: "text-green-600 dark:text-green-400",
-    blue: "text-blue-600 dark:text-blue-400",
-    amber: "text-amber-600 dark:text-amber-400",
-    red: "text-red-600 dark:text-red-400",
-    violet: "text-violet-600 dark:text-violet-400",
-  }[color] || "text-gray-600 dark:text-gray-400";
+  const fg =
+    {
+      green: "text-green-600 dark:text-green-400",
+      blue: "text-blue-600 dark:text-blue-400",
+      amber: "text-amber-600 dark:text-amber-400",
+      red: "text-red-600 dark:text-red-400",
+      violet: "text-violet-600 dark:text-violet-400",
+    }[color] || "text-gray-600 dark:text-gray-400";
 
   return (
     <div className="bg-white dark:bg-gray-800 rounded-xl p-3 md:p-4 border border-gray-200 dark:border-gray-700 transition-all hover:-translate-y-0.5 hover:shadow-soft">
       <div className="flex justify-between items-start mb-1 md:mb-2">
-        <div className={`w-8 h-8 md:w-10 md:h-10 ${bg} rounded-xl flex items-center justify-center`}>
+        <div
+          className={`w-8 h-8 md:w-10 md:h-10 ${bg} rounded-xl flex items-center justify-center`}
+        >
           <i className={`${icon} ${fg} text-sm md:text-lg`}></i>
         </div>
       </div>
-      <div className={`text-xl md:text-2xl font-bold ${fg} tabular-nums ${isMoney ? "truncate" : ""}`}>
+      <div
+        className={`text-xl md:text-2xl font-bold ${fg} tabular-nums ${isMoney ? "truncate" : ""}`}
+      >
         {value}
       </div>
       <div className="text-[10px] md:text-xs text-gray-500 dark:text-gray-400 font-medium">
@@ -1451,7 +1572,8 @@ const EmptyState = ({ onCreate }) => {
           You deserve some credit too
         </h2>
         <p className="text-sm text-gray-500 mt-1.5 mb-6">
-          Record vendor credits and apply them to bills when buying from a vendor.
+          Record vendor credits and apply them to bills when buying from a
+          vendor.
         </p>
         <button
           onClick={onCreate}
@@ -1468,7 +1590,9 @@ const EmptyState = ({ onCreate }) => {
             <React.Fragment key={s.label}>
               <LifeStep icon={s.icon} label={s.label} tone={s.tone} />
               {i < steps.length - 1 && (
-                <span className="text-gray-300 dark:text-gray-600 text-xs">→</span>
+                <span className="text-gray-300 dark:text-gray-600 text-xs">
+                  →
+                </span>
               )}
             </React.Fragment>
           ))}
@@ -1481,8 +1605,14 @@ const EmptyState = ({ onCreate }) => {
           "Apply vendor credits to future bill payments",
           "Record refunds for your vendor credits",
         ].map((b) => (
-          <div key={b} className="flex items-start gap-2 text-xs md:text-[12.5px] text-gray-600 dark:text-gray-300">
-            <CheckCircle2 size={14} className="text-green-500 mt-0.5 shrink-0" />
+          <div
+            key={b}
+            className="flex items-start gap-2 text-xs md:text-[12.5px] text-gray-600 dark:text-gray-300"
+          >
+            <CheckCircle2
+              size={14}
+              className="text-green-500 mt-0.5 shrink-0"
+            />
             <span>{b}</span>
           </div>
         ))}
@@ -1493,21 +1623,26 @@ const EmptyState = ({ onCreate }) => {
 
 const LifeStep = ({ icon: Icon, label, tone }) => {
   const tones = {
-    default: "bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-200 border-gray-200 dark:border-gray-700",
+    default:
+      "bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-200 border-gray-200 dark:border-gray-700",
     pos: "bg-green-50 dark:bg-green-900/20 text-green-700 dark:text-green-300 border-green-100 dark:border-green-900/40",
-    accent: "bg-blue-50 dark:bg-blue-900/20 text-blue-700 dark:text-blue-300 border-blue-100 dark:border-blue-900/40",
+    accent:
+      "bg-blue-50 dark:bg-blue-900/20 text-blue-700 dark:text-blue-300 border-blue-100 dark:border-blue-900/40",
   };
   return (
-    <div className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-[12px] font-medium ${tones[tone || "default"]}`}>
+    <div
+      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-[12px] font-medium ${tones[tone || "default"]}`}
+    >
       <Icon size={13} />
       <span className="whitespace-nowrap">{label}</span>
     </div>
   );
 };
 
-const CreditPreview = ({ credit }) => {
+const CreditPreview = ({ credit, defaultCurrency = "AED" }) => {
   const company = credit.company || {};
   const remaining = credit.creditsRemaining ?? credit.total;
+  const currency = credit.currency || defaultCurrency;
   return (
     <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl p-6 sm:p-8 mx-auto max-w-3xl relative text-gray-800 dark:text-gray-200">
       {credit.status === "Draft" && (
@@ -1521,8 +1656,12 @@ const CreditPreview = ({ credit }) => {
           <p className="font-semibold text-gray-900 dark:text-gray-100">
             {company.name || "—"}
           </p>
-          {company.address && <p className="text-gray-500">{company.address}</p>}
-          {company.country && <p className="text-gray-500">{company.country}</p>}
+          {company.address && (
+            <p className="text-gray-500">{company.address}</p>
+          )}
+          {company.country && (
+            <p className="text-gray-500">{company.country}</p>
+          )}
           {company.email && <p className="text-gray-500">{company.email}</p>}
         </div>
         <div className="text-right">
@@ -1537,7 +1676,8 @@ const CreditPreview = ({ credit }) => {
               Credits remaining
             </p>
             <p className="text-base font-semibold text-gray-900 dark:text-gray-50 tabular-nums">
-              ₹{Number(remaining || 0).toFixed(2)}
+              {getSettingsCurrency()}
+              {Number(remaining || 0).toFixed(2)}
             </p>
           </div>
         </div>
@@ -1643,13 +1783,15 @@ const CreditPreview = ({ credit }) => {
           <div className="flex justify-between py-2 border-t border-gray-200 dark:border-gray-700 font-semibold text-gray-900 dark:text-gray-100">
             <span>Total</span>
             <span className="tabular-nums">
-              ₹{Number(credit.total || 0).toFixed(2)}
+              {getSettingsCurrency(currency)}
+              {Number(credit.total || 0).toFixed(2)}
             </span>
           </div>
           <div className="flex justify-between py-1.5 bg-gray-50 dark:bg-gray-900/40 px-2 rounded mt-1 text-gray-700 dark:text-gray-300">
             <span className="font-medium">Credits remaining</span>
             <span className="font-semibold tabular-nums">
-              ₹{Number(remaining || 0).toFixed(2)}
+              {getSettingsCurrency()}
+              {Number(remaining || 0).toFixed(2)}
             </span>
           </div>
         </div>

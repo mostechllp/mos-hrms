@@ -209,7 +209,10 @@ const ExpenseForm = () => {
     loaded: optionsLoaded,
   } = formOptions;
 
-  const currency = formOptions.defaultCurrency || "INR";
+  const currency =
+  useSelector((s) => s.settings?.regional?.currency) ||
+  formOptions.defaultCurrency ||
+  "AED";
 
   // ---- newly-created entities coming back from their forms ----
   const [createdVendors, setCreatedVendors] = useState([]);
@@ -939,7 +942,7 @@ const ExpenseForm = () => {
                       </Field>
                       <Field label="Rate">
                         <div className="flex items-center h-9 text-xs md:text-[12.5px] text-gray-600 dark:text-gray-300">
-                          ₹ {mileageData.ratePerKm} / km
+                          {currency} {mileageData.ratePerKm} / km
                           <input
                             type="number"
                             step="0.01"

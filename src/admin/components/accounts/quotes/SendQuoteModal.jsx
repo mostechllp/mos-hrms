@@ -16,10 +16,10 @@ import {
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-const buildFallbackFields = (quote) => {
+const buildFallbackFields = (quote, fallbackCurrency = "") => {
   const quoteNo = quote?.quoteNumber || "";
   const customer = quote?.customerName || "Customer";
-  const amount = `${quote?.currency || "INR"} ${Number(quote?.total || 0).toFixed(2)}`;
+  const amount = `${quote?.currency || fallbackCurrency} ${Number(quote?.total || 0).toFixed(2)}`;
   return {
     to: quote?.customerEmail || "",
     cc: "",
@@ -55,6 +55,9 @@ const SendQuoteModalContent = ({ quote, onClose, onSubmit }) => {
   const [formError, setFormError] = useState("");
   const [showHtmlPreview, setShowHtmlPreview] = useState(false);
 
+  const settingsCurrency =
+  useSelector((s) => s.settings?.regional?.currency) || "AED";
+
   // Load preview when modal mounts for a quote
   useEffect(() => {
     if (!quote?.id) return;
@@ -75,7 +78,7 @@ const SendQuoteModalContent = ({ quote, onClose, onSubmit }) => {
   }, [sendingEmail, onClose]);
 
   const baseFields = useMemo(() => {
-    const fallback = buildFallbackFields(quote);
+    const fallback = buildFallbackFields(quote, settingsCurrency);
     if (!emailPreview) return fallback;
     return {
       to: emailPreview.to ?? fallback.to,
@@ -84,7 +87,7 @@ const SendQuoteModalContent = ({ quote, onClose, onSubmit }) => {
       message: emailPreview.message ?? emailPreview.body ?? fallback.message,
       attachPdf: emailPreview.attach_pdf ?? emailPreview.attachPdf ?? true,
     };
-  }, [quote, emailPreview]);
+  }, [quote, emailPreview, settingsCurrency]);
 
   const to = edits.to ?? baseFields.to;
   const cc = edits.cc ?? baseFields.cc;

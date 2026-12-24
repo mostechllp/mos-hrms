@@ -22,6 +22,7 @@ import {
   AlertCircle,
 } from "lucide-react";
 import ConfirmModal from "../../components/common/ConfirmModal";
+import { formatMoney } from "../../utils/currency";
 
 /* ---------- primitives ---------- */
 
@@ -43,21 +44,23 @@ const Card = ({ children, className = "" }) => (
 );
 
 const MiniStat = ({ label, value, icon: Icon, color, isMoney }) => {
-  const bg = {
-    green: "bg-green-100 dark:bg-green-900/30",
-    blue: "bg-blue-100 dark:bg-blue-900/30",
-    amber: "bg-amber-100 dark:bg-amber-900/30",
-    red: "bg-red-100 dark:bg-red-900/30",
-    violet: "bg-violet-100 dark:bg-violet-900/30",
-  }[color] || "bg-gray-100 dark:bg-gray-700";
+  const bg =
+    {
+      green: "bg-green-100 dark:bg-green-900/30",
+      blue: "bg-blue-100 dark:bg-blue-900/30",
+      amber: "bg-amber-100 dark:bg-amber-900/30",
+      red: "bg-red-100 dark:bg-red-900/30",
+      violet: "bg-violet-100 dark:bg-violet-900/30",
+    }[color] || "bg-gray-100 dark:bg-gray-700";
 
-  const fg = {
-    green: "text-green-600 dark:text-green-400",
-    blue: "text-blue-600 dark:text-blue-400",
-    amber: "text-amber-600 dark:text-amber-400",
-    red: "text-red-600 dark:text-red-400",
-    violet: "text-violet-600 dark:text-violet-400",
-  }[color] || "text-gray-600 dark:text-gray-400";
+  const fg =
+    {
+      green: "text-green-600 dark:text-green-400",
+      blue: "text-blue-600 dark:text-blue-400",
+      amber: "text-amber-600 dark:text-amber-400",
+      red: "text-red-600 dark:text-red-400",
+      violet: "text-violet-600 dark:text-violet-400",
+    }[color] || "text-gray-600 dark:text-gray-400";
 
   return (
     <div className="bg-white dark:bg-gray-800 rounded-xl p-3 md:p-4 border border-gray-200 dark:border-gray-700 transition-all hover:-translate-y-0.5 hover:shadow-soft">
@@ -139,6 +142,11 @@ const BankingPage = () => {
     error,
   } = useSelector((state) => state.banking);
 
+  const regional = useSelector((state) => state.settings?.regional);
+  const baseCurrency = regional?.currency || "AED";
+  const locale = regional?.locale || "en-US";
+  const money = (value, cur = baseCurrency) => formatMoney(value, cur, locale);
+
   const [isConnectDrawerOpen, setIsConnectDrawerOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleteError, setDeleteError] = useState(null);
@@ -169,23 +177,29 @@ const BankingPage = () => {
 
   /* ---- derived stats (from the fetched list) ---- */
   const totalAccounts = accounts.length;
+  const sameCurrency = useMemo(
+    () => accounts.filter((a) => (a.currency || baseCurrency) === baseCurrency),
+    [accounts, baseCurrency],
+  );
+  const otherCurrencyCount = accounts.length - sameCurrency.length;
+
   const cashInHand = useMemo(
     () =>
-      accounts.reduce(
+      sameCurrency.reduce(
         (s, a) =>
           s + (a.accountType === "Cash" ? Number(a.amountInBooks) || 0 : 0),
-        0
+        0,
       ),
-    [accounts]
+    [sameCurrency],
   );
   const bankBalance = useMemo(
     () =>
-      accounts.reduce(
+      sameCurrency.reduce(
         (s, a) =>
           s + (a.accountType !== "Cash" ? Number(a.amountInBank) || 0 : 0),
-        0
+        0,
       ),
-    [accounts]
+    [sameCurrency],
   );
   const providers = 5; // static list of supported providers on the connect drawer
 
@@ -212,14 +226,14 @@ const BankingPage = () => {
         />
         <MiniStat
           label="Cash in hand"
-          value={`₹${cashInHand.toFixed(2)}`}
+          value={money(cashInHand)}
           icon={Wallet}
           color={cashInHand < 0 ? "red" : "blue"}
           isMoney
         />
         <MiniStat
           label="Bank balance"
-          value={`₹${bankBalance.toFixed(2)}`}
+          value={money(bankBalance)}
           icon={Landmark}
           color="violet"
           isMoney
@@ -242,10 +256,10 @@ const BankingPage = () => {
             {loading
               ? "Loading accounts…"
               : totalAccounts === 0
-              ? "Connect your bank and credit cards to get started"
-              : `${totalAccounts} ${
-                  totalAccounts === 1 ? "account" : "accounts"
-                } connected`}
+                ? "Connect your bank and credit cards to get started"
+                : `${totalAccounts} ${
+                    totalAccounts === 1 ? "account" : "accounts"
+                  } connected`}
           </p>
         </div>
 
@@ -341,16 +355,25 @@ const BankingPage = () => {
                 <StatCard
                   icon={Wallet}
                   label="Cash in hand"
-                  value={`₹${cashInHand.toFixed(2)}`}
+                  value={money(cashInHand)}
                   tone={cashInHand < 0 ? "neg" : "pos"}
                 />
                 <StatCard
                   icon={Landmark}
                   label="Bank balance"
-                  value={`₹${bankBalance.toFixed(2)}`}
+                  value={money(bankBalance)}
                   tone="pos"
                 />
               </div>
+
+              {otherCurrencyCount > 0 && (
+                <p className="text-[11px] text-gray-500 -mt-3 mb-4">
+                  Totals include only {baseCurrency} accounts.{" "}
+                  {otherCurrencyCount} account
+                  {otherCurrencyCount > 1 ? "s are" : " is"} in another currency
+                  and shown separately in the table below.
+                </p>
+              )}
 
               <div className="relative h-56 border-b border-gray-200 dark:border-gray-700 mb-4">
                 <div className="absolute left-0 top-0 h-full flex flex-col justify-between text-[10px] text-gray-400 dark:text-gray-500 pb-6 tabular-nums">
@@ -478,7 +501,10 @@ const BankingPage = () => {
                         </td>
                         <td className="px-3 md:px-4 py-2 md:py-3 text-right text-gray-300 dark:text-gray-600 tabular-nums">
                           {acc.uncategorized ? (
-                            `₹${Number(acc.uncategorized).toFixed(2)}`
+                            money(
+                              acc.uncategorized,
+                              acc.currency || baseCurrency,
+                            )
                           ) : (
                             <span className="text-gray-300 dark:text-gray-600">
                               —
@@ -487,7 +513,10 @@ const BankingPage = () => {
                         </td>
                         <td className="px-3 md:px-4 py-2 md:py-3 text-right text-gray-300 dark:text-gray-600 tabular-nums">
                           {acc.pendingChecks ? (
-                            `₹${Number(acc.pendingChecks).toFixed(2)}`
+                            money(
+                              acc.pendingChecks,
+                              acc.currency || baseCurrency,
+                            )
                           ) : (
                             <span className="text-gray-300 dark:text-gray-600">
                               —
@@ -495,10 +524,16 @@ const BankingPage = () => {
                           )}
                         </td>
                         <td className="px-3 md:px-4 py-2 md:py-3 text-right font-semibold text-gray-800 dark:text-gray-100 tabular-nums">
-                          ₹{Number(acc.amountInBank).toFixed(2)}
+                          {money(
+                            acc.amountInBank,
+                            acc.currency || baseCurrency,
+                          )}
                         </td>
                         <td className="px-3 md:px-4 py-2 md:py-3 text-right font-semibold text-gray-800 dark:text-gray-100 tabular-nums">
-                          ₹{Number(acc.amountInBooks).toFixed(2)}
+                          {money(
+                            acc.amountInBooks,
+                            acc.currency || baseCurrency,
+                          )}
                         </td>
                         <td
                           className="px-3 md:px-4 py-2 md:py-3 text-right"
@@ -750,8 +785,8 @@ const BankingPage = () => {
           deleteError
             ? deleteError
             : deleting
-            ? "Deleting account, please wait..."
-            : `Are you sure you want to delete "${deleteTarget?.name}"? This action cannot be undone.`
+              ? "Deleting account, please wait..."
+              : `Are you sure you want to delete "${deleteTarget?.name}"? This action cannot be undone.`
         }
         confirmText={deleting ? "Deleting…" : "Delete"}
         variant="danger"

@@ -31,6 +31,7 @@ import { inputCls } from "../ui";
 import SearchableSelect from "../../../../components/common/SearchableSelect";
 import DateInput from "../../../components/common/DateInput";
 import TransactionNumberSettingsModal from "../common/TransactionNumberSettingsModal";
+import { useDefaultCurrency } from "../../../hooks/useDefaultCurrency";
 
 const toOptions = (arr = []) =>
   (arr || []).map((v) => (typeof v === "string" ? { value: v, label: v } : v));
@@ -59,7 +60,7 @@ const numberInputCls =
   "w-full px-2 py-1.5 !text-[12.5px] !text-right bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-md text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-green-500/30 focus:border-green-400 transition tabular-nums " +
   "[appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none";
 
-const emptyItem = (defaultCurrency = "INR") => ({
+const emptyItem = (defaultCurrency = "") => ({
   id: `item-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
   itemId: null,
   name: "",
@@ -125,8 +126,8 @@ const PurchaseOrderForm = () => {
   const { id } = useParams();
   const isEdit = Boolean(id);
   const fileInputRef = useRef(null);
-    const lastAutoPoRef = useRef("");
-    const poNumberManualRef = useRef(false);
+  const lastAutoPoRef = useRef("");
+  const poNumberManualRef = useRef(false);
 
   const location = useLocation();
   const sourceDocument = location.state?.sourceDocument || null;
@@ -139,17 +140,31 @@ const PurchaseOrderForm = () => {
     setAttachmentMeta(null);
   };
 
-  const formOptions = useSelector((state) => state.purchaseOrders.formOptions);
-  const storeSelected = useSelector(
-    (state) => state.purchaseOrders.selectedOrder,
-  );
-  const listOrder = useSelector((state) =>
+   const formOptions = useSelector((state) => state.purchaseOrders.formOptions);
+
+   const listOrder = useSelector((state) =>
     state.purchaseOrders.orders?.find((o) => String(o.id) === String(id)),
   );
-  const existingOrder =
+
+    const existingOrder =
     isEdit && storeSelected && String(storeSelected.id) === String(id)
       ? storeSelected
       : listOrder;
+
+  const { currencies: currencyOptions, defaultCurrency } = useDefaultCurrency(
+    formOptions?.currencies,
+    [
+      existingOrder?.currency,
+      ...(existingOrder?.items || []).map((i) => i.currency),
+    ],
+  );
+
+ 
+  const storeSelected = useSelector(
+    (state) => state.purchaseOrders.selectedOrder,
+  );
+  
+ 
 
   const numberSettings = useSelector(
     (state) => state.purchaseOrders.numberSettings,
@@ -167,9 +182,7 @@ const PurchaseOrderForm = () => {
     paymentTerms = [],
     shipmentPreferences = [],
     taxTypes = ["TDS", "TCS"],
-    currencies = ["INR"],
     nextPoNumber = "",
-    defaultCurrency = "INR",
     defaultPaymentTerms = "Due on receipt",
     loaded: optionsLoaded = false,
   } = formOptions || {};
@@ -195,7 +208,7 @@ const PurchaseOrderForm = () => {
     shipmentPreference: "",
     notes: "",
     termsAndConditions: "Payment is due immediately upon receipt.",
-    items: [emptyItem(defaultCurrency || "INR")],
+    items: [emptyItem(defaultCurrency)],
     discount: 0,
     discountType: "percentage",
     taxType: "TDS",
@@ -203,10 +216,10 @@ const PurchaseOrderForm = () => {
     taxRate: 0,
     adjustment: 0,
     status: "Draft",
-    currency: defaultCurrency || "INR",
+    currency: defaultCurrency,
   }));
 
-    useEffect(() => {
+  useEffect(() => {
     // Always fetch fresh form options on mount so vendor/item/account
     // dropdowns are never empty or stale.
     dispatch(fetchPurchaseOrderFormOptions());
@@ -223,15 +236,12 @@ const PurchaseOrderForm = () => {
     };
   }, [dispatch, id, isEdit]);
 
-    // Normalize whatever the number-settings API returns into { autoGenerate, prefix, nextNumber }.
+  // Normalize whatever the number-settings API returns into { autoGenerate, prefix, nextNumber }.
   const poNumberSettings = useMemo(() => {
     const ns = numberSettings || {};
     const s = ns.settings || ns.data || ns; // handle nested payloads
     const auto =
-      s.auto_generate ??
-      s.autoGenerate ??
-      ns.auto_generate ??
-      ns.autoGenerate;
+      s.auto_generate ?? s.autoGenerate ?? ns.auto_generate ?? ns.autoGenerate;
     const prefix = s.prefix ?? ns.prefix ?? "";
     const nextRaw =
       s.next_number ?? s.nextNumber ?? ns.next_number ?? ns.nextNumber ?? "";
@@ -242,14 +252,14 @@ const PurchaseOrderForm = () => {
     };
   }, [numberSettings]);
 
-      useEffect(() => {
+  useEffect(() => {
     // Fresh form instance (new or switching between orders) — forget any
     // previous auto number / manual override so settings can fill it.
     lastAutoPoRef.current = "";
     poNumberManualRef.current = false;
   }, [id]);
 
-         useEffect(() => {
+  useEffect(() => {
     if (isEdit) return;
 
     const { autoGenerate, prefix, nextNumber } = poNumberSettings;
@@ -274,7 +284,7 @@ const PurchaseOrderForm = () => {
     lastAutoPoRef.current = candidate;
   }, [isEdit, poNumberSettings, nextPoNumber]);
 
-   useEffect(() => {
+  useEffect(() => {
     if (!isEdit && optionsLoaded) {
       setFormData((prev) => ({
         ...prev,
@@ -285,7 +295,7 @@ const PurchaseOrderForm = () => {
           (!numberSettings && nextPoNumber) ||
           prev.orderNumber ||
           "",
-        currency: prev.currency || defaultCurrency || "INR",
+        currency: prev.currency || defaultCurrency,
         paymentTerms:
           prev.paymentTerms || defaultPaymentTerms || "Due on receipt",
       }));
@@ -345,7 +355,7 @@ const PurchaseOrderForm = () => {
       taxRate: Number(existingOrder.taxRate) || 0,
       adjustment: Number(existingOrder.adjustment) || 0,
       status: existingOrder.status || "Draft",
-      currency: existingOrder.currency || defaultCurrency || "INR",
+      currency: existingOrder.currency || defaultCurrency,
     });
   }, [
     isEdit,
@@ -509,13 +519,6 @@ const PurchaseOrderForm = () => {
 
     return [...base, ...extras];
   }, [itemCatalog, createdItems, defaultCurrency]);
-
-  const currencyOptions = useMemo(() => {
-    const raw = Array.isArray(currencies) ? currencies : [];
-    if (!raw.length)
-      return [{ value: defaultCurrency, label: defaultCurrency }];
-    return raw.map((c) => (typeof c === "string" ? { value: c, label: c } : c));
-  }, [currencies, defaultCurrency]);
 
   const selectedVendorValue = useMemo(() => {
     if (formData.vendorId != null) return formData.vendorId;
@@ -848,7 +851,7 @@ const PurchaseOrderForm = () => {
               <div className="space-y-4">
                 <Field label="Purchase order #" required>
                   <div className="relative">
-                                       <input
+                    <input
                       type="text"
                       className={`${inputCls} pr-10`}
                       value={formData.orderNumber}
@@ -1367,7 +1370,7 @@ const PurchaseOrderForm = () => {
           nextNumber: numberSettings?.next_number ?? "00001",
           restartFiscalYear: numberSettings?.restart_fiscal_year ?? false,
         }}
-                       onSave={async (data) => {
+        onSave={async (data) => {
           try {
             await dispatch(updatePurchaseOrderNumberSettings(data)).unwrap();
             // Pull the authoritative latest settings from the server so the

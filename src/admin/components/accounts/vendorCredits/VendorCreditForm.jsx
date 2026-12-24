@@ -29,6 +29,7 @@ import { inputCls } from "../ui";
 import DateInput from "../../common/DateInput";
 import SearchableSelect from "../../../../components/common/SearchableSelect";
 import TransactionNumberSettingsModal from "../common/TransactionNumberSettingsModal";
+import { useDefaultCurrency } from "../../../hooks/useDefaultCurrency";
 
 /* ---------- primitives ---------- */
 
@@ -143,6 +144,7 @@ const VendorCreditForm = () => {
     numberSettings: storeNumberSettings,
   } = useSelector((state) => state.vendorCredits);
 
+  
   const existingCredit = useMemo(() => {
     if (!id) return null;
     if (selectedCredit && String(selectedCredit.id) === String(id)) {
@@ -150,6 +152,14 @@ const VendorCreditForm = () => {
     }
     return vendorCredits.find((c) => String(c.id) === String(id)) || null;
   }, [id, selectedCredit, vendorCredits]);
+
+
+  
+  const { currencies: currencyOptions, defaultCurrency } = useDefaultCurrency(
+    formOptions.currencies,
+    [existingCredit?.currency],
+  );
+
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState(null);
@@ -177,7 +187,7 @@ const VendorCreditForm = () => {
     date: new Date().toISOString().split("T")[0],
     subject: "",
     accountsPayable: "Accounts Payable",
-    currency: "INR",
+    currency: defaultCurrency,
     items: [
       {
         id: Date.now().toString(),
@@ -240,7 +250,7 @@ const VendorCreditForm = () => {
     setFormData((prev) => ({
       ...prev,
       creditNoteNumber: prev.creditNoteNumber || formOptions.nextNumber || "",
-      currency: prev.currency || formOptions.defaultCurrency || "INR",
+      currency: prev.currency || defaultCurrency,
       accountsPayable:
         prev.accountsPayable ||
         formOptions.accountsPayable?.[0]?.value ||
@@ -282,7 +292,7 @@ const VendorCreditForm = () => {
       date: existingCredit.date || new Date().toISOString().split("T")[0],
       subject: existingCredit.subject || "",
       accountsPayable: existingCredit.accountsPayable || "Accounts Payable",
-      currency: existingCredit.currency || "INR",
+      currency: existingCredit.currency || defaultCurrency,
       items: hydratedItems,
       subTotal: existingCredit.subTotal ?? 0,
       discount: existingCredit.discount ?? 0,
@@ -313,7 +323,7 @@ const VendorCreditForm = () => {
         rowIndex:
           typeof location.state?.returnForRowIndex === "number"
             ? location.state.returnForRowIndex
-            : pendingItemRef.current?.rowIndex ?? 0,
+            : (pendingItemRef.current?.rowIndex ?? 0),
       };
     }
   }, [location.state?.createdItem, location.state?.returnForRowIndex]);
@@ -339,7 +349,9 @@ const VendorCreditForm = () => {
 
     setCreatedVendors((prev) => {
       const exists = prev.some((v) => String(v.value) === String(value));
-      return exists ? prev : [...prev, { value, label: label || String(value) }];
+      return exists
+        ? prev
+        : [...prev, { value, label: label || String(value) }];
     });
 
     setFormData((prev) => ({
@@ -667,7 +679,7 @@ const VendorCreditForm = () => {
             "000001",
           restartFiscalYear: Boolean(
             storeNumberSettings.restart_fiscal_year ??
-              storeNumberSettings.restartFiscalYear,
+            storeNumberSettings.restartFiscalYear,
           ),
         });
       }
@@ -691,11 +703,7 @@ const VendorCreditForm = () => {
       setSubmitError("Please add at least one line item.");
       return;
     }
-    if (
-      validItems.some(
-        (i) => Number(i.quantity) <= 0 || Number(i.rate) < 0,
-      )
-    ) {
+    if (validItems.some((i) => Number(i.quantity) <= 0 || Number(i.rate) < 0)) {
       setSubmitError("Each line item must have quantity > 0 and rate >= 0.");
       return;
     }
@@ -1219,15 +1227,12 @@ const VendorCreditForm = () => {
                     <span className="text-xs font-semibold text-gray-900 dark:text-gray-100">
                       Total
                     </span>
-                    {formOptions.currencies?.length > 1 && (
+                    {currencyOptions.length > 1 && (
                       <div className="w-24">
                         <SearchableSelect
                           value={formData.currency}
                           onChange={(val) => setField("currency", val)}
-                          options={formOptions.currencies.map((c) => ({
-                            value: c,
-                            label: c,
-                          }))}
+                          options={currencyOptions}
                           disabled={isClosed}
                           clearable={false}
                         />
@@ -1235,10 +1240,7 @@ const VendorCreditForm = () => {
                     )}
                   </div>
                   <span className="text-lg font-bold text-green-600 dark:text-green-400 tabular-nums">
-                    {formData.currency === "INR"
-                      ? "₹"
-                      : `${formData.currency} `}
-                    {Number(formData.total || 0).toFixed(2)}
+                    {formData.currency} {Number(formData.total || 0).toFixed(2)}
                   </span>
                 </div>
               </div>
@@ -1328,7 +1330,9 @@ const VendorCreditForm = () => {
             // 2) Refetch to get the authoritative next_number/prefix
             let fresh = null;
             try {
-              fresh = await dispatch(fetchVendorCreditNumberSettings()).unwrap();
+              fresh = await dispatch(
+                fetchVendorCreditNumberSettings(),
+              ).unwrap();
             } catch {
               /* fall through to the local payload */
             }

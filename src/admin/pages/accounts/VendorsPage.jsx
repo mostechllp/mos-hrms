@@ -41,6 +41,9 @@ import ExportModal from "../../../components/common/ExportModal";
 import ImportModal from "../../../components/common/ImportModal";
 import { showToast } from "../../../components/common/Toast";
 
+import { useDefaultCurrency } from "../../hooks/useDefaultCurrency";
+import { getSettingsCurrency } from "../../utils/format";
+
 /* ---------- primitives ---------- */
 
 const VENDOR_IMPORT_COLUMNS = [
@@ -110,8 +113,18 @@ const ALL_COLUMNS = [
 const SORT_OPTIONS = [
   { value: "name_asc", label: "Name A–Z", sort_by: "name", sort_dir: "asc" },
   { value: "name_desc", label: "Name Z–A", sort_by: "name", sort_dir: "desc" },
-  { value: "payables_desc", label: "Highest Payables", sort_by: "opening_balance", sort_dir: "desc" },
-  { value: "payables_asc", label: "Lowest Payables", sort_by: "opening_balance", sort_dir: "asc" },
+  {
+    value: "payables_desc",
+    label: "Highest Payables",
+    sort_by: "opening_balance",
+    sort_dir: "desc",
+  },
+  {
+    value: "payables_asc",
+    label: "Lowest Payables",
+    sort_by: "opening_balance",
+    sort_dir: "asc",
+  },
 ];
 
 const Card = ({ children, className = "" }) => (
@@ -130,10 +143,14 @@ const SectionLabel = ({ children }) => (
 
 const IconAction = ({ icon: Icon, label, onClick, tone = "default" }) => {
   const tones = {
-    default: "text-gray-400 hover:text-gray-900 hover:bg-gray-100 dark:hover:text-gray-100 dark:hover:bg-gray-700",
-    danger: "text-red-500 hover:text-red-700 hover:bg-red-50 dark:text-red-400 dark:hover:text-red-300 dark:hover:bg-red-900/30",
-    primary: "text-blue-500 hover:text-blue-700 hover:bg-blue-50 dark:text-blue-400 dark:hover:text-blue-300 dark:hover:bg-blue-900/30",
-    warning: "text-orange-500 hover:text-orange-700 hover:bg-orange-50 dark:text-orange-400 dark:hover:text-orange-300 dark:hover:bg-orange-900/30",
+    default:
+      "text-gray-400 hover:text-gray-900 hover:bg-gray-100 dark:hover:text-gray-100 dark:hover:bg-gray-700",
+    danger:
+      "text-red-500 hover:text-red-700 hover:bg-red-50 dark:text-red-400 dark:hover:text-red-300 dark:hover:bg-red-900/30",
+    primary:
+      "text-blue-500 hover:text-blue-700 hover:bg-blue-50 dark:text-blue-400 dark:hover:text-blue-300 dark:hover:bg-blue-900/30",
+    warning:
+      "text-orange-500 hover:text-orange-700 hover:bg-orange-50 dark:text-orange-400 dark:hover:text-orange-300 dark:hover:bg-orange-900/30",
   };
   return (
     <button
@@ -155,8 +172,8 @@ const DetailItem = ({ label, value, tone }) => (
         tone === "pos"
           ? "text-green-600 dark:text-green-400"
           : tone === "neg"
-          ? "text-red-600 dark:text-red-400"
-          : "text-gray-800 dark:text-gray-100"
+            ? "text-red-600 dark:text-red-400"
+            : "text-gray-800 dark:text-gray-100"
       }`}
     >
       {value || "—"}
@@ -177,10 +194,17 @@ const VendorsPage = () => {
   const error = vendorsSlice.error ?? null;
   const pagination = vendorsSlice.pagination ?? null;
 
+
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedVendor, setSelectedVendor] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [activeTab, setActiveTab] = useState("Overview");
+
+    const { defaultCurrency } = useDefaultCurrency(
+    vendorsSlice.formOptions?.currencies || [],
+    [selectedVendor?.currency, ...vendors.map((v) => v.currency)],
+  );
+
 
   // Attachment Popover State
   const [attachmentsOpen, setAttachmentsOpen] = useState(false);
@@ -196,7 +220,7 @@ const VendorsPage = () => {
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [visibleColumns, setVisibleColumns] = useState(
-    ALL_COLUMNS.reduce((acc, col) => ({ ...acc, [col.id]: true }), {})
+    ALL_COLUMNS.reduce((acc, col) => ({ ...acc, [col.id]: true }), {}),
   );
 
   const attachments = selectedVendor?.attachments || [];
@@ -259,7 +283,10 @@ const VendorsPage = () => {
 
   const withCompany = vendors.filter((v) => v.companyName).length;
   const withPortal = vendors.filter((v) => v.portalAccess).length;
-  const totalPayables = vendors.reduce((s, v) => s + (v.openingBalance || 0), 0);
+  const totalPayables = vendors.reduce(
+    (s, v) => s + (v.openingBalance || 0),
+    0,
+  );
 
   const hasActiveFilters = statusFilter !== "all";
 
@@ -321,7 +348,7 @@ const VendorsPage = () => {
       exportVendors({
         ...params,
         format: format === "excel" ? "xlsx" : format,
-      })
+      }),
     );
 
     if (exportVendors.fulfilled.match(result)) {
@@ -353,7 +380,7 @@ const VendorsPage = () => {
     } catch (err) {
       showToast(
         typeof err === "string" ? err : "Could not download the template",
-        "error"
+        "error",
       );
     }
   };
@@ -365,7 +392,9 @@ const VendorsPage = () => {
         <div className="mb-4 flex items-center justify-between gap-2 px-4 py-2.5 rounded-xl bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 text-xs md:text-sm text-red-700 dark:text-red-300">
           <span className="inline-flex items-center gap-2">
             <AlertCircle size={14} />
-            {typeof error === "string" ? error : error?.message || "Something went wrong"}
+            {typeof error === "string"
+              ? error
+              : error?.message || "Something went wrong"}
           </span>
           <button
             onClick={() => dispatch(clearError())}
@@ -378,12 +407,27 @@ const VendorsPage = () => {
 
       {/* ---- Stats Cards ---- */}
       <div className="stats-grid grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4 mb-6">
-        <MiniStat label="Total Vendors" value={total} icon="fas fa-truck" color="green" />
-        <MiniStat label="With Company" value={withCompany} icon="fas fa-building" color="blue" />
-        <MiniStat label="With Portal Access" value={withPortal} icon="fas fa-user-shield" color="violet" />
+        <MiniStat
+          label="Total Vendors"
+          value={total}
+          icon="fas fa-truck"
+          color="green"
+        />
+        <MiniStat
+          label="With Company"
+          value={withCompany}
+          icon="fas fa-building"
+          color="blue"
+        />
+        <MiniStat
+          label="With Portal Access"
+          value={withPortal}
+          icon="fas fa-user-shield"
+          color="violet"
+        />
         <MiniStat
           label="Total Payables"
-          value={`₹${totalPayables.toFixed(2)}`}
+          value={`${getSettingsCurrency()} ${totalPayables.toFixed(2)}`}
           icon="fas fa-hand-holding-usd"
           color="amber"
           isMoney
@@ -435,13 +479,18 @@ const VendorsPage = () => {
           <span className="text-sm">Loading vendors…</span>
         </Card>
       ) : total === 0 && !searchQuery && !hasActiveFilters ? (
-        <EmptyState onCreate={() => navigate("/admin/accounts/purchases/vendors/new")} />
+        <EmptyState
+          onCreate={() => navigate("/admin/accounts/purchases/vendors/new")}
+        />
       ) : (
         <Card className="overflow-hidden">
           {/* Toolbar */}
           <div className="flex flex-wrap items-center gap-3 px-4 sm:px-5 py-3 border-b border-gray-200 dark:border-gray-700">
             <div className="relative w-full sm:w-56">
-              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+              <Search
+                size={14}
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
+              />
               <input
                 type="text"
                 placeholder="Search vendors…"
@@ -510,32 +559,51 @@ const VendorsPage = () => {
                       </th>
                     )}
                     {visibleColumns.companyName && (
-                      <th className="px-3 md:px-4 py-2 md:py-3 text-left text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400">Company</th>
+                      <th className="px-3 md:px-4 py-2 md:py-3 text-left text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400">
+                        Company
+                      </th>
                     )}
                     {visibleColumns.email && (
-                      <th className="px-3 md:px-4 py-2 md:py-3 text-left text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400">Email</th>
+                      <th className="px-3 md:px-4 py-2 md:py-3 text-left text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400">
+                        Email
+                      </th>
                     )}
                     {visibleColumns.workPhone && (
-                      <th className="px-3 md:px-4 py-2 md:py-3 text-left text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400">Work phone</th>
+                      <th className="px-3 md:px-4 py-2 md:py-3 text-left text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400">
+                        Work phone
+                      </th>
                     )}
                     {visibleColumns.openingBalance && (
-                      <th className="px-3 md:px-4 py-2 md:py-3 text-right text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400">Payables</th>
+                      <th className="px-3 md:px-4 py-2 md:py-3 text-right text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400">
+                        Payables
+                      </th>
                     )}
-                    <th className="px-3 md:px-4 py-2 md:py-3 text-right text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400">Action</th>
+                    <th className="px-3 md:px-4 py-2 md:py-3 text-right text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400">
+                      Action
+                    </th>
                   </tr>
                 </thead>
 
                 <tbody>
                   {loading ? (
                     <tr>
-                      <td colSpan={6} className="py-10 text-center text-gray-500">
-                        <Loader2 size={18} className="inline animate-spin mr-2 text-green-500" />
+                      <td
+                        colSpan={6}
+                        className="py-10 text-center text-gray-500"
+                      >
+                        <Loader2
+                          size={18}
+                          className="inline animate-spin mr-2 text-green-500"
+                        />
                         Loading…
                       </td>
                     </tr>
                   ) : renderedVendors.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="px-4 py-8 text-center text-gray-500 dark:text-gray-400">
+                      <td
+                        colSpan={6}
+                        className="px-4 py-8 text-center text-gray-500 dark:text-gray-400"
+                      >
                         No vendors match your filters or search.
                       </td>
                     </tr>
@@ -562,22 +630,35 @@ const VendorsPage = () => {
                         )}
                         {visibleColumns.companyName && (
                           <td className="px-3 md:px-4 py-2 md:py-3 text-xs md:text-sm text-gray-600 dark:text-gray-400 whitespace-nowrap">
-                            {vendor.companyName || <span className="text-gray-300 dark:text-gray-600">—</span>}
+                            {vendor.companyName || (
+                              <span className="text-gray-300 dark:text-gray-600">
+                                —
+                              </span>
+                            )}
                           </td>
                         )}
                         {visibleColumns.email && (
                           <td className="px-3 md:px-4 py-2 md:py-3 text-xs md:text-sm text-gray-600 dark:text-gray-400 whitespace-nowrap">
-                            {vendor.email || <span className="text-gray-300 dark:text-gray-600">—</span>}
+                            {vendor.email || (
+                              <span className="text-gray-300 dark:text-gray-600">
+                                —
+                              </span>
+                            )}
                           </td>
                         )}
                         {visibleColumns.workPhone && (
                           <td className="px-3 md:px-4 py-2 md:py-3 text-xs md:text-sm text-gray-600 dark:text-gray-400 whitespace-nowrap">
-                            {vendor.workPhone || <span className="text-gray-300 dark:text-gray-600">—</span>}
+                            {vendor.workPhone || (
+                              <span className="text-gray-300 dark:text-gray-600">
+                                —
+                              </span>
+                            )}
                           </td>
                         )}
                         {visibleColumns.openingBalance && (
                           <td className="px-3 md:px-4 py-2 md:py-3 text-right text-xs md:text-sm font-semibold text-gray-800 dark:text-gray-100 tabular-nums">
-                            ₹{(vendor.openingBalance || 0).toFixed(2)}
+                            {getSettingsCurrency()}
+                            {(vendor.openingBalance || 0).toFixed(2)}
                           </td>
                         )}
                         <td
@@ -596,7 +677,9 @@ const VendorsPage = () => {
                               label="Edit"
                               tone="warning"
                               onClick={() =>
-                                navigate(`/admin/accounts/purchases/vendors/edit/${vendor.id}`)
+                                navigate(
+                                  `/admin/accounts/purchases/vendors/edit/${vendor.id}`,
+                                )
                               }
                             />
                             <IconAction
@@ -665,12 +748,16 @@ const VendorsPage = () => {
                     {selectedVendor.displayName}
                   </h2>
                   {selectedVendor.status && (
-                    <span className={`inline-flex items-center px-2 py-0.5 text-[11px] font-medium rounded-full ${
-                      selectedVendor.status === "active"
-                        ? "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400"
-                        : "bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300"
-                    }`}>
-                      {selectedVendor.status === "active" ? "Active" : "Inactive"}
+                    <span
+                      className={`inline-flex items-center px-2 py-0.5 text-[11px] font-medium rounded-full ${
+                        selectedVendor.status === "active"
+                          ? "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400"
+                          : "bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300"
+                      }`}
+                    >
+                      {selectedVendor.status === "active"
+                        ? "Active"
+                        : "Inactive"}
                     </span>
                   )}
                 </div>
@@ -680,7 +767,9 @@ const VendorsPage = () => {
                 {/* Edit Button */}
                 <button
                   onClick={() =>
-                    navigate(`/admin/accounts/purchases/vendors/edit/${selectedVendor.id}`)
+                    navigate(
+                      `/admin/accounts/purchases/vendors/edit/${selectedVendor.id}`,
+                    )
                   }
                   className="px-3 py-1.5 text-xs font-medium text-gray-700 bg-white border border-gray-300 rounded hover:bg-gray-50 dark:bg-gray-800 dark:text-gray-200 dark:border-gray-600 dark:hover:bg-gray-700"
                 >
@@ -835,7 +924,13 @@ const VendorsPage = () => {
 
             <div className="px-5 sm:px-6 bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700">
               <div className="flex gap-1 -mb-px overflow-x-auto">
-                {["Overview", "Comments", "Transactions", "Mails", "Statement"].map((tab) => (
+                {[
+                  "Overview",
+                  "Comments",
+                  "Transactions",
+                  "Mails",
+                  "Statement",
+                ].map((tab) => (
                   <button
                     key={tab}
                     onClick={() => setActiveTab(tab)}
@@ -880,16 +975,28 @@ const VendorsPage = () => {
 
                     <Card className="p-4 space-y-2">
                       <SectionLabel>Other details</SectionLabel>
-                      <DetailItem label="Currency" value={selectedVendor.currency} />
+                      <DetailItem
+                        label="Currency"
+                        value={selectedVendor.currency}
+                      />
                       <DetailItem
                         label="Status"
-                        value={selectedVendor.status === "active" ? "Active" : "Inactive"}
-                        tone={selectedVendor.status === "active" ? "pos" : "neg"}
+                        value={
+                          selectedVendor.status === "active"
+                            ? "Active"
+                            : "Inactive"
+                        }
+                        tone={
+                          selectedVendor.status === "active" ? "pos" : "neg"
+                        }
                       />
-                      <DetailItem label="Payment terms" value={selectedVendor.paymentTerms} />
+                      <DetailItem
+                        label="Payment terms"
+                        value={selectedVendor.paymentTerms}
+                      />
                       <DetailItem
                         label="Opening balance"
-                        value={`₹${(selectedVendor.openingBalance || 0).toFixed(2)}`}
+                        value={`${getSettingsCurrency()} ${(selectedVendor.openingBalance || 0).toFixed(2)}`}
                       />
                     </Card>
 
@@ -904,7 +1011,6 @@ const VendorsPage = () => {
                   </div>
 
                   <div className="flex-1 min-w-0 space-y-4">
-
                     <Card>
                       <div className="px-4 pt-4 pb-2 flex items-center justify-between">
                         <div>
@@ -935,13 +1041,16 @@ const VendorsPage = () => {
                           <tbody>
                             <tr className="border-b border-gray-200 dark:border-gray-700">
                               <td className="px-3 md:px-4 py-2.5 text-gray-700 dark:text-gray-300">
-                                {selectedVendor.currency || "INR"}
+                                {selectedVendor.currency || defaultCurrency}
                               </td>
                               <td className="px-3 md:px-4 py-2.5 text-right tabular-nums">
-                                ₹{(selectedVendor.openingBalance || 0).toFixed(2)}
+                                {getSettingsCurrency()}
+                                {(selectedVendor.openingBalance || 0).toFixed(
+                                  2,
+                                )}
                               </td>
                               <td className="px-3 md:px-4 py-2.5 text-right tabular-nums">
-                                ₹0.00
+                                {getSettingsCurrency()} 0.00
                               </td>
                             </tr>
                           </tbody>
@@ -954,7 +1063,10 @@ const VendorsPage = () => {
 
               {activeTab === "Statement" && (
                 <div className="p-5 sm:p-6">
-                  <StatementPreview vendor={selectedVendor} />
+                  <StatementPreview
+                    vendor={selectedVendor}
+                    defaultCurrency={defaultCurrency}
+                  />
                 </div>
               )}
 
@@ -1010,21 +1122,23 @@ const VendorsPage = () => {
 /* ---------- sub-components ---------- */
 
 const MiniStat = ({ label, value, icon, color, isMoney }) => {
-  const bg = {
-    green: "bg-green-100 dark:bg-green-900/30",
-    blue: "bg-blue-100 dark:bg-blue-900/30",
-    amber: "bg-amber-100 dark:bg-amber-900/30",
-    red: "bg-red-100 dark:bg-red-900/30",
-    violet: "bg-violet-100 dark:bg-violet-900/30",
-  }[color] || "bg-gray-100 dark:bg-gray-700";
+  const bg =
+    {
+      green: "bg-green-100 dark:bg-green-900/30",
+      blue: "bg-blue-100 dark:bg-blue-900/30",
+      amber: "bg-amber-100 dark:bg-amber-900/30",
+      red: "bg-red-100 dark:bg-red-900/30",
+      violet: "bg-violet-100 dark:bg-violet-900/30",
+    }[color] || "bg-gray-100 dark:bg-gray-700";
 
-  const fg = {
-    green: "text-green-600 dark:text-green-400",
-    blue: "text-blue-600 dark:text-blue-400",
-    amber: "text-amber-600 dark:text-amber-400",
-    red: "text-red-600 dark:text-red-400",
-    violet: "text-violet-600 dark:text-violet-400",
-  }[color] || "text-gray-600 dark:text-gray-400";
+  const fg =
+    {
+      green: "text-green-600 dark:text-green-400",
+      blue: "text-blue-600 dark:text-blue-400",
+      amber: "text-amber-600 dark:text-amber-400",
+      red: "text-red-600 dark:text-red-400",
+      violet: "text-violet-600 dark:text-violet-400",
+    }[color] || "text-gray-600 dark:text-gray-400";
 
   return (
     <div className="bg-white dark:bg-gray-800 rounded-xl p-3 md:p-4 border border-gray-200 dark:border-gray-700 transition-all hover:-translate-y-0.5 hover:shadow-soft">
@@ -1057,7 +1171,8 @@ const EmptyState = ({ onCreate }) => (
         Every purchase starts with a vendor
       </h2>
       <p className="text-sm text-gray-500 mt-1.5 mb-6">
-        Create and manage your vendors and their contact persons, all in one place.
+        Create and manage your vendors and their contact persons, all in one
+        place.
       </p>
       <div className="flex flex-wrap items-center justify-center gap-2">
         <button
@@ -1074,7 +1189,7 @@ const EmptyState = ({ onCreate }) => (
   </Card>
 );
 
-const StatementPreview = ({ vendor }) => (
+const StatementPreview = ({ vendor, defaultCurrency = "AED" }) => (
   <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl p-6 sm:p-8 mx-auto max-w-2xl text-gray-800 dark:text-gray-200 shadow-soft">
     <div className="flex justify-between items-start mb-8 pb-4 border-b border-gray-200 dark:border-gray-700">
       <div className="text-[11.5px] space-y-0.5">
@@ -1082,7 +1197,9 @@ const StatementPreview = ({ vendor }) => (
           {vendor.companyName || vendor.displayName}
         </p>
         {vendor.email && <p className="text-gray-500">{vendor.email}</p>}
-        {vendor.workPhone && <p className="text-gray-500">{vendor.workPhone}</p>}
+        {vendor.workPhone && (
+          <p className="text-gray-500">{vendor.workPhone}</p>
+        )}
       </div>
       <div className="text-right">
         <h1 className="text-xl font-semibold tracking-tight text-gray-800 dark:text-gray-100">
@@ -1116,7 +1233,8 @@ const StatementPreview = ({ vendor }) => (
         <tr className="border-b border-gray-200 dark:border-gray-700">
           <td className="py-2 px-2 text-gray-500">Opening balance</td>
           <td className="py-2 px-2 text-right tabular-nums">
-            ₹{(vendor.openingBalance || 0).toFixed(2)}
+            {getSettingsCurrency()}
+            {(vendor.openingBalance || 0).toFixed(2)}
           </td>
         </tr>
       </tbody>

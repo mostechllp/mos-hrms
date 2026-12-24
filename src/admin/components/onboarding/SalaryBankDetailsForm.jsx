@@ -30,7 +30,7 @@ import SearchableSelect from "../../../components/common/SearchableSelect";
 // ─── Blank account factory ───
 const blankBankAccount = () => ({
   _id: `acc_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
-  bankCountry: "India",
+  bankCountry: "UAE",
   bankName: "",
   accountNumber: "",
   bankIfsc: "",
@@ -129,8 +129,9 @@ const SalaryBankDetailsForm = () => {
 
   const bankCountryOptions = useMemo(
     () => [
-      { value: "India", label: "India" },
       { value: "UAE", label: "UAE" },
+      { value: "India", label: "India" },
+      
     ],
     [],
   );
@@ -161,7 +162,7 @@ const SalaryBankDetailsForm = () => {
       : details.bankName || details.accountNumber
         ? [
             {
-              bankCountry: details.bankCountry || "India",
+              bankCountry: details.bankCountry || "UAE",
               bankName: details.bankName || "",
               accountNumber: details.accountNumber || "",
               bankIfsc: details.bankIfsc || "",

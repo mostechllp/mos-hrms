@@ -3,10 +3,24 @@ import React, { useState, useEffect } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import {
-  Home, Star, Share2, User, Clock, Search, Plus, MoreHorizontal,
-  Folder, X, FileText, Menu,
+  Home,
+  Star,
+  Share2,
+  User,
+  Clock,
+  Search,
+  Plus,
+  MoreHorizontal,
+  Folder,
+  X,
+  FileText,
+  Menu,
 } from "lucide-react";
-import { reportsCategories, allReports, businessOverviewReports } from "../../utils/reportsData";
+import {
+  reportsCategories,
+  allReports,
+  businessOverviewReports,
+} from "../../utils/reportsData";
 import { otherReportsData } from "../../utils/otherReportsData";
 import ReportViewer from "../../components/accounts/reports/ReportViewer";
 
@@ -58,7 +72,9 @@ const EmptyState = ({ icon: Icon, title, message, action }) => (
       <h3 className="text-xs md:text-[13px] font-semibold text-gray-800 dark:text-gray-100">
         {title}
       </h3>
-      <p className="text-xs md:text-[12.5px] text-gray-500 mt-1.5 mb-5">{message}</p>
+      <p className="text-xs md:text-[12.5px] text-gray-500 mt-1.5 mb-5">
+        {message}
+      </p>
       {action}
     </div>
   </Card>
@@ -85,14 +101,14 @@ const ReportsCenterPage = () => {
   const [searchQuery, setSearchQuery] = useState("");
 
   // Hub Redux State
-  const { 
-    homeData, 
-    categories: hubCategories, 
-    favorites, 
-    sharedReports, 
-    myReports, 
+  const {
+    homeData,
+    categories: hubCategories,
+    favorites,
+    sharedReports,
+    myReports,
     schedules,
-    loading: hubLoading 
+    loading: hubLoading,
   } = useSelector((s) => s.reportsHub || {});
 
   const reportId = searchParams.get("report");
@@ -108,33 +124,61 @@ const ReportsCenterPage = () => {
     dispatch(fetchSchedules());
   }, [dispatch]);
 
-  const openReport = (report) => {
-    // 1. Reset view mode to Table
-    setReportViewMode("Table");
-    
-    // 2. Record the visit in the background
-    dispatch(recordVisit({ report_id: report.id, type: "system" }));
+  // System reports are identified by slug, custom reports by numeric id
+  const buildReportRef = (report) => {
+    const type = report.report_type || "system";
+    if (type === "system") {
+      return {
+        report_type: "system",
+        report_slug: report.report_slug ?? report.slug ?? report.id,
+      };
+    }
+    return {
+      report_type: type,
+      report_id: Number(report.report_id ?? report.id),
+    };
+  };
 
-    // 3. Update URL
+  // Favorites from the API may carry report_slug and/or report_id
+  const favoriteMatches = (fav, report) => {
+    const ref = buildReportRef(report);
+    const key = ref.report_slug ?? ref.report_id;
+    return [fav.report_slug, fav.slug, fav.report_id].some(
+      (v) => v != null && String(v) === String(key),
+    );
+  };
+
+  const isFavoriteReport = (report) =>
+    favorites.some((f) => favoriteMatches(f, report));
+
+  const openReport = (report) => {
+    setReportViewMode("Table");
+
+    const ref = buildReportRef(report);
+    const valid =
+      ref.report_slug || (Number.isInteger(ref.report_id) && ref.report_id > 0);
+    if (valid) dispatch(recordVisit(ref));
+
     const next = new URLSearchParams(searchParams);
     next.set("report", report.id);
     setSearchParams(next);
+  };
+
+  const handleToggleFavorite = (e, report) => {
+    e.stopPropagation();
+    const ref = buildReportRef(report);
+    dispatch(
+      toggleFavorite({
+        ...ref,
+        action: isFavoriteReport(report) ? "remove" : "add",
+      }),
+    );
   };
 
   const closeReport = () => {
     const next = new URLSearchParams(searchParams);
     next.delete("report");
     setSearchParams(next);
-  };
-
-  const handleToggleFavorite = (e, report) => {
-    e.stopPropagation();
-    const isFav = favorites.some((f) => f.report_id === report.id);
-    dispatch(toggleFavorite({ 
-      report_id: report.id, 
-      type: "system", 
-      action: isFav ? "remove" : "add" 
-    }));
   };
 
   const handleFilterChange = (key, value) => {
@@ -149,14 +193,18 @@ const ReportsCenterPage = () => {
   // Determine which reports to show based on active tab
   const getDisplayedReports = () => {
     if (searchQuery) {
-      return allReports.filter((r) => r.name.toLowerCase().includes(searchQuery.toLowerCase()));
+      return allReports.filter((r) =>
+        r.name.toLowerCase().includes(searchQuery.toLowerCase()),
+      );
     }
     if (activeTab === "Favorites") {
-      // Map the hub favorites back to full report objects
-      return favorites.map(fav => {
-        const report = allReports.find(r => r.id === fav.report_id);
-        return report ? { ...report, isFavorite: true } : null;
-      }).filter(Boolean);
+      return favorites
+        .map((fav) => {
+          const key = fav.report_slug ?? fav.slug ?? fav.report_id;
+          const report = allReports.find((r) => String(r.id) === String(key));
+          return report ? { ...report, isFavorite: true } : null;
+        })
+        .filter(Boolean);
     }
     if (activeTab === "Shared Reports") {
       // Shared reports are usually custom reports. We'll map them if they exist.
@@ -210,7 +258,8 @@ const ReportsCenterPage = () => {
     Favorites: {
       icon: Star,
       title: "No favorite reports yet",
-      message: "Click the star next to a report to pin it here for quick access.",
+      message:
+        "Click the star next to a report to pin it here for quick access.",
     },
     "Shared Reports": {
       icon: Share2,
@@ -238,7 +287,10 @@ const ReportsCenterPage = () => {
   };
 
   const empty = EMPTY_STATES[activeTab];
-  const showEmptyState = ["Favorites", "Shared Reports", "My Reports", "Scheduled Reports"].includes(activeTab) && displayedReports.length === 0;
+  const showEmptyState =
+    ["Favorites", "Shared Reports", "My Reports", "Scheduled Reports"].includes(
+      activeTab,
+    ) && displayedReports.length === 0;
 
   return (
     <div className="w-full h-[calc(100vh-6rem)] md:h-[calc(100vh-7rem)] overflow-hidden flex flex-col">
@@ -315,7 +367,6 @@ const ReportsCenterPage = () => {
 
       {/* ---- Body: Sidebar + Main ---- */}
       <div className="flex flex-1 min-h-0 overflow-hidden">
-
         {/* Mobile overlay */}
         {isMobileSidebarOpen && (
           <div
@@ -354,7 +405,8 @@ const ReportsCenterPage = () => {
                 let badgeCount = null;
                 if (item.name === "Favorites") badgeCount = favorites.length;
                 if (item.name === "My Reports") badgeCount = myReports.length;
-                if (item.name === "Scheduled Reports") badgeCount = schedules.length;
+                if (item.name === "Scheduled Reports")
+                  badgeCount = schedules.length;
 
                 return (
                   <button
@@ -452,10 +504,18 @@ const ReportsCenterPage = () => {
                   <table className="w-full border-collapse">
                     <thead className="sticky top-0 z-10">
                       <tr className="bg-gray-50 dark:bg-gray-700/50 border-b border-gray-200 dark:border-gray-700">
-                        <th className="px-4 sm:px-5 py-2 md:py-3 text-left text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400">Report name</th>
-                        <th className="px-3 md:px-4 py-2 md:py-3 text-left text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400">Category</th>
-                        <th className="px-3 md:px-4 py-2 md:py-3 text-left text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400">Created by</th>
-                        <th className="px-3 md:px-4 py-2 md:py-3 text-left text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400">Last visited</th>
+                        <th className="px-4 sm:px-5 py-2 md:py-3 text-left text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400">
+                          Report name
+                        </th>
+                        <th className="px-3 md:px-4 py-2 md:py-3 text-left text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400">
+                          Category
+                        </th>
+                        <th className="px-3 md:px-4 py-2 md:py-3 text-left text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400">
+                          Created by
+                        </th>
+                        <th className="px-3 md:px-4 py-2 md:py-3 text-left text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400">
+                          Last visited
+                        </th>
                       </tr>
                     </thead>
                     <tbody>
@@ -470,7 +530,7 @@ const ReportsCenterPage = () => {
                         </tr>
                       ) : (
                         displayedReports.map((report) => {
-                          const isFav = favorites.some(f => f.report_id === report.id);
+                          const isFav = isFavoriteReport(report);
                           return (
                             <tr
                               key={report.id}
@@ -481,7 +541,9 @@ const ReportsCenterPage = () => {
                                 <span className="inline-flex items-center gap-2">
                                   <button
                                     className="text-gray-300 hover:text-amber-400 transition-colors"
-                                    onClick={(e) => handleToggleFavorite(e, report)}
+                                    onClick={(e) =>
+                                      handleToggleFavorite(e, report)
+                                    }
                                     aria-label="Toggle favorite"
                                   >
                                     <Star
@@ -523,17 +585,22 @@ const ReportsCenterPage = () => {
           )}
 
           {/* Render other tabs (Favorites, Shared, My, Schedules) */}
-          {["Favorites", "Shared Reports", "My Reports", "Scheduled Reports"].includes(activeTab) && (
-             displayedReports.length === 0 ? (
-               empty && (
-                 <EmptyState
-                   icon={empty.icon}
-                   title={empty.title}
-                   message={empty.message}
-                   action={empty.action}
-                 />
-               )
-             ) : (
+          {[
+            "Favorites",
+            "Shared Reports",
+            "My Reports",
+            "Scheduled Reports",
+          ].includes(activeTab) &&
+            (displayedReports.length === 0 ? (
+              empty && (
+                <EmptyState
+                  icon={empty.icon}
+                  title={empty.title}
+                  message={empty.message}
+                  action={empty.action}
+                />
+              )
+            ) : (
               <Card className="flex-1 min-h-0 flex flex-col overflow-hidden">
                 <div className="px-5 py-4 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between shrink-0">
                   <h2 className="text-sm font-semibold text-gray-800 dark:text-gray-100 tracking-tight">
@@ -548,15 +615,23 @@ const ReportsCenterPage = () => {
                     <table className="w-full border-collapse">
                       <thead className="sticky top-0 z-10">
                         <tr className="bg-gray-50 dark:bg-gray-700/50 border-b border-gray-200 dark:border-gray-700">
-                          <th className="px-4 sm:px-5 py-2 md:py-3 text-left text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400">Report name</th>
-                          <th className="px-3 md:px-4 py-2 md:py-3 text-left text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400">Category</th>
-                          <th className="px-3 md:px-4 py-2 md:py-3 text-left text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400">Created by</th>
-                          <th className="px-3 md:px-4 py-2 md:py-3 text-left text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400">Last visited</th>
+                          <th className="px-4 sm:px-5 py-2 md:py-3 text-left text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400">
+                            Report name
+                          </th>
+                          <th className="px-3 md:px-4 py-2 md:py-3 text-left text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400">
+                            Category
+                          </th>
+                          <th className="px-3 md:px-4 py-2 md:py-3 text-left text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400">
+                            Created by
+                          </th>
+                          <th className="px-3 md:px-4 py-2 md:py-3 text-left text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400">
+                            Last visited
+                          </th>
                         </tr>
                       </thead>
                       <tbody>
                         {displayedReports.map((report) => {
-                          const isFav = favorites.some(f => f.report_id === report.id);
+                          const isFav = isFavoriteReport(report);
                           return (
                             <tr
                               key={report.id || report.report_id}
@@ -567,7 +642,9 @@ const ReportsCenterPage = () => {
                                 <span className="inline-flex items-center gap-2">
                                   <button
                                     className="text-gray-300 hover:text-amber-400 transition-colors"
-                                    onClick={(e) => handleToggleFavorite(e, report)}
+                                    onClick={(e) =>
+                                      handleToggleFavorite(e, report)
+                                    }
                                     aria-label="Toggle favorite"
                                   >
                                     <Star
@@ -605,8 +682,7 @@ const ReportsCenterPage = () => {
                   </div>
                 </div>
               </Card>
-             )
-          )}
+            ))}
         </main>
       </div>
 
@@ -614,7 +690,6 @@ const ReportsCenterPage = () => {
       {isCreateModalOpen && (
         <div className="fixed inset-0 bg-gray-900/50 backdrop-blur-[1px] z-[100] flex items-start justify-center pt-8 sm:pt-16 px-4 overflow-y-auto">
           <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl shadow-xl w-full max-w-xl overflow-hidden animate-fade-in">
-
             {/* Header */}
             <div className="px-5 py-4 border-b border-gray-200 dark:border-gray-700 flex items-start justify-between gap-3">
               <div>

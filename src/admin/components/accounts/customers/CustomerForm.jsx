@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import { inputCls } from "../ui";
 import SearchableSelect from "../../../../components/common/SearchableSelect";
+import { COUNTRIES } from "../../../utils/currency";
 
 /* ---------- shared validation ---------- */
 import {
@@ -261,6 +262,9 @@ const CustomerForm = () => {
     contactPersonSubmitting = false,
   } = useSelector((s) => s.accountCustomers ?? {});
 
+  const regional = useSelector((s) => s.settings?.regional);
+const regionalMeta = useSelector((s) => s.settings?.regionalMeta);
+
   const hasFetchedRef = useRef(false);
 
   const existingCustomer = useMemo(() => {
@@ -477,28 +481,48 @@ const CustomerForm = () => {
   }, [existingCustomer, formOptions.loaded]);
 
   /* ---- Seed defaults for a NEW customer once options are loaded ---- */
-  useEffect(() => {
-    if (isEdit || !formOptions.loaded) return;
+useEffect(() => {
+  if (isEdit || !formOptions.loaded) return;
 
-    setFormData((prev) => {
-      if (prev.type || prev.country) return prev;
+  // Default country = the country chosen in Settings (stored as a code, e.g. "AE")
+  const settingsCode = regional?.country;
+  const settingsName =
+    regionalMeta?.countries?.find((c) => c.code === settingsCode)?.name ||
+    COUNTRIES.find((c) => c.code === settingsCode)?.name;
 
-      const firstCurrency = CURRENCIES[0]?.value ?? "";
-      return {
-        ...prev,
-        type: CUSTOMER_TYPES[0] ?? "",
-        salutation: SALUTATIONS[0]?.value ?? "",
-        country: countryOptions[0]?.value ?? "",
-        currencies: firstCurrency ? [firstCurrency] : [],
-        baseCurrency: firstCurrency,
-        paymentTerms: PAYMENT_TERMS[0]?.value ?? "",
-        receivableAccount: RECEIVABLE_ACCOUNTS[0]?.value ?? "",
-        accountManagerId: ACCOUNT_MANAGERS[0]?.value ?? "",
-        contactPersonName: prev.contactPersonName,
-      };
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isEdit, formOptions.loaded]);
+  // Option values from your API may be codes OR names, so match every way
+  const settingsCountryOption = countryOptions.find(
+    (o) =>
+      o.value === settingsCode ||
+      o.value === settingsName ||
+      o.label === settingsName ||
+      resolveCountryCode(o.value) === settingsCode,
+  );
+
+  // Default currency = the currency chosen in Settings, if the API offers it
+  const defaultCurrency =
+    CURRENCIES.find((c) => c.value === regional?.currency)?.value ??
+    CURRENCIES[0]?.value ??
+    "";
+
+  setFormData((prev) => {
+    if (prev.type || prev.country) return prev;
+
+    return {
+      ...prev,
+      type: CUSTOMER_TYPES[0] ?? "",
+      salutation: SALUTATIONS[0]?.value ?? "",
+      country: settingsCountryOption?.value ?? countryOptions[0]?.value ?? "",
+      currencies: defaultCurrency ? [defaultCurrency] : [],
+      baseCurrency: defaultCurrency,
+      paymentTerms: PAYMENT_TERMS[0]?.value ?? "",
+      receivableAccount: RECEIVABLE_ACCOUNTS[0]?.value ?? "",
+      accountManagerId: ACCOUNT_MANAGERS[0]?.value ?? "",
+      contactPersonName: prev.contactPersonName,
+    };
+  });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+}, [isEdit, formOptions.loaded]);
 
   /* ---- Auto-sync display name + contact person name ---- */
   useEffect(() => {

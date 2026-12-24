@@ -47,6 +47,8 @@ import SearchableSelect from "../../../components/common/SearchableSelect";
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 
+import { useCurrency } from "../../hooks/useCurrency";
+
 /* ---------- primitives ---------- */
 
 const GhostBtn = ({ children, className = "", ...props }) => (
@@ -157,6 +159,8 @@ const ManualJournalsPage = () => {
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [actionFeedback, setActionFeedback] = useState(null);
 
+  const { currency: defaultCurrency, format } = useCurrency();
+
   const [filters, setFilters] = useState({
     status: "all",
     reporting_method: "all",
@@ -170,9 +174,12 @@ const ManualJournalsPage = () => {
 
   // Debounced fetch on filter change
   useEffect(() => {
-    const timer = setTimeout(() => {
-      dispatch(fetchJournals(filters));
-    }, filters.search ? 300 : 0);
+    const timer = setTimeout(
+      () => {
+        dispatch(fetchJournals(filters));
+      },
+      filters.search ? 300 : 0,
+    );
     return () => clearTimeout(timer);
   }, [dispatch, filters]);
 
@@ -208,7 +215,11 @@ const ManualJournalsPage = () => {
       dispatch(fetchJournals(filters));
     } catch (err) {
       setIsDeleting(false);
-      setDeleteError(typeof err === "string" ? err : err?.message || "Failed to delete journal.");
+      setDeleteError(
+        typeof err === "string"
+          ? err
+          : err?.message || "Failed to delete journal.",
+      );
     }
   };
 
@@ -218,7 +229,10 @@ const ManualJournalsPage = () => {
     try {
       if (selectedJournal.status === "Published") {
         await dispatch(unpublishJournal(selectedJournal.id)).unwrap();
-        setActionFeedback({ type: "success", text: "Journal reverted to draft." });
+        setActionFeedback({
+          type: "success",
+          text: "Journal reverted to draft.",
+        });
       } else {
         await dispatch(publishJournal(selectedJournal.id)).unwrap();
         setActionFeedback({ type: "success", text: "Journal published." });
@@ -228,7 +242,8 @@ const ManualJournalsPage = () => {
     } catch (err) {
       setActionFeedback({
         type: "error",
-        text: typeof err === "string" ? err : "Failed to update journal status.",
+        text:
+          typeof err === "string" ? err : "Failed to update journal status.",
       });
     }
   };
@@ -238,10 +253,14 @@ const ManualJournalsPage = () => {
     setMoreMenuOpen(false);
     setActionFeedback(null);
     try {
-      const cloned = await dispatch(duplicateJournal(selectedJournal.id)).unwrap();
+      const cloned = await dispatch(
+        duplicateJournal(selectedJournal.id),
+      ).unwrap();
       dispatch(fetchJournals(filters));
       if (cloned?.id) {
-        navigate(`/admin/accounts/accountant/manual-journals/edit/${cloned.id}`);
+        navigate(
+          `/admin/accounts/accountant/manual-journals/edit/${cloned.id}`,
+        );
       }
     } catch (err) {
       setActionFeedback({
@@ -256,7 +275,9 @@ const ManualJournalsPage = () => {
     setMoreMenuOpen(false);
     setActionFeedback(null);
     try {
-      const reversed = await dispatch(reverseJournal(selectedJournal.id)).unwrap();
+      const reversed = await dispatch(
+        reverseJournal(selectedJournal.id),
+      ).unwrap();
       setActionFeedback({
         type: "success",
         text: `Reversing journal #${reversed?.journalNumber || ""} created.`,
@@ -266,7 +287,8 @@ const ManualJournalsPage = () => {
     } catch (err) {
       setActionFeedback({
         type: "error",
-        text: typeof err === "string" ? err : "Failed to create reversing journal.",
+        text:
+          typeof err === "string" ? err : "Failed to create reversing journal.",
       });
     }
   };
@@ -295,7 +317,9 @@ const ManualJournalsPage = () => {
 
     setActionFeedback(null);
     try {
-      await dispatch(uploadAttachments({ id: selectedJournal.id, files })).unwrap();
+      await dispatch(
+        uploadAttachments({ id: selectedJournal.id, files }),
+      ).unwrap();
       dispatch(fetchJournalById(selectedJournal.id));
     } catch (err) {
       setActionFeedback({
@@ -308,7 +332,9 @@ const ManualJournalsPage = () => {
   const handleAttachmentDelete = async (attachmentId) => {
     if (!selectedJournal?.id) return;
     try {
-      await dispatch(deleteAttachment({ id: selectedJournal.id, attachmentId })).unwrap();
+      await dispatch(
+        deleteAttachment({ id: selectedJournal.id, attachmentId }),
+      ).unwrap();
     } catch (err) {
       setActionFeedback({
         type: "error",
@@ -321,7 +347,7 @@ const ManualJournalsPage = () => {
     if (!selectedJournal) return;
     const doc = new jsPDF({ unit: "pt", format: "a4" });
     const pageWidth = doc.internal.pageSize.getWidth();
-    const currencyCode = selectedJournal.currency || "INR";
+    const currencyCode = selectedJournal.currency || defaultCurrency;
 
     doc.setFont("helvetica", "bold");
     doc.setFontSize(18);
@@ -329,9 +355,14 @@ const ManualJournalsPage = () => {
 
     doc.setFont("helvetica", "normal");
     doc.setFontSize(11);
-    doc.text(`#${selectedJournal.journalNumber}  (${selectedJournal.status})`, pageWidth / 2, 74, {
-      align: "center",
-    });
+    doc.text(
+      `#${selectedJournal.journalNumber}  (${selectedJournal.status})`,
+      pageWidth / 2,
+      74,
+      {
+        align: "center",
+      },
+    );
 
     doc.setFontSize(10);
     doc.setTextColor(100);
@@ -347,12 +378,23 @@ const ManualJournalsPage = () => {
     doc.text("Reference:", metaX, 142);
     doc.text("Reporting:", metaX, 158);
     doc.setTextColor(30);
-    doc.text(selectedJournal.date || "—", pageWidth - 40, 110, { align: "right" });
-    doc.text(`${currencyCode} ${Number(selectedJournal.total || 0).toFixed(2)}`, pageWidth - 40, 126, {
+    doc.text(selectedJournal.date || "—", pageWidth - 40, 110, {
       align: "right",
     });
-    doc.text(selectedJournal.referenceNumber || "—", pageWidth - 40, 142, { align: "right" });
-    doc.text(selectedJournal.reportingMethod || "—", pageWidth - 40, 158, { align: "right" });
+    doc.text(
+      `${currencyCode} ${Number(selectedJournal.total || 0).toFixed(2)}`,
+      pageWidth - 40,
+      126,
+      {
+        align: "right",
+      },
+    );
+    doc.text(selectedJournal.referenceNumber || "—", pageWidth - 40, 142, {
+      align: "right",
+    });
+    doc.text(selectedJournal.reportingMethod || "—", pageWidth - 40, 158, {
+      align: "right",
+    });
 
     const startY = Math.max(185, 126 + noteLines.length * 14 + 20);
     autoTable(doc, {
@@ -370,12 +412,20 @@ const ManualJournalsPage = () => {
           "Total",
           "",
           "",
-          Number(selectedJournal.totalDebit ?? selectedJournal.total ?? 0).toFixed(2),
-          Number(selectedJournal.totalCredit ?? selectedJournal.total ?? 0).toFixed(2),
+          Number(
+            selectedJournal.totalDebit ?? selectedJournal.total ?? 0,
+          ).toFixed(2),
+          Number(
+            selectedJournal.totalCredit ?? selectedJournal.total ?? 0,
+          ).toFixed(2),
         ],
       ],
       headStyles: { fillColor: [31, 41, 55] },
-      footStyles: { fillColor: [243, 244, 246], textColor: [17, 24, 39], fontStyle: "bold" },
+      footStyles: {
+        fillColor: [243, 244, 246],
+        textColor: [17, 24, 39],
+        fontStyle: "bold",
+      },
       columnStyles: {
         3: { halign: "right" },
         4: { halign: "right" },
@@ -383,7 +433,9 @@ const ManualJournalsPage = () => {
       styles: { fontSize: 9.5, cellPadding: 6 },
     });
 
-    doc.save(`Journal-${selectedJournal.journalNumber || selectedJournal.id}.pdf`);
+    doc.save(
+      `Journal-${selectedJournal.journalNumber || selectedJournal.id}.pdf`,
+    );
   };
 
   const hasActiveFilters =
@@ -394,32 +446,50 @@ const ManualJournalsPage = () => {
     filters.date_to !== "" ||
     filters.search !== "";
 
-  const totalJournals = Number(summary?.total_journals ?? summary?.total ?? journals.length);
+  const totalJournals = Number(
+    summary?.total_journals ?? summary?.total ?? journals.length,
+  );
   const publishedCount = Number(
     summary?.published_count ??
       summary?.published ??
-      journals.filter((j) => j.status === "Published").length
+      journals.filter((j) => j.status === "Published").length,
   );
   const draftCount = Number(
     summary?.draft_count ??
       summary?.drafts ??
-      journals.filter((j) => j.status === "Draft").length
+      journals.filter((j) => j.status === "Draft").length,
   );
   const totalAmount = Number(
-    summary?.total_amount ?? journals.reduce((s, j) => s + (Number(j.total) || 0), 0)
+    summary?.total_amount ??
+      journals.reduce((s, j) => s + (Number(j.total) || 0), 0),
   );
 
   return (
     <div className="w-full overflow-x-hidden">
       {/* ---- Stats Cards ---- */}
       <div className="stats-grid grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4 mb-6">
-        <MiniStat label="Total Journals" value={totalJournals} icon="fas fa-book" color="green" />
-        <MiniStat label="Published" value={publishedCount} icon="fas fa-circle-check" color="blue" />
-        <MiniStat label="Drafts" value={draftCount} icon="fas fa-file-lines" color="violet" />
+        <MiniStat
+          label="Total Journals"
+          value={totalJournals}
+          icon="fas fa-book"
+          color="green"
+        />
+        <MiniStat
+          label="Published"
+          value={publishedCount}
+          icon="fas fa-circle-check"
+          color="blue"
+        />
+        <MiniStat
+          label="Drafts"
+          value={draftCount}
+          icon="fas fa-file-lines"
+          color="violet"
+        />
         <MiniStat
           label="Total Amount"
-          value={`₹${totalAmount.toFixed(2)}`}
-          icon="fas fa-indian-rupee-sign"
+          value={format(totalAmount, defaultCurrency)}
+          icon="fas fa-coins"
           color="amber"
           isMoney
         />
@@ -441,7 +511,9 @@ const ManualJournalsPage = () => {
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => navigate("/admin/accounts/accountant/manual-journals/new")}
+            onClick={() =>
+              navigate("/admin/accounts/accountant/manual-journals/new")
+            }
             className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs md:text-sm font-semibold text-white bg-green-500 hover:bg-green-600 rounded-full shadow-md hover:shadow-lg transition-all"
           >
             <Plus size={14} /> New Journal
@@ -452,7 +524,11 @@ const ManualJournalsPage = () => {
       {error && (
         <div className="mb-4 flex items-center gap-2 px-4 py-3 rounded-xl bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 text-xs md:text-sm text-red-700 dark:text-red-300">
           <AlertCircle size={15} className="shrink-0" />
-          <span>{typeof error === "string" ? error : "Unable to load manual journals."}</span>
+          <span>
+            {typeof error === "string"
+              ? error
+              : "Unable to load manual journals."}
+          </span>
         </div>
       )}
 
@@ -467,12 +543,15 @@ const ManualJournalsPage = () => {
               Start making journal entries
             </h2>
             <p className="text-sm text-gray-500 mt-1.5 mb-6">
-              Transfer and adjust money between accounts with double-entry journals.
+              Transfer and adjust money between accounts with double-entry
+              journals.
             </p>
             <div className="flex flex-wrap items-center justify-center gap-2">
               <button
                 type="button"
-                onClick={() => navigate("/admin/accounts/accountant/manual-journals/new")}
+                onClick={() =>
+                  navigate("/admin/accounts/accountant/manual-journals/new")
+                }
                 className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-green-500 hover:bg-green-600 rounded-full shadow-md hover:shadow-lg transition-all"
               >
                 <Plus size={14} /> Create journal
@@ -490,7 +569,10 @@ const ManualJournalsPage = () => {
                 key={b}
                 className="flex items-start gap-2 text-xs md:text-[12.5px] text-gray-600 dark:text-gray-300"
               >
-                <CheckCircle2 size={14} className="text-green-500 mt-0.5 shrink-0" />
+                <CheckCircle2
+                  size={14}
+                  className="text-green-500 mt-0.5 shrink-0"
+                />
                 <span>{b}</span>
               </div>
             ))}
@@ -529,11 +611,16 @@ const ManualJournalsPage = () => {
             )}
 
             <div className="relative ml-auto w-full sm:w-64">
-              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+              <Search
+                size={14}
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
+              />
               <input
                 type="text"
                 value={filters.search}
-                onChange={(e) => setFilters((prev) => ({ ...prev, search: e.target.value }))}
+                onChange={(e) =>
+                  setFilters((prev) => ({ ...prev, search: e.target.value }))
+                }
                 placeholder="Search journals…"
                 className="w-full pl-9 pr-3 py-1.5 text-xs md:text-sm bg-gray-50 dark:bg-gray-700/50 border border-gray-200 dark:border-gray-700 rounded-full text-gray-700 dark:text-gray-200 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-green-500/30 focus:border-green-400 transition"
               />
@@ -543,10 +630,14 @@ const ManualJournalsPage = () => {
           {showFilters && (
             <div className="px-4 sm:px-5 py-3 bg-gray-50/70 dark:bg-gray-800/60 border-b border-gray-200 dark:border-gray-700 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
               <div>
-                <label className="block text-[11px] font-medium text-gray-500 mb-1">Status</label>
+                <label className="block text-[11px] font-medium text-gray-500 mb-1">
+                  Status
+                </label>
                 <SearchableSelect
                   value={filters.status}
-                  onChange={(val) => setFilters((p) => ({ ...p, status: val || "all" }))}
+                  onChange={(val) =>
+                    setFilters((p) => ({ ...p, status: val || "all" }))
+                  }
                   clearable={false}
                   options={[
                     { value: "all", label: "All Statuses" },
@@ -562,7 +653,10 @@ const ManualJournalsPage = () => {
                 <SearchableSelect
                   value={filters.reporting_method}
                   onChange={(val) =>
-                    setFilters((p) => ({ ...p, reporting_method: val || "all" }))
+                    setFilters((p) => ({
+                      ...p,
+                      reporting_method: val || "all",
+                    }))
                   }
                   clearable={false}
                   options={[
@@ -574,10 +668,14 @@ const ManualJournalsPage = () => {
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-medium text-gray-500 mb-1">Period</label>
+                <label className="block text-[11px] font-medium text-gray-500 mb-1">
+                  Period
+                </label>
                 <SearchableSelect
                   value={filters.period}
-                  onChange={(val) => setFilters((p) => ({ ...p, period: val || "all" }))}
+                  onChange={(val) =>
+                    setFilters((p) => ({ ...p, period: val || "all" }))
+                  }
                   clearable={false}
                   options={[
                     { value: "all", label: "All Time" },
@@ -590,18 +688,26 @@ const ManualJournalsPage = () => {
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-medium text-gray-500 mb-1">From Date</label>
+                <label className="block text-[11px] font-medium text-gray-500 mb-1">
+                  From Date
+                </label>
                 <DateInput
                   value={filters.date_from}
-                  onChange={(val) => setFilters((p) => ({ ...p, date_from: val }))}
+                  onChange={(val) =>
+                    setFilters((p) => ({ ...p, date_from: val }))
+                  }
                   className="!py-1.5 !px-2.5 !text-xs !rounded-lg"
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-medium text-gray-500 mb-1">To Date</label>
+                <label className="block text-[11px] font-medium text-gray-500 mb-1">
+                  To Date
+                </label>
                 <DateInput
                   value={filters.date_to}
-                  onChange={(val) => setFilters((p) => ({ ...p, date_to: val }))}
+                  onChange={(val) =>
+                    setFilters((p) => ({ ...p, date_to: val }))
+                  }
                   className="!py-1.5 !px-2.5 !text-xs !rounded-lg"
                 />
               </div>
@@ -639,15 +745,22 @@ const ManualJournalsPage = () => {
                 <tbody>
                   {loading ? (
                     <tr>
-                      <td colSpan={7} className="px-4 py-12 text-center text-xs text-gray-500">
+                      <td
+                        colSpan={7}
+                        className="px-4 py-12 text-center text-xs text-gray-500"
+                      >
                         <span className="inline-flex items-center gap-2">
-                          <Loader2 size={15} className="animate-spin" /> Loading journals…
+                          <Loader2 size={15} className="animate-spin" /> Loading
+                          journals…
                         </span>
                       </td>
                     </tr>
                   ) : journals.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="px-4 py-12 text-center text-xs text-gray-500">
+                      <td
+                        colSpan={7}
+                        className="px-4 py-12 text-center text-xs text-gray-500"
+                      >
                         No journals match the current filters.
                       </td>
                     </tr>
@@ -680,7 +793,10 @@ const ManualJournalsPage = () => {
                           {journal.notes || "—"}
                         </td>
                         <td className="px-3 md:px-4 py-2 md:py-3 text-right text-xs md:text-sm font-semibold text-gray-800 dark:text-gray-100 tabular-nums">
-                          ₹{Number(journal.total).toFixed(2)}
+                          {format(
+                            Number(journal.total),
+                            journal.currency || defaultCurrency,
+                          )}
                         </td>
                         <td className="px-3 md:px-4 py-2 md:py-3">
                           <StatusPill status={journal.status} />
@@ -701,7 +817,7 @@ const ManualJournalsPage = () => {
                               label="Edit"
                               onClick={() =>
                                 navigate(
-                                  `/admin/accounts/accountant/manual-journals/edit/${journal.id}`
+                                  `/admin/accounts/accountant/manual-journals/edit/${journal.id}`,
                                 )
                               }
                             />
@@ -761,14 +877,17 @@ const ManualJournalsPage = () => {
                 <GhostBtn
                   onClick={() =>
                     navigate(
-                      `/admin/accounts/accountant/manual-journals/edit/${selectedJournal.id}`
+                      `/admin/accounts/accountant/manual-journals/edit/${selectedJournal.id}`,
                     )
                   }
                 >
                   <Edit2 size={13} /> Edit
                 </GhostBtn>
 
-                <GhostBtn disabled={actionLoading} onClick={handlePublishToggle}>
+                <GhostBtn
+                  disabled={actionLoading}
+                  onClick={handlePublishToggle}
+                >
                   {selectedJournal.status === "Published" ? (
                     <>
                       <Archive size={13} /> Unpublish
@@ -868,7 +987,8 @@ const ManualJournalsPage = () => {
               {loadingDetail ? (
                 <Card className="py-16">
                   <div className="flex items-center justify-center gap-2 text-xs text-gray-500">
-                    <Loader2 size={16} className="animate-spin" /> Loading journal details…
+                    <Loader2 size={16} className="animate-spin" /> Loading
+                    journal details…
                   </div>
                 </Card>
               ) : activeTab === "Overview" ? (
@@ -903,14 +1023,26 @@ const ManualJournalsPage = () => {
                       <div className="px-5 py-5">
                         <SectionLabel>Details</SectionLabel>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4 mb-6">
-                          <DetailRow label="Journal #" value={selectedJournal.journalNumber} />
-                          <DetailRow label="Reference #" value={selectedJournal.referenceNumber} />
-                          <DetailRow label="Journal date" value={selectedJournal.date} />
+                          <DetailRow
+                            label="Journal #"
+                            value={selectedJournal.journalNumber}
+                          />
+                          <DetailRow
+                            label="Reference #"
+                            value={selectedJournal.referenceNumber}
+                          />
+                          <DetailRow
+                            label="Journal date"
+                            value={selectedJournal.date}
+                          />
                           <DetailRow
                             label="Reverse date"
                             value={selectedJournal.reverseDate || "—"}
                           />
-                          <DetailRow label="Currency" value={selectedJournal.currency || "INR"} />
+                          <DetailRow
+                            label="Currency"
+                            value={selectedJournal.currency || defaultCurrency}
+                          />
                           <DetailRow
                             label="Reporting method"
                             value={selectedJournal.reportingMethod}
@@ -923,17 +1055,24 @@ const ManualJournalsPage = () => {
                               <button
                                 type="button"
                                 onClick={() =>
-                                  dispatch(fetchJournalById(selectedJournal.reverseJournal.id))
+                                  dispatch(
+                                    fetchJournalById(
+                                      selectedJournal.reverseJournal.id,
+                                    ),
+                                  )
                                 }
                                 className="inline-flex items-center gap-1.5 text-xs font-semibold text-green-600 dark:text-green-400 hover:underline"
                               >
-                                #{selectedJournal.reverseJournal.journalNumber} (
-                                {selectedJournal.reverseJournal.date})
+                                #{selectedJournal.reverseJournal.journalNumber}{" "}
+                                ({selectedJournal.reverseJournal.date})
                               </button>
                             </div>
                           )}
                           <div className="sm:col-span-2">
-                            <DetailRow label="Notes" value={selectedJournal.notes} />
+                            <DetailRow
+                              label="Notes"
+                              value={selectedJournal.notes}
+                            />
                           </div>
                         </div>
 
@@ -957,32 +1096,38 @@ const ManualJournalsPage = () => {
                               </tr>
                             </thead>
                             <tbody>
-                              {(selectedJournal.lines || []).map((line, idx) => (
-                                <tr
-                                  key={line.id || idx}
-                                  className="border-b border-gray-200 dark:border-gray-700"
-                                >
-                                  <td className="px-2 py-3">
-                                    <p className="text-gray-800 dark:text-gray-100 font-semibold">
-                                      {line.account || "—"}
-                                    </p>
-                                    {line.description && (
-                                      <p className="text-[11px] text-gray-500 mt-0.5">
-                                        {line.description}
+                              {(selectedJournal.lines || []).map(
+                                (line, idx) => (
+                                  <tr
+                                    key={line.id || idx}
+                                    className="border-b border-gray-200 dark:border-gray-700"
+                                  >
+                                    <td className="px-2 py-3">
+                                      <p className="text-gray-800 dark:text-gray-100 font-semibold">
+                                        {line.account || "—"}
                                       </p>
-                                    )}
-                                  </td>
-                                  <td className="px-2 py-3 text-gray-600 dark:text-gray-300">
-                                    {line.contact || "—"}
-                                  </td>
-                                  <td className="px-2 py-3 text-right text-gray-600 dark:text-gray-300 tabular-nums">
-                                    {line.debit ? Number(line.debit).toFixed(2) : ""}
-                                  </td>
-                                  <td className="px-2 py-3 text-right text-gray-600 dark:text-gray-300 tabular-nums">
-                                    {line.credit ? Number(line.credit).toFixed(2) : ""}
-                                  </td>
-                                </tr>
-                              ))}
+                                      {line.description && (
+                                        <p className="text-[11px] text-gray-500 mt-0.5">
+                                          {line.description}
+                                        </p>
+                                      )}
+                                    </td>
+                                    <td className="px-2 py-3 text-gray-600 dark:text-gray-300">
+                                      {line.contact || "—"}
+                                    </td>
+                                    <td className="px-2 py-3 text-right text-gray-600 dark:text-gray-300 tabular-nums">
+                                      {line.debit
+                                        ? Number(line.debit).toFixed(2)
+                                        : ""}
+                                    </td>
+                                    <td className="px-2 py-3 text-right text-gray-600 dark:text-gray-300 tabular-nums">
+                                      {line.credit
+                                        ? Number(line.credit).toFixed(2)
+                                        : ""}
+                                    </td>
+                                  </tr>
+                                ),
+                              )}
                             </tbody>
                           </table>
                         </div>
@@ -993,10 +1138,16 @@ const ManualJournalsPage = () => {
                               <span className="text-gray-500">Subtotal</span>
                               <div className="flex gap-10">
                                 <span className="font-medium text-gray-800 dark:text-gray-100 w-20 text-right tabular-nums">
-                                  {Number(selectedJournal.totalDebit ?? selectedJournal.total).toFixed(2)}
+                                  {Number(
+                                    selectedJournal.totalDebit ??
+                                      selectedJournal.total,
+                                  ).toFixed(2)}
                                 </span>
                                 <span className="font-medium text-gray-800 dark:text-gray-100 w-20 text-right tabular-nums">
-                                  {Number(selectedJournal.totalCredit ?? selectedJournal.total).toFixed(2)}
+                                  {Number(
+                                    selectedJournal.totalCredit ??
+                                      selectedJournal.total,
+                                  ).toFixed(2)}
                                 </span>
                               </div>
                             </div>
@@ -1006,10 +1157,16 @@ const ManualJournalsPage = () => {
                               </span>
                               <div className="flex gap-10">
                                 <span className="font-semibold text-gray-900 dark:text-gray-100 w-20 text-right tabular-nums">
-                                  {Number(selectedJournal.totalDebit ?? selectedJournal.total).toFixed(2)}
+                                  {Number(
+                                    selectedJournal.totalDebit ??
+                                      selectedJournal.total,
+                                  ).toFixed(2)}
                                 </span>
                                 <span className="font-semibold text-gray-900 dark:text-gray-100 w-20 text-right tabular-nums">
-                                  {Number(selectedJournal.totalCredit ?? selectedJournal.total).toFixed(2)}
+                                  {Number(
+                                    selectedJournal.totalCredit ??
+                                      selectedJournal.total,
+                                  ).toFixed(2)}
                                 </span>
                               </div>
                             </div>
@@ -1048,19 +1205,28 @@ const ManualJournalsPage = () => {
                             </div>
                             <div className="space-y-1.5 text-right">
                               <p className="text-gray-600 dark:text-gray-400">
-                                <span className="inline-block w-24 text-left">Date:</span>
+                                <span className="inline-block w-24 text-left">
+                                  Date:
+                                </span>
                                 <span className="font-medium text-gray-900 dark:text-gray-100">
                                   {selectedJournal.date}
                                 </span>
                               </p>
                               <p className="text-gray-600 dark:text-gray-400">
-                                <span className="inline-block w-24 text-left">Amount:</span>
+                                <span className="inline-block w-24 text-left">
+                                  Amount:
+                                </span>
                                 <span className="font-medium text-gray-900 dark:text-gray-100">
-                                  ₹{Number(selectedJournal.total).toFixed(2)}
+                                  {format(
+                                    Number(selectedJournal.total),
+                                    selectedJournal.currency || defaultCurrency,
+                                  )}
                                 </span>
                               </p>
                               <p className="text-gray-600 dark:text-gray-400">
-                                <span className="inline-block w-24 text-left">Reference:</span>
+                                <span className="inline-block w-24 text-left">
+                                  Reference:
+                                </span>
                                 <span className="font-medium text-gray-900 dark:text-gray-100">
                                   {selectedJournal.referenceNumber || "—"}
                                 </span>
@@ -1072,36 +1238,50 @@ const ManualJournalsPage = () => {
                             <table className="w-full text-left text-[12px] border-collapse">
                               <thead>
                                 <tr className="bg-gray-800 dark:bg-gray-700 text-white">
-                                  <th className="px-3 py-2 font-medium">Account</th>
-                                  <th className="px-3 py-2 font-medium">Contact</th>
-                                  <th className="px-3 py-2 font-medium text-right">Debits</th>
-                                  <th className="px-3 py-2 font-medium text-right">Credits</th>
+                                  <th className="px-3 py-2 font-medium">
+                                    Account
+                                  </th>
+                                  <th className="px-3 py-2 font-medium">
+                                    Contact
+                                  </th>
+                                  <th className="px-3 py-2 font-medium text-right">
+                                    Debits
+                                  </th>
+                                  <th className="px-3 py-2 font-medium text-right">
+                                    Credits
+                                  </th>
                                 </tr>
                               </thead>
                               <tbody className="divide-y divide-gray-200 dark:divide-gray-700">
-                                {(selectedJournal.lines || []).map((line, idx) => (
-                                  <tr key={line.id || idx}>
-                                    <td className="px-3 py-2.5">
-                                      <p className="text-gray-900 dark:text-gray-100 font-medium">
-                                        {line.account}
-                                      </p>
-                                      {line.description && (
-                                        <p className="text-[10.5px] text-gray-500">
-                                          {line.description}
+                                {(selectedJournal.lines || []).map(
+                                  (line, idx) => (
+                                    <tr key={line.id || idx}>
+                                      <td className="px-3 py-2.5">
+                                        <p className="text-gray-900 dark:text-gray-100 font-medium">
+                                          {line.account}
                                         </p>
-                                      )}
-                                    </td>
-                                    <td className="px-3 py-2.5 text-gray-700 dark:text-gray-200">
-                                      {line.contact || "—"}
-                                    </td>
-                                    <td className="px-3 py-2.5 text-right text-gray-700 dark:text-gray-200 tabular-nums">
-                                      {line.debit ? Number(line.debit).toFixed(2) : ""}
-                                    </td>
-                                    <td className="px-3 py-2.5 text-right text-gray-700 dark:text-gray-200 tabular-nums">
-                                      {line.credit ? Number(line.credit).toFixed(2) : ""}
-                                    </td>
-                                  </tr>
-                                ))}
+                                        {line.description && (
+                                          <p className="text-[10.5px] text-gray-500">
+                                            {line.description}
+                                          </p>
+                                        )}
+                                      </td>
+                                      <td className="px-3 py-2.5 text-gray-700 dark:text-gray-200">
+                                        {line.contact || "—"}
+                                      </td>
+                                      <td className="px-3 py-2.5 text-right text-gray-700 dark:text-gray-200 tabular-nums">
+                                        {line.debit
+                                          ? Number(line.debit).toFixed(2)
+                                          : ""}
+                                      </td>
+                                      <td className="px-3 py-2.5 text-right text-gray-700 dark:text-gray-200 tabular-nums">
+                                        {line.credit
+                                          ? Number(line.credit).toFixed(2)
+                                          : ""}
+                                      </td>
+                                    </tr>
+                                  ),
+                                )}
                               </tbody>
                             </table>
                           </div>
@@ -1109,13 +1289,23 @@ const ManualJournalsPage = () => {
                           <div className="flex justify-end mb-4">
                             <div className="w-1/2 space-y-1.5 text-[12px]">
                               <div className="flex justify-between bg-gray-100 dark:bg-gray-700 py-2 px-3 rounded-md font-semibold">
-                                <span className="text-gray-900 dark:text-gray-100">Total</span>
+                                <span className="text-gray-900 dark:text-gray-100">
+                                  Total
+                                </span>
                                 <div className="flex gap-8">
                                   <span className="text-gray-900 dark:text-gray-100 w-16 text-right tabular-nums">
-                                    ₹{Number(selectedJournal.total).toFixed(2)}
+                                    {format(
+                                      Number(selectedJournal.total),
+                                      selectedJournal.currency ||
+                                        defaultCurrency,
+                                    )}
                                   </span>
                                   <span className="text-gray-900 dark:text-gray-100 w-16 text-right tabular-nums">
-                                    ₹{Number(selectedJournal.total).toFixed(2)}
+                                    {format(
+                                      Number(selectedJournal.total),
+                                      selectedJournal.currency ||
+                                        defaultCurrency,
+                                    )}
                                   </span>
                                 </div>
                               </div>
@@ -1132,7 +1322,8 @@ const ManualJournalsPage = () => {
                       <div className="flex items-center gap-2">
                         <Paperclip size={14} className="text-gray-400" />
                         <h3 className="text-xs font-semibold text-gray-700 dark:text-gray-200">
-                          Attachments ({selectedJournal.attachments?.length || 0}/5)
+                          Attachments (
+                          {selectedJournal.attachments?.length || 0}/5)
                         </h3>
                       </div>
                       <input
@@ -1145,7 +1336,8 @@ const ManualJournalsPage = () => {
                       <button
                         type="button"
                         disabled={
-                          uploadingAttachments || (selectedJournal.attachments?.length || 0) >= 5
+                          uploadingAttachments ||
+                          (selectedJournal.attachments?.length || 0) >= 5
                         }
                         onClick={() => fileInputRef.current?.click()}
                         className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium text-gray-700 dark:text-gray-200 bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 rounded-full transition-colors disabled:opacity-50"
@@ -1187,7 +1379,7 @@ const ManualJournalsPage = () => {
                                       id: selectedJournal.id,
                                       attachmentId: att.id,
                                       fileName: att.name,
-                                    })
+                                    }),
                                   )
                                 }
                               />
@@ -1202,7 +1394,9 @@ const ManualJournalsPage = () => {
                         ))}
                       </ul>
                     ) : (
-                      <p className="text-xs text-gray-500">No supporting files attached.</p>
+                      <p className="text-xs text-gray-500">
+                        No supporting files attached.
+                      </p>
                     )}
                   </Card>
                 </>
@@ -1213,7 +1407,8 @@ const ManualJournalsPage = () => {
                   {loadingLogs ? (
                     <div className="py-10 text-center text-xs text-gray-500">
                       <span className="inline-flex items-center gap-2">
-                        <Loader2 size={15} className="animate-spin" /> Loading activity logs…
+                        <Loader2 size={15} className="animate-spin" /> Loading
+                        activity logs…
                       </span>
                     </div>
                   ) : activityLogs.length === 0 ? (
@@ -1241,7 +1436,9 @@ const ManualJournalsPage = () => {
                             )}
                             <p className="text-[11px] text-gray-400 mt-1">
                               {log.user}
-                              {log.createdAt ? ` • ${new Date(log.createdAt).toLocaleString()}` : ""}
+                              {log.createdAt
+                                ? ` • ${new Date(log.createdAt).toLocaleString()}`
+                                : ""}
                             </p>
                           </div>
                         </div>
@@ -1312,7 +1509,9 @@ const MiniStat = ({ label, value, icon, color, isMoney }) => {
   return (
     <div className="bg-white dark:bg-gray-800 rounded-xl p-3 md:p-4 border border-gray-200 dark:border-gray-700 transition-all hover:-translate-y-0.5 hover:shadow-soft">
       <div className="flex justify-between items-start mb-1 md:mb-2">
-        <div className={`w-8 h-8 md:w-10 md:h-10 ${bg} rounded-xl flex items-center justify-center`}>
+        <div
+          className={`w-8 h-8 md:w-10 md:h-10 ${bg} rounded-xl flex items-center justify-center`}
+        >
           <i className={`${icon} ${fg} text-sm md:text-lg`}></i>
         </div>
       </div>
