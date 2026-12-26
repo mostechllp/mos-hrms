@@ -108,7 +108,7 @@ const ICON_MAP = {
   sales: "fas fa-arrow-trend-up", purchases: "fas fa-arrow-trend-down",
   money: "fas fa-wallet", operations: "fas fa-layer-group",
   accountant: "fas fa-sliders", "accounts-reports": "fas fa-chart-line",
-  "accounts-settings": "fas fa-sliders", items: "fas fa-cubes",
+  "accounts-settings": "fas fa-sliders", items: "fas fa-cubes", "items-parent": "fas fa-cubes",
     "acc-coa": "fas fa-sitemap",
   "acc-journals": "fas fa-book",
   "acc-currency": "fas fa-money-bill",
@@ -169,7 +169,7 @@ const PARENT_MENU_CONFIG = {
     order: 25,
     children: [
       link("accounts-dashboard", "Dashboard", "accounts/dashboard"),
-      folder("sales", "Revenue", [
+      folder("sales", "Sales", [
         link("sales-customers", "Customers", "accounts/sales/customers"),
         link("sales-quotes", "Quotes", "accounts/sales/quotes"),
         link("sales-orders", "Sales Orders", "accounts/sales/orders"),
@@ -179,7 +179,7 @@ const PARENT_MENU_CONFIG = {
         link("sales-payments", "Payments Received", "accounts/sales/payments"),
         link("sales-credits", "Credit Notes", "accounts/sales/credit-notes"),
       ]),
-      folder("purchases", "Spend", [
+      folder("purchases", "Purchases", [
         link("purchases-vendors", "Vendors", "accounts/purchases/vendors"),
         link("purchases-orders", "Purchase Orders", "accounts/purchases/purchase-orders"),
         link("purchases-bills", "Bills", "accounts/purchases/bills"),
@@ -189,18 +189,16 @@ const PARENT_MENU_CONFIG = {
         link("purchases-payments", "Payments Made", "accounts/purchases/payments-made"),
         link("purchases-credits", "Vendor Credits", "accounts/purchases/vendor-credits"),
       ]),
-      folder("money", "Money", [link("banking", "Bank Accounts", "accounts/banking")]),
-      folder("items-parent", "Items", [
-        link("items", "Items", "accounts/items"),
-        link("account-documents", "Documents", "accounts/documents"),
-      ]),
-      folder("operations", "Operations", [
-        folder("time-tracking", "Time & Billables", [
+      folder("time-tracking", "Time Tracking", [
           link("time-projects", "Projects", "accounts/time-tracking/projects"),
           link("time-timesheet", "Timesheets", "accounts/time-tracking/timesheet"),
         ]),
+      link("banking", "Banking", "accounts/banking"),
+      folder("items-parent", "Items", [
+        link("items", "Items", "accounts/items"),
+        
       ]),
-      folder("accountant", "Controls", [
+      folder("accountant", "Accountant", [
         link("acc-coa", "Chart of Accounts", "accounts/accountant/chart-of-accounts"),
         link("acc-journals", "Manual Journals", "accounts/accountant/manual-journals"),
         link("acc-currency", "Currency Adjustments", "accounts/accountant/currency-adjustments"),
@@ -209,6 +207,7 @@ const PARENT_MENU_CONFIG = {
         link("acc-bulk", "Bulk Update", "accounts/accountant/bulk-update"),
       ]),
       link("accounts-reports", "Reports", "accounts/reports"),
+      link("account-documents", "Documents", "accounts/documents"),
       link("accounts-settings", "Menu Settings", "accounts/settings"),
     ],
   },

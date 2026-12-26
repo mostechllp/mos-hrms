@@ -23,6 +23,41 @@ import {
   resetFilters,
 } from "../../store/slices/customerSlice";
 
+// ---------- primitives (mirror Leads / Accounts Customers) ----------
+const Card = ({ children, className = "" }) => (
+  <div
+    className={`bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 shadow-soft ${className}`}
+  >
+    {children}
+  </div>
+);
+
+const IconAction = ({ icon: Icon, label, onClick, tone = "default", disabled }) => {
+  const tones = {
+    default:
+      "text-gray-400 hover:text-gray-900 hover:bg-gray-100 dark:hover:text-gray-100 dark:hover:bg-gray-700",
+    danger:
+      "text-red-500 hover:text-red-700 hover:bg-red-50 dark:text-red-400 dark:hover:text-red-300 dark:hover:bg-red-900/30",
+    primary:
+      "text-blue-500 hover:text-blue-700 hover:bg-blue-50 dark:text-blue-400 dark:hover:text-blue-300 dark:hover:bg-blue-900/30",
+    warning:
+      "text-orange-500 hover:text-orange-700 hover:bg-orange-50 dark:text-orange-400 dark:hover:text-orange-300 dark:hover:bg-orange-900/30",
+    success:
+      "text-green-500 hover:text-green-700 hover:bg-green-50 dark:text-green-400 dark:hover:text-green-300 dark:hover:bg-green-900/30",
+  };
+  return (
+    <button
+      onClick={onClick}
+      disabled={disabled}
+      title={label}
+      aria-label={label}
+      className={`p-2 rounded-full transition-all duration-200 ${tones[tone]} disabled:opacity-30 disabled:cursor-not-allowed`}
+    >
+      <Icon size={15} />
+    </button>
+  );
+};
+
 // ---------- helpers ----------
 const formatDate = (d) => {
   if (!d) return "—";
@@ -196,263 +231,323 @@ const Customers = () => {
   );
 
   return (
-    <div className="w-full overflow-x-hidden space-y-6">
-      {/* Header */}
-      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
+    <div className="w-full overflow-x-hidden px-2 md:px-4">
+      {/* ---- Stats ---- */}
+      <div className="stats-grid grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 md:gap-4 mb-6">
+        <MiniStat label="Total" value={summary.total} icon={Users} color="blue" />
+        <MiniStat label="Active" value={summary.active} icon={UserCheck} color="green" />
+        <MiniStat label="Inactive" value={summary.inactive} icon={UserX} color="gray" />
+        <MiniStat label="New This Month" value={summary.newThisMonth} icon={UserPlus2} color="indigo" />
+        <MiniStat label="With Open Deals" value={summary.withOpenOpps} icon={BriefcaseIcon} color="purple" />
+        <MiniStat label="Needs Follow-up" value={summary.needsFollowUp} icon={Clock} color="amber" />
+      </div>
+
+      {/* ---- Header ---- */}
+      <div className="flex flex-wrap justify-between items-center mb-4 md:mb-6 gap-3">
         <div>
-          <h1 className="text-2xl md:text-3xl font-bold text-gray-900 dark:text-white tracking-tight">
+          <h2 className="text-lg md:text-2xl font-bold gradient-heading bg-clip-text text-transparent">
             Customers
-          </h1>
-          <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
-            Manage your customer relationships and records
+          </h2>
+          <p className="text-xs md:text-[13px] text-gray-500 mt-0.5">
+            {totalCount === 0
+              ? "No customers yet"
+              : `${totalCount} ${totalCount === 1 ? "customer" : "customers"} in your directory`}
           </p>
         </div>
-
-        <div className="flex flex-wrap gap-2 w-full lg:w-auto">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={() => setExportOpen(true)}
-            className="px-4 py-2 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-full text-sm font-semibold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors flex items-center gap-2"
+            className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs md:text-sm font-medium text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-full hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors"
           >
-            <Download size={15} /> Export
+            <Download size={14} /> Export
           </button>
           <button
             onClick={() => navigate("/admin/crm/customers/new")}
-            className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-full text-sm font-semibold transition-colors flex items-center gap-2 shadow-sm"
+            className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs md:text-sm font-semibold text-white bg-green-500 hover:bg-green-600 rounded-full shadow-md hover:shadow-lg transition-all"
           >
-            <Plus size={16} /> Add Customer
+            <Plus size={14} /> Add Customer
           </button>
         </div>
       </div>
 
-      {/* Summary cards */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
-        <SummaryCard label="Total" value={summary.total} icon={Users} color="blue" />
-        <SummaryCard label="Active" value={summary.active} icon={UserCheck} color="green" />
-        <SummaryCard label="Inactive" value={summary.inactive} icon={UserX} color="gray" />
-        <SummaryCard label="New This Month" value={summary.newThisMonth} icon={UserPlus2} color="indigo" />
-        <SummaryCard label="With Open Deals" value={summary.withOpenOpps} icon={BriefcaseIcon} color="purple" />
-        <SummaryCard label="Needs Follow-up" value={summary.needsFollowUp} icon={Clock} color="amber" />
-      </div>
-
-      {/* Search + Filters + View toggle */}
-      <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center">
-        <div className="relative flex-1">
-          <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-          <input
-            type="text"
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="Search by company, contact, email, phone, or ID..."
-            className="w-full pl-9 pr-4 py-2 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-full text-sm focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
-          />
-        </div>
-
-        <button
-          onClick={() => setFiltersOpen((v) => !v)}
-          className={`px-4 py-2 rounded-full text-sm font-semibold border transition-colors flex items-center gap-2 ${
-            activeFilterCount > 0
-              ? "bg-blue-50 dark:bg-blue-900/20 border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-400"
-              : "bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700"
-          }`}
-        >
-          <Filter size={15} />
-          Filters
-          {activeFilterCount > 0 && (
-            <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-blue-600 text-white text-[10px] font-bold">
-              {activeFilterCount}
-            </span>
-          )}
-        </button>
-
-        <div className="flex rounded-full border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 overflow-hidden">
-          <button
-            onClick={() => setView("table")}
-            className={`px-3 py-2 text-sm flex items-center gap-1.5 transition-colors ${
-              view === "table"
-                ? "bg-blue-600 text-white"
-                : "text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700"
-            }`}
-            title="Table view"
-          >
-            <List size={15} />
-          </button>
-          <button
-            onClick={() => setView("grid")}
-            className={`px-3 py-2 text-sm flex items-center gap-1.5 transition-colors ${
-              view === "grid"
-                ? "bg-blue-600 text-white"
-                : "text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700"
-            }`}
-            title="Grid view"
-          >
-            <LayoutGrid size={15} />
-          </button>
-        </div>
-      </div>
-
-      {filtersOpen && (
-        <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-4">
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            <FilterSelect
-              label="Status"
-              value={filters.customer_status}
-              onChange={(v) => updateFilter("customer_status", v)}
-              options={options.customer_statuses || []}
+      {/* ---- Table / Grid card ---- */}
+      <Card className="overflow-hidden">
+        {/* Toolbar */}
+        <div className="flex flex-wrap items-center gap-3 px-4 sm:px-5 py-3 border-b border-gray-200 dark:border-gray-700">
+          <div className="relative flex-1 min-w-[200px]">
+            <Search
+              size={14}
+              className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
             />
-            <FilterSelect
-              label="Type"
-              value={filters.customer_type}
-              onChange={(v) => updateFilter("customer_type", v)}
-              options={options.customer_types || []}
-            />
-            <FilterSelect
-              label="Category"
-              value={filters.customer_category}
-              onChange={(v) => updateFilter("customer_category", v)}
-              options={options.customer_categories || []}
-            />
-            <FilterSelect
-              label="Industry"
-              value={filters.industry}
-              onChange={(v) => updateFilter("industry", v)}
-              options={options.industries || []}
+            <input
+              type="text"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              placeholder="Search by company, contact, email, phone, or ID…"
+              className="w-full pl-9 pr-3 py-1.5 text-xs md:text-sm bg-gray-50 dark:bg-gray-700/50 border border-gray-200 dark:border-gray-700 rounded-full text-gray-700 dark:text-gray-200 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-green-500/30 focus:border-green-400 transition"
             />
           </div>
+
+          <div className="h-5 w-px bg-gray-200 dark:bg-gray-700 hidden sm:block" />
+
+          <button
+            onClick={() => setFiltersOpen((v) => !v)}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs md:text-sm font-medium rounded-full transition-colors ${
+              activeFilterCount > 0
+                ? "bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-400"
+                : "text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700/50"
+            }`}
+          >
+            <Filter size={14} />
+            Filters
+            {activeFilterCount > 0 && (
+              <span className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-blue-600 text-white text-[10px] font-bold">
+                {activeFilterCount}
+              </span>
+            )}
+          </button>
+
+          <div className="inline-flex items-center rounded-full border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 overflow-hidden">
+            <button
+              onClick={() => setView("table")}
+              className={`px-2.5 py-1.5 text-xs md:text-sm flex items-center gap-1.5 transition-colors ${
+                view === "table"
+                  ? "bg-green-500 text-white"
+                  : "text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700"
+              }`}
+              title="Table view"
+            >
+              <List size={14} />
+            </button>
+            <button
+              onClick={() => setView("grid")}
+              className={`px-2.5 py-1.5 text-xs md:text-sm flex items-center gap-1.5 transition-colors ${
+                view === "grid"
+                  ? "bg-green-500 text-white"
+                  : "text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700"
+              }`}
+              title="Grid view"
+            >
+              <LayoutGrid size={14} />
+            </button>
+          </div>
+
           {activeFilterCount > 0 && (
-            <div className="flex justify-end mt-3">
-              <button
-                onClick={clearFilters}
-                className="text-xs font-semibold text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 flex items-center gap-1"
-              >
-                <X size={12} /> Clear all filters
-              </button>
-            </div>
+            <button
+              onClick={clearFilters}
+              className="text-xs text-red-500 hover:text-red-600 hover:underline font-medium ml-auto"
+            >
+              Clear Filters
+            </button>
           )}
         </div>
-      )}
 
-      {/* Table view */}
-      {view === "table" && (
-        <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 overflow-x-auto shadow-soft">
-          <table className="w-full border-collapse">
-            <thead>
-              <tr className="bg-gray-50 dark:bg-gray-700/50 border-b border-gray-200 dark:border-gray-700">
-                {[
-                  "CUSTOMER ID", "COMPANY", "PRIMARY CONTACT", "EMAIL",
-                  "PHONE", "INDUSTRY", "ACCOUNT MANAGER", "STATUS",
-                  "SINCE", "ACTIONS",
-                ].map((h) => (
-                  <th
-                    key={h}
-                    className="px-3 py-2.5 text-left text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400 whitespace-nowrap"
-                  >
-                    {h}
+        {/* Filters panel */}
+        {filtersOpen && (
+          <div className="px-4 sm:px-5 py-4 border-b border-gray-200 dark:border-gray-700 bg-gray-50/60 dark:bg-gray-700/20">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+              <FilterSelect
+                label="Status"
+                value={filters.customer_status}
+                onChange={(v) => updateFilter("customer_status", v)}
+                options={options.customer_statuses || []}
+              />
+              <FilterSelect
+                label="Type"
+                value={filters.customer_type}
+                onChange={(v) => updateFilter("customer_type", v)}
+                options={options.customer_types || []}
+              />
+              <FilterSelect
+                label="Category"
+                value={filters.customer_category}
+                onChange={(v) => updateFilter("customer_category", v)}
+                options={options.customer_categories || []}
+              />
+              <FilterSelect
+                label="Industry"
+                value={filters.industry}
+                onChange={(v) => updateFilter("industry", v)}
+                options={options.industries || []}
+              />
+            </div>
+          </div>
+        )}
+
+        {/* Table view */}
+        {view === "table" && (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[1100px] border-collapse">
+              <thead>
+                <tr className="bg-gray-50 dark:bg-gray-700/50 border-b border-gray-200 dark:border-gray-700">
+                  {[
+                    { label: "Customer ID", cls: "w-[100px]" },
+                    { label: "Company", cls: "w-[18%]" },
+                    { label: "Primary Contact", cls: "w-[15%]" },
+                    { label: "Email", cls: "w-[16%]" },
+                    { label: "Phone", cls: "w-[120px]" },
+                    { label: "Industry", cls: "w-[12%]" },
+                    { label: "Account Manager", cls: "w-[13%]" },
+                    { label: "Status", cls: "w-[100px]" },
+                    { label: "Since", cls: "w-[100px]" },
+                  ].map((h) => (
+                    <th
+                      key={h.label}
+                      className={`${h.cls} px-3 md:px-4 py-2 md:py-3 text-left text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400 whitespace-nowrap`}
+                    >
+                      {h.label}
+                    </th>
+                  ))}
+                  <th className="px-3 md:px-4 py-2 md:py-3 text-right text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400">
+                    Action
                   </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {loading ? (
-                <tr>
-                  <td colSpan={10} className="px-4 py-8 text-center text-gray-500 dark:text-gray-400">
-                    Loading customers...
-                  </td>
                 </tr>
-              ) : customers.length > 0 ? (
-                customers.map((c) => (
-                  <tr
-                    key={c.id}
-                    onClick={() => navigate(`/admin/crm/customers/${c.id}`)}
-                    className="border-b border-gray-100 dark:border-gray-700/50 hover:bg-gray-50 dark:hover:bg-gray-700/30 transition-colors cursor-pointer"
-                  >
-                    <td className="px-3 py-2.5 text-xs font-mono text-gray-500 dark:text-gray-400 whitespace-nowrap">
-                      {getCustomerId(c)}
-                    </td>
-                    <td className="px-3 py-2.5 text-xs font-semibold text-gray-800 dark:text-gray-200 whitespace-nowrap">
-                      {getCompany(c)}
-                    </td>
-                    <td className="px-3 py-2.5 text-xs text-gray-600 dark:text-gray-400 whitespace-nowrap">
-                      {getContactName(c)}
-                    </td>
-                    <td className="px-3 py-2.5 text-xs text-gray-600 dark:text-gray-400 whitespace-nowrap">
-                      {getContactEmail(c)}
-                    </td>
-                    <td className="px-3 py-2.5 text-xs text-gray-600 dark:text-gray-400 whitespace-nowrap">
-                      {getContactPhone(c)}
-                    </td>
-                    <td className="px-3 py-2.5 text-xs text-gray-600 dark:text-gray-400 whitespace-nowrap">
-                      {getIndustry(c)}
-                    </td>
-                    <td className="px-3 py-2.5 text-xs text-gray-600 dark:text-gray-400 whitespace-nowrap">
-                      {getAccountManager(c)}
-                    </td>
-                    <td className="px-3 py-2.5">
-                      <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold whitespace-nowrap ${statusBadge(getStatus(c))}`}>
-                        {getStatus(c)}
-                      </span>
-                    </td>
-                    <td className="px-3 py-2.5 text-xs text-gray-600 dark:text-gray-400 whitespace-nowrap">
-                      {formatDate(getCustomerSince(c))}
-                    </td>
-                    <td className="px-3 py-2.5" onClick={(e) => e.stopPropagation()}>
-                      <div className="flex gap-1">
-                        <IconBtn icon={Eye} color="text-blue-500" title="View"
-                          onClick={() => navigate(`/admin/crm/customers/${c.id}`)} />
-                        <IconBtn icon={Pencil} color="text-amber-500" title="Edit"
-                          onClick={() => navigate(`/admin/crm/customers/${c.id}/edit`)} />
-                        <IconBtn icon={Trash2} color="text-red-500" title="Delete"
-                          onClick={() => handleDeleteClick(c)} disabled={submitting} />
-                      </div>
+              </thead>
+              <tbody>
+                {loading ? (
+                  <tr>
+                    <td
+                      colSpan={10}
+                      className="px-4 py-8 text-center text-gray-500 dark:text-gray-400"
+                    >
+                      Loading customers…
                     </td>
                   </tr>
-                ))
-              ) : (
-                <tr>
-                  <td colSpan={10} className="px-4 py-8 text-center text-gray-500 dark:text-gray-400">
-                    No customers found
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      )}
+                ) : customers.length > 0 ? (
+                  customers.map((c) => (
+                    <tr
+                      key={c.id}
+                      onClick={() => navigate(`/admin/crm/customers/${c.id}`)}
+                      className="border-b border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors cursor-pointer group"
+                    >
+                      <td className="px-3 md:px-4 py-2 md:py-3 text-[11px] font-mono text-gray-500 dark:text-gray-400 truncate">
+                        {getCustomerId(c)}
+                      </td>
+                      <td className="px-3 md:px-4 py-2 md:py-3 text-xs md:text-sm font-semibold text-gray-800 dark:text-gray-200 truncate">
+                        {getCompany(c)}
+                      </td>
+                      <td className="px-3 md:px-4 py-2 md:py-3 text-xs md:text-sm text-gray-700 dark:text-gray-300 truncate">
+                        {getContactName(c)}
+                      </td>
+                      <td className="px-3 md:px-4 py-2 md:py-3 text-xs md:text-sm text-gray-600 dark:text-gray-400 truncate">
+                        {getContactEmail(c)}
+                      </td>
+                      <td className="px-3 md:px-4 py-2 md:py-3 text-xs md:text-sm text-gray-600 dark:text-gray-400 whitespace-nowrap">
+                        {getContactPhone(c)}
+                      </td>
+                      <td className="px-3 md:px-4 py-2 md:py-3 text-xs md:text-sm text-gray-600 dark:text-gray-400 truncate">
+                        {getIndustry(c)}
+                      </td>
+                      <td className="px-3 md:px-4 py-2 md:py-3 text-xs md:text-sm text-gray-600 dark:text-gray-400 truncate">
+                        {getAccountManager(c)}
+                      </td>
+                      <td className="px-3 md:px-4 py-2 md:py-3">
+                        <span
+                          className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold whitespace-nowrap ${statusBadge(
+                            getStatus(c),
+                          )}`}
+                        >
+                          {getStatus(c)}
+                        </span>
+                      </td>
+                      <td className="px-3 md:px-4 py-2 md:py-3 text-xs md:text-sm text-gray-600 dark:text-gray-400 whitespace-nowrap">
+                        {formatDate(getCustomerSince(c))}
+                      </td>
+                      <td
+                        className="px-3 md:px-4 py-2 md:py-3 text-right whitespace-nowrap"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <div className="flex items-center justify-end gap-1">
+                          <IconAction
+                            icon={Eye}
+                            label="View"
+                            tone="primary"
+                            onClick={() => navigate(`/admin/crm/customers/${c.id}`)}
+                          />
+                          <IconAction
+                            icon={Pencil}
+                            label="Edit"
+                            tone="warning"
+                            onClick={() => navigate(`/admin/crm/customers/${c.id}/edit`)}
+                          />
+                          <IconAction
+                            icon={Trash2}
+                            label="Delete"
+                            tone="danger"
+                            onClick={() => handleDeleteClick(c)}
+                            disabled={submitting}
+                          />
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                ) : (
+                  <tr>
+                    <td
+                      colSpan={10}
+                      className="px-4 py-8 text-center text-gray-500 dark:text-gray-400"
+                    >
+                      No customers found
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        )}
 
-      {/* Grid view */}
-      {view === "grid" && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {customers.map((c) => (
-            <div
-              key={c.id}
-              onClick={() => navigate(`/admin/crm/customers/${c.id}`)}
-              className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-4 hover:shadow-md transition-shadow cursor-pointer"
-            >
-              <div className="flex items-start justify-between mb-3">
-                <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-blue-500 to-blue-600 flex items-center justify-center text-white font-bold text-lg">
-                  {getCompany(c).charAt(0)}
-                </div>
-                <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold ${statusBadge(getStatus(c))}`}>
-                  {getStatus(c)}
-                </span>
+        {/* Grid view */}
+        {view === "grid" && (
+          <div className="p-4 sm:p-5">
+            {loading ? (
+              <div className="py-10 text-center text-xs text-gray-400 dark:text-gray-500">
+                Loading customers…
               </div>
-              <h3 className="text-base font-bold text-gray-900 dark:text-white truncate">
-                {getCompany(c)}
-              </h3>
-              <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5 truncate">
-                {getIndustry(c)} · {getCity(c)}
-              </p>
-              <div className="mt-3 pt-3 border-t border-gray-100 dark:border-gray-700 space-y-1.5">
-                <div className="flex items-center gap-2 text-xs text-gray-600 dark:text-gray-400">
-                  <Users size={12} /> {getContactName(c)}
-                </div>
-                <div className="flex items-center gap-2 text-xs text-gray-600 dark:text-gray-400">
-                  <UserCheck size={12} /> {getAccountManager(c)}
-                </div>
+            ) : customers.length === 0 ? (
+              <div className="py-10 text-center text-xs text-gray-400 dark:text-gray-500">
+                No customers found
               </div>
-            </div>
-          ))}
-        </div>
-      )}
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                {customers.map((c) => (
+                  <div
+                    key={c.id}
+                    onClick={() => navigate(`/admin/crm/customers/${c.id}`)}
+                    className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-4 hover:shadow-soft hover:-translate-y-0.5 transition-all cursor-pointer"
+                  >
+                    <div className="flex items-start justify-between mb-3">
+                      <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-green-500 to-green-600 flex items-center justify-center text-white font-bold text-lg">
+                        {getCompany(c).charAt(0)}
+                      </div>
+                      <span
+                        className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold ${statusBadge(
+                          getStatus(c),
+                        )}`}
+                      >
+                        {getStatus(c)}
+                      </span>
+                    </div>
+                    <h3 className="text-base font-bold text-gray-800 dark:text-gray-100 truncate">
+                      {getCompany(c)}
+                    </h3>
+                    <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5 truncate">
+                      {getIndustry(c)} · {getCity(c)}
+                    </p>
+                    <div className="mt-3 pt-3 border-t border-gray-100 dark:border-gray-700 space-y-1.5">
+                      <div className="flex items-center gap-2 text-xs text-gray-600 dark:text-gray-400">
+                        <Users size={12} /> {getContactName(c)}
+                      </div>
+                      <div className="flex items-center gap-2 text-xs text-gray-600 dark:text-gray-400">
+                        <UserCheck size={12} /> {getAccountManager(c)}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </Card>
 
       {/* Pagination */}
       {totalCount > 0 && (
@@ -490,39 +585,50 @@ const Customers = () => {
   );
 };
 
-// ---- building blocks ----
-const SummaryCard = ({ label, value, icon: Icon, color }) => {
-  const map = {
-    blue: "bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400",
-    green: "bg-green-100 dark:bg-green-900/30 text-green-600 dark:text-green-400",
-    gray: "bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-400",
-    indigo: "bg-indigo-100 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400",
-    purple: "bg-purple-100 dark:bg-purple-900/30 text-purple-600 dark:text-purple-400",
-    amber: "bg-amber-100 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400",
-  };
+// ---- building blocks (mirror Leads page) ----
+const MiniStat = ({ label, value, icon: Icon, color }) => {
+  const bg =
+    {
+      green: "bg-green-100 dark:bg-green-900/30",
+      blue: "bg-blue-100 dark:bg-blue-900/30",
+      amber: "bg-amber-100 dark:bg-amber-900/30",
+      red: "bg-red-100 dark:bg-red-900/30",
+      violet: "bg-violet-100 dark:bg-violet-900/30",
+      indigo: "bg-indigo-100 dark:bg-indigo-900/30",
+      purple: "bg-purple-100 dark:bg-purple-900/30",
+      gray: "bg-gray-100 dark:bg-gray-700",
+    }[color] || "bg-gray-100 dark:bg-gray-700";
+
+  const fg =
+    {
+      green: "text-green-600 dark:text-green-400",
+      blue: "text-blue-600 dark:text-blue-400",
+      amber: "text-amber-600 dark:text-amber-400",
+      red: "text-red-600 dark:text-red-400",
+      violet: "text-violet-600 dark:text-violet-400",
+      indigo: "text-indigo-600 dark:text-indigo-400",
+      purple: "text-purple-600 dark:text-purple-400",
+      gray: "text-gray-600 dark:text-gray-400",
+    }[color] || "text-gray-600 dark:text-gray-400";
+
   return (
-    <div className="bg-white dark:bg-gray-800 rounded-xl p-3 border border-gray-200 dark:border-gray-700">
-      <div className="w-8 h-8 rounded-lg flex items-center justify-center mb-2" style={undefined}>
-        <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${map[color]}`}>
-          <Icon className="w-4 h-4" />
+    <div className="bg-white dark:bg-gray-800 rounded-xl p-3 md:p-4 border border-gray-200 dark:border-gray-700 transition-all hover:-translate-y-0.5 hover:shadow-soft">
+      <div className="flex justify-between items-start mb-1 md:mb-2">
+        <div
+          className={`w-8 h-8 md:w-10 md:h-10 ${bg} rounded-xl flex items-center justify-center`}
+        >
+          <Icon className={`w-4 h-4 md:w-5 md:h-5 ${fg}`} />
         </div>
       </div>
-      <div className="text-xl font-bold text-gray-900 dark:text-white">{value ?? 0}</div>
-      <div className="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5">{label}</div>
+      <div className={`text-xl md:text-2xl font-bold ${fg} tabular-nums`}>
+        {value ?? 0}
+      </div>
+      <div className="text-[10px] md:text-xs text-gray-500 dark:text-gray-400 font-medium">
+        {label}
+      </div>
     </div>
   );
 };
-
-const IconBtn = ({ icon: Icon, color, title, onClick, disabled }) => (
-  <button
-    onClick={onClick}
-    disabled={disabled}
-    title={title}
-    className={`p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors ${color} disabled:opacity-30 disabled:cursor-not-allowed`}
-  >
-    <Icon size={14} />
-  </button>
-);
 
 const FilterSelect = ({ label, value, onChange, options }) => (
   <div>
@@ -532,11 +638,13 @@ const FilterSelect = ({ label, value, onChange, options }) => (
     <select
       value={value}
       onChange={(e) => onChange(e.target.value)}
-      className="w-full px-3 py-1.5 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg text-xs focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+      className="w-full px-3 py-1.5 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-full text-xs text-gray-700 dark:text-gray-200 focus:outline-none focus:ring-2 focus:ring-green-500/30 focus:border-green-400 cursor-pointer"
     >
       <option value="">All</option>
       {options.map((o) => (
-        <option key={o} value={o}>{o}</option>
+        <option key={o} value={o}>
+          {o}
+        </option>
       ))}
     </select>
   </div>

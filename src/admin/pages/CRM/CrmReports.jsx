@@ -2,14 +2,24 @@
 import { useEffect, useMemo, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import {
-  TrendingUp, Users, Target, Award, Activity, FileText, Building2,
+  TrendingUp,
+  Users,
+  Target,
+  Award,
+  Activity,
+  FileText,
+  Building2,
 } from "lucide-react";
 import { showToast } from "../../../components/common/Toast";
 import {
   fetchReportFilterOptions,
-  exportSalesReport, exportOpportunityReport,
-  exportSalesPerformanceReport, exportActivityReport,
-  exportQuotationReport, exportCustomerReport, exportLeadReport,
+  exportSalesReport,
+  exportOpportunityReport,
+  exportSalesPerformanceReport,
+  exportActivityReport,
+  exportQuotationReport,
+  exportCustomerReport,
+  exportLeadReport,
 } from "../../store/slices/crmReportSlice";
 import ReportPageShell from "../../components/crm/reports/ReportPageShell";
 import SalesReport from "../../components/crm/reports/SalesReport";
@@ -21,16 +31,15 @@ import QuotationReport from "../../components/crm/reports/QuotationReport";
 import CustomerReport from "../../components/crm/reports/CustomerReport";
 
 const REPORT_TABS = [
-  { key: "sales", label: "Sales Reports", icon: TrendingUp },
-  { key: "leads", label: "Lead Report", icon: Users },
-  { key: "opportunities", label: "Opportunity Report", icon: Target },
+  { key: "sales", label: "Sales", icon: TrendingUp },
+  { key: "leads", label: "Lead", icon: Users },
+  { key: "opportunities", label: "Opportunity", icon: Target },
   { key: "performance", label: "Sales Performance", icon: Award },
-  { key: "activities", label: "Activity Report", icon: Activity },
-  { key: "quotations", label: "Quotation Report", icon: FileText },
-  { key: "customers", label: "Customer Report", icon: Building2 },
+  { key: "activities", label: "Activity", icon: Activity },
+  { key: "quotations", label: "Quotation", icon: FileText },
+  { key: "customers", label: "Customer", icon: Building2 },
 ];
 
-// Maps each tab to its export thunk
 const EXPORT_BY_TAB = {
   sales: exportSalesReport,
   leads: exportLeadReport,
@@ -90,7 +99,6 @@ const CrmReports = () => {
     stage: "",
   });
 
-  // Load filter options once
   useEffect(() => {
     dispatch(fetchReportFilterOptions());
   }, [dispatch]);
@@ -102,18 +110,17 @@ const CrmReports = () => {
   const triggerRefresh = () => setRefreshing(true);
   const doneRefresh = () => setRefreshing(false);
 
-  // remove the individual handlers, keep a single:
-const handleExport = async (format) => {
-  const thunk = EXPORT_BY_TAB[activeTab];
-  if (!thunk) return;
-  try {
-    await dispatch(thunk({ filters, format })).unwrap();
-    showToast(`Export downloaded (${format.toUpperCase()})`, "success");
-  } catch (err) {
-    showToast(err || "Failed to export report", "error");
-    throw err;                 // let ExportModal show its own failure state
-  }
-};
+  const handleExport = async (format) => {
+    const thunk = EXPORT_BY_TAB[activeTab];
+    if (!thunk) return;
+    try {
+      await dispatch(thunk({ filters, format })).unwrap();
+      showToast(`Export downloaded (${format.toUpperCase()})`, "success");
+    } catch (err) {
+      showToast(err || "Failed to export report", "error");
+      throw err;
+    }
+  };
 
   const meta = TAB_TITLES[activeTab];
 
@@ -128,33 +135,35 @@ const handleExport = async (format) => {
   );
 
   return (
-    <div className="w-full overflow-x-hidden space-y-6">
-      {/* Page title */}
-      <div>
-        <h1 className="text-2xl md:text-3xl font-bold text-gray-900 dark:text-white tracking-tight">
-          CRM Reports
-        </h1>
-        <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
+    <div className="w-full overflow-x-hidden px-2 md:px-4">
+      {/* ---- Header ---- */}
+      <div className="mb-4 md:mb-6">
+        <h2 className="inline-block text-lg md:text-2xl font-bold gradient-heading bg-clip-text text-transparent">
+  CRM Reports
+</h2>
+        <p className="text-xs md:text-[13px] text-gray-500 mt-0.5">
           Understand sales performance, pipeline health, and customer activity
         </p>
       </div>
 
-      {/* Tabs */}
-      <div className="border-b border-gray-200 dark:border-gray-700 overflow-x-auto">
-        <div className="flex gap-1 min-w-max">
+      {/* ---- Pill tab bar ---- */}
+      {/* ---- Pill tab bar (full width) ---- */}
+      <div className="mb-4 md:mb-6 overflow-x-auto">
+        <div className="flex w-full items-center gap-1 p-1 rounded-full bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 min-w-max">
           {REPORT_TABS.map((tab) => {
             const Icon = tab.icon;
+            const active = activeTab === tab.key;
             return (
               <button
                 key={tab.key}
                 onClick={() => setActiveTab(tab.key)}
-                className={`px-4 py-2.5 text-sm font-semibold whitespace-nowrap transition-colors border-b-2 -mb-px flex items-center gap-2 ${
-                  activeTab === tab.key
-                    ? "border-blue-600 text-blue-600 dark:text-blue-400"
-                    : "border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200"
+                className={`flex-1 justify-center inline-flex items-center gap-1.5 px-3 md:px-4 py-1.5 text-xs md:text-sm font-medium rounded-full whitespace-nowrap transition-all ${
+                  active
+                    ? "bg-green-500 text-white shadow-sm"
+                    : "text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-gray-100 hover:bg-white dark:hover:bg-gray-700/60"
                 }`}
               >
-                <Icon size={15} />
+                <Icon size={14} />
                 {tab.label}
               </button>
             );
@@ -162,20 +171,22 @@ const handleExport = async (format) => {
         </div>
       </div>
 
-      {/* Shell + active report */}
+      {/* ---- Shell + active report ---- */}
       <ReportPageShell
         title={meta.title}
         subtitle={meta.subtitle}
         filters={filters}
         onFilterChange={handleFilterChange}
         onRefresh={triggerRefresh}
-        onExport={handleExport} 
+        onExport={handleExport}
         refreshing={refreshing}
         exporting={exporting}
       >
         {activeTab === "sales" && <SalesReport {...commonProps} />}
         {activeTab === "leads" && <LeadReport {...commonProps} />}
-        {activeTab === "opportunities" && <OpportunityReport {...commonProps} />}
+        {activeTab === "opportunities" && (
+          <OpportunityReport {...commonProps} />
+        )}
         {activeTab === "performance" && (
           <SalesPerformanceReport {...commonProps} />
         )}
