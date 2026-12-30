@@ -894,6 +894,13 @@ const BillForm = () => {
               defaultCurrency={formData.currency || defaultCurrency}
               emptyItem={emptyItem}
               taxLabel="Taxes"
+              allowedTaxTypes={[
+                "Exempt",
+                "Out of Scope",
+                "Output Tax",
+                "Zero Rated Tax",
+              ]}
+              taxPrefill={{ "Output Tax": 5 }}
               onAddNewItem={handleCreateItem}
               showAccount
               showCurrency

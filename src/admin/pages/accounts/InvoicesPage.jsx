@@ -448,7 +448,7 @@ const InvoicesPage = () => {
         typeof err === "string"
           ? err
           : err?.message || "Failed to delete invoice",
-        "error"
+        "error",
       );
     }
   };
@@ -458,6 +458,24 @@ const InvoicesPage = () => {
       await dispatch(updateInvoiceStatus({ id: selectedInvoice.id, status }));
       setSelectedInvoice({ ...selectedInvoice, status });
     }
+  };
+
+  // inside InvoicesPage, near the other handlers (e.g., after handleDeleteAttachment)
+  const handleCreateCreditNote = (invoice) => {
+    if (!invoice?.id) return;
+    navigate("/admin/accounts/sales/credit-notes/new", {
+      state: {
+        sourceInvoice: {
+          id: invoice.id,
+          invoiceNumber: invoice.invoiceNumber,
+          customerId: invoice.customerId,
+          customerName: invoice.customerName,
+          currency: invoice.currency,
+          total: invoice.total,
+          items: invoice.items || [],
+        },
+      },
+    });
   };
 
   const handleExport = async (format) => {
@@ -506,7 +524,9 @@ const InvoicesPage = () => {
   const handleDownloadPdf = async (invoice) => {
     if (!invoice?.id || pdfDownloading) return;
     setPdfDownloading(true);
-    const res = await dispatch(downloadInvoicePdf({ id: invoice.id, preview: false }));
+    const res = await dispatch(
+      downloadInvoicePdf({ id: invoice.id, preview: false }),
+    );
     setPdfDownloading(false);
 
     if (downloadInvoicePdf.fulfilled.match(res)) {
@@ -528,7 +548,9 @@ const InvoicesPage = () => {
   const handlePreviewPdf = async (invoice) => {
     if (!invoice?.id || pdfPreviewing) return;
     setPdfPreviewing(true);
-    const res = await dispatch(downloadInvoicePdf({ id: invoice.id, preview: true }));
+    const res = await dispatch(
+      downloadInvoicePdf({ id: invoice.id, preview: true }),
+    );
     setPdfPreviewing(false);
 
     if (downloadInvoicePdf.fulfilled.match(res)) {
@@ -563,7 +585,10 @@ const InvoicesPage = () => {
         setSelectedInvoice(res.payload.invoice);
       }
       setIsPaymentModalOpen(false);
-      showToast(res.payload?.message || "Payment recorded successfully", "success");
+      showToast(
+        res.payload?.message || "Payment recorded successfully",
+        "success",
+      );
       if (selectedInvoice?.id) {
         dispatch(fetchInvoicePayments(selectedInvoice.id));
       }
@@ -581,7 +606,9 @@ const InvoicesPage = () => {
     if (!selectedInvoice?.id) return;
     setDeletingAttachmentId(attachmentId);
     try {
-      await dispatch(deleteAttachment({ invoiceId: selectedInvoice.id, attachmentId })).unwrap();
+      await dispatch(
+        deleteAttachment({ invoiceId: selectedInvoice.id, attachmentId }),
+      ).unwrap();
       // The slice handles updating selectedInvoice automatically
     } catch (err) {
       showToast("Failed to delete attachment", "error");
@@ -849,6 +876,12 @@ const InvoicesPage = () => {
                             onClick={() => handleOpenInvoice(inv)}
                           />
                           <IconAction
+                            icon={FileEdit}
+                            label="Create Credit Note"
+                            tone="warning"
+                            onClick={() => handleCreateCreditNote(inv)}
+                          />
+                          <IconAction
                             icon={Edit2}
                             label="Edit"
                             tone="warning"
@@ -901,7 +934,7 @@ const InvoicesPage = () => {
                   <StatusPill status={selectedInvoice.status} />
                 </div>
               </div>
-              
+
               <div className="flex items-center gap-1 shrink-0">
                 {/* Paperclip + attachments popover */}
                 <div className="relative" ref={attachmentsPopRef}>
@@ -1065,6 +1098,11 @@ const InvoicesPage = () => {
                   disabled={pdfPreviewing}
                 />
                 <GhostAction
+                  icon={FileEdit}
+                  label="Create credit note"
+                  onClick={() => handleCreateCreditNote(selectedInvoice)}
+                />
+                <GhostAction
                   icon={pdfDownloading ? Loader2 : Printer}
                   label={pdfDownloading ? "Preparing…" : "PDF / Print"}
                   onClick={() => handleDownloadPdf(selectedInvoice)}
@@ -1136,7 +1174,8 @@ const InvoicesPage = () => {
 
                 {paymentsLoading ? (
                   <div className="flex items-center gap-2 py-4 text-xs text-gray-500">
-                    <Loader2 size={14} className="animate-spin" /> Loading payments...
+                    <Loader2 size={14} className="animate-spin" /> Loading
+                    payments...
                   </div>
                 ) : invoicePayments.length === 0 ? (
                   <p className="text-xs text-gray-500 dark:text-gray-400 py-2">
@@ -1177,7 +1216,8 @@ const InvoicesPage = () => {
                           )}
                         </div>
                         <div className="font-semibold text-green-600 dark:text-green-400 tabular-nums whitespace-nowrap">
-                          {selectedInvoice.currency} {Number(pay.amount || 0).toFixed(2)}
+                          {selectedInvoice.currency}{" "}
+                          {Number(pay.amount || 0).toFixed(2)}
                         </div>
                       </div>
                     ))}

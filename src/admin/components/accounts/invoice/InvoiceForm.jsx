@@ -101,6 +101,14 @@ const TAX_TYPE_OPTIONS = [
   { value: "Zero Rated Tax", label: "Zero Rated Tax" },
 ];
 
+/* ---------- paid-channel options ---------- */
+const PAID_CHANNEL_OPTIONS = [
+  { value: "Cash", label: "Cash" },
+  { value: "Bank Transfer", label: "Bank Transfer" },
+  { value: "Link", label: "Link" },
+  { value: "Cheque", label: "Cheque" },
+];
+
 /* ---------- due date calculation ---------- */
 const TERM_DAY_MAP = {
   "due on receipt": 0,
@@ -136,7 +144,6 @@ const calcDueDate = (invoiceDateISO, paymentTermsLabel) => {
   base.setDate(base.getDate() + (Number.isFinite(days) ? days : 0));
   return toLocalISO(base);
 };
-
 
 const lineAmount = (i) =>
   lineTaxable(i) + lineTaxable(i) * ((Number(i.tax) || 0) / 100);
@@ -228,7 +235,7 @@ const InvoiceForm = () => {
     ],
   );
 
-  /* ---------- payment-mode options ---------- */
+  /* ---------- paid-channel options (merged with any API accounts) ---------- */
   const immediateThroughOptions = useMemo(() => {
     const apiList =
       formOptions.cashBankAccounts ??
@@ -238,7 +245,7 @@ const InvoiceForm = () => {
       formOptions.paymentAccounts ??
       formOptions.payment_accounts ??
       [];
-    return apiList.map((a) =>
+    const apiOptions = apiList.map((a) =>
       typeof a === "string"
         ? { value: a, label: a }
         : {
@@ -246,6 +253,24 @@ const InvoiceForm = () => {
             label: a.label ?? a.name ?? String(a.id),
           },
     );
+    const have = new Set(apiOptions.map((o) => String(o.value)));
+    const extras = PAID_CHANNEL_OPTIONS.filter(
+      (o) => !have.has(String(o.value)),
+    );
+    return [
+      ...PAID_CHANNEL_OPTIONS,
+      ...extras.filter((o) => !have.has(String(o.value))),
+    ].length
+      ? [
+          ...PAID_CHANNEL_OPTIONS,
+          ...apiOptions.filter(
+            (o) =>
+              !PAID_CHANNEL_OPTIONS.some(
+                (p) => String(p.value) === String(o.value),
+              ),
+          ),
+        ]
+      : PAID_CHANNEL_OPTIONS;
   }, [formOptions]);
 
   const itemOptions = useMemo(() => {
@@ -287,8 +312,10 @@ const InvoiceForm = () => {
     invoiceDate: todayISO(),
     dueDate: plusDaysISO(0),
     paymentTerms: formOptions.paymentTerms?.[0]?.value || "Due on Receipt",
-    paymentMode: "Credit",
+    paymentMode: "Credit", // "Paid" | "Credit"
     immediatelyThrough: "",
+    paymentDate: todayISO(),
+    paymentReference: "",
     salesperson: "",
     subject: "",
     status: "Draft",
@@ -330,6 +357,13 @@ const InvoiceForm = () => {
     if (String(selectedInvoice.id) !== String(id)) return;
     if (initializedRef.current) return;
 
+    const rawMode = String(
+      selectedInvoice.paymentMode ?? selectedInvoice.payment_mode ?? "Credit",
+    ).toLowerCase();
+    // Legacy "cash" values map to "Paid"
+    const paymentMode =
+      rawMode === "paid" || rawMode === "cash" ? "Paid" : "Credit";
+
     setFormData({
       invoiceNumber: selectedInvoice.invoiceNumber || "",
       orderNumber: selectedInvoice.orderNumber || "",
@@ -338,17 +372,19 @@ const InvoiceForm = () => {
       invoiceDate: selectedInvoice.invoiceDate || todayISO(),
       dueDate: selectedInvoice.dueDate || plusDaysISO(0),
       paymentTerms: selectedInvoice.paymentTerms || "Due on Receipt",
-      paymentMode:
-        String(
-          selectedInvoice.paymentMode ??
-            selectedInvoice.payment_mode ??
-            "Credit",
-        ).toLowerCase() === "cash"
-          ? "Cash"
-          : "Credit",
+      paymentMode,
       immediatelyThrough:
         selectedInvoice.immediatelyThrough ??
         selectedInvoice.immediately_through ??
+        "",
+      paymentDate:
+        selectedInvoice.paymentDate ??
+        selectedInvoice.payment_date ??
+        todayISO(),
+      paymentReference:
+        selectedInvoice.paymentReference ??
+        selectedInvoice.payment_reference ??
+        selectedInvoice.immediatelyThroughReference ??
         "",
       salesperson: selectedInvoice.salesperson || "",
       subject: selectedInvoice.subject || "",
@@ -544,7 +580,6 @@ const InvoiceForm = () => {
   const isUAE =
     String(primaryCurrency || "").toUpperCase() === "AED" ||
     String(formData.currency || "").toUpperCase() === "AED";
-  
 
   const handleCustomerChange = (val) => {
     setIsCustomerDrawerOpen(false);
@@ -618,6 +653,8 @@ const InvoiceForm = () => {
       return;
     }
 
+    const isPaid = formData.paymentMode === "Paid";
+
     const payload = {
       ...formData,
       status: saveStatus,
@@ -627,8 +664,10 @@ const InvoiceForm = () => {
       total: finalTotal,
       balanceDue: finalTotal,
       receivableAccount: "Accounts Receivable",
-      immediatelyThrough:
-        formData.paymentMode === "Cash" ? formData.immediatelyThrough : "",
+      // Paid-only fields — cleared when Credit
+      immediatelyThrough: isPaid ? formData.immediatelyThrough : "",
+      paymentDate: isPaid ? formData.paymentDate : "",
+      paymentReference: isPaid ? formData.paymentReference : "",
       newFiles,
       attachment_document_id: attachmentId,
     };
@@ -929,11 +968,11 @@ const InvoiceForm = () => {
             </Field>
           </div>
 
-          {/* Payment Mode */}
+          {/* Payment Mode: Paid / Credit */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-x-6 gap-y-5 mt-5 pt-5 border-t border-gray-200 dark:border-gray-700">
             <Field label="Payment Mode">
               <div className="flex items-center gap-6 h-9">
-                {["Cash", "Credit"].map((mode) => (
+                {["Paid", "Credit"].map((mode) => (
                   <label
                     key={mode}
                     className="inline-flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300 cursor-pointer"
@@ -947,7 +986,13 @@ const InvoiceForm = () => {
                           ...prev,
                           paymentMode: mode,
                           immediatelyThrough:
-                            mode === "Cash" ? prev.immediatelyThrough : "",
+                            mode === "Paid" ? prev.immediatelyThrough : "",
+                          paymentDate:
+                            mode === "Paid"
+                              ? prev.paymentDate || todayISO()
+                              : "",
+                          paymentReference:
+                            mode === "Paid" ? prev.paymentReference : "",
                         }))
                       }
                       className="text-blue-600 focus:ring-blue-500 border-gray-300"
@@ -958,22 +1003,18 @@ const InvoiceForm = () => {
               </div>
             </Field>
 
-            {formData.paymentMode === "Cash" ? (
+            {formData.paymentMode === "Paid" ? (
               <Field label="Immediately through" required>
                 <SearchableSelect
                   value={formData.immediatelyThrough}
                   onChange={(val) => setField("immediatelyThrough", val)}
-                  options={
-                    immediateThroughOptions.length
-                      ? immediateThroughOptions
-                      : [{ value: "Cash", label: "Cash" }]
-                  }
-                  placeholder="Select account"
+                  options={immediateThroughOptions}
+                  placeholder="Select payment channel"
                   clearable={false}
                 />
               </Field>
             ) : (
-              <Field label="Accounts receivable">
+              <Field label="Accounts">
                 <input
                   type="text"
                   className={`${inputCls} bg-gray-50 dark:bg-gray-800/50 cursor-not-allowed`}
@@ -981,6 +1022,29 @@ const InvoiceForm = () => {
                   readOnly
                 />
               </Field>
+            )}
+
+            {formData.paymentMode === "Paid" && formData.immediatelyThrough && (
+              <div className="grid grid-cols-2 gap-3">
+                <Field label="Payment date">
+                  <DateInput
+                    value={formData.paymentDate}
+                    onChange={(val) => setField("paymentDate", val)}
+                    placeholder="dd/mm/yyyy"
+                  />
+                </Field>
+                <Field label="Reference #">
+                  <input
+                    type="text"
+                    className={inputCls}
+                    placeholder="Transaction / receipt ref"
+                    value={formData.paymentReference}
+                    onChange={(e) =>
+                      setField("paymentReference", e.target.value)
+                    }
+                  />
+                </Field>
+              </div>
             )}
           </div>
         </Card>
@@ -1003,7 +1067,13 @@ const InvoiceForm = () => {
             showDiscount
             showCurrency
             showTaxType
-            taxPrefill={{ "Output Tax": 5, "Input Tax": 5 }}
+            allowedTaxTypes={[
+              "Exempt",
+              "Out of Scope",
+              "Input Tax",
+              "Zero Rated Tax",
+            ]}
+            taxPrefill={{ "Input Tax": 5 }}
             addButtonLabel="Add row"
             minWidth="1100px"
           />

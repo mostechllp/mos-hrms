@@ -38,7 +38,23 @@ const extractFilename = (headers, fallback) => {
   return fallback;
 };
 
-// camelCase (form) → snake_case (API body)
+const toBackendAddress = (addr) => {
+  if (!addr) return null;
+  const out = {
+    attention: addr.attention || "",
+    country: addr.country || "",
+    street1: addr.street1 || "",
+    street2: addr.street2 || "",
+    city: addr.city || "",
+    state: addr.state || "",
+    pin_code: addr.pinCode || "",
+    phone: addr.phone || "",
+    fax: addr.fax || "",
+  };
+  const hasValue = Object.values(out).some((v) => v !== "");
+  return hasValue ? out : null;
+};
+
 const buildVendorPayload = (v) => {
   const displayName = v.displayName?.trim() || v.name?.trim() || null;
   const workPhone = v.workPhone || v.phone || null;
@@ -62,6 +78,11 @@ const buildVendorPayload = (v) => {
     payment_terms: v.paymentTerms || null,
     remarks: v.remarks || null,
     attachment_document_id: v.attachment_document_id ?? null,
+
+    // ✅ NEW: vendor type + both address blocks
+    vendor_type: v.vendorType || v.type || "Business",
+    delivery_address: toBackendAddress(v.deliveryAddress),
+    head_office_address: toBackendAddress(v.headOfficeAddress),
   };
 };
 

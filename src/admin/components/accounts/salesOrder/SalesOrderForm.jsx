@@ -40,7 +40,11 @@ import { useDefaultCurrency } from "../../../hooks/useDefaultCurrency";
 /* ---------- shared validation ---------- */
 import { createSalesOrderSchema } from "../../../../validation/schemas/salesOrderSchema";
 import { useFormValidation } from "../../../../validation/useFormValidation";
-import LineItemsTable from "../common/LineItemsTable";
+import LineItemsTable, {
+  lineSubtotal,
+  lineDiscount,
+  lineTaxable,
+} from "../common/LineItemsTable";
 
 /* ---------- helpers ---------- */
 
@@ -73,6 +77,9 @@ const emptyItem = (currency = "") => ({
   rate: 0,
   currency,
   tax: 0,
+  taxType: "Exempt",
+  discount: 0,
+  discountType: "percentage",
 });
 
 const matchOption = (options, wanted) => {
@@ -136,10 +143,19 @@ const Card = ({ title, description, action, children, className = "" }) => (
   </section>
 );
 
-const SummaryRow = ({ label, value }) => (
-  <div className="flex items-center justify-between">
-    <span className="text-gray-600 dark:text-gray-300">{label}</span>
-    <span className="font-medium text-gray-800 dark:text-gray-100 tabular-nums">
+const SummaryRow = ({ label, sub, value, valueClass = "" }) => (
+  <div className="flex items-start justify-between gap-3">
+    <div className="min-w-0">
+      <div className="text-gray-600 dark:text-gray-300 truncate">{label}</div>
+      {sub && (
+        <div className="text-[10.5px] text-gray-400 dark:text-gray-500 mt-0.5 truncate">
+          {sub}
+        </div>
+      )}
+    </div>
+    <span
+      className={`font-medium text-gray-800 dark:text-gray-100 tabular-nums shrink-0 ${valueClass}`}
+    >
       {value}
     </span>
   </div>
@@ -301,7 +317,6 @@ const SalesOrderForm = () => {
 
     const d = formOptions.defaults || {};
     const cur = defaultCurrency;
-    const dType = d.discount_type;
 
     setFormData((prev) => {
       const nextNumber =
@@ -325,14 +340,22 @@ const SalesOrderForm = () => {
           matchOption(paymentTermOptions, d.payment_terms) ??
           paymentTermOptions[0]?.value ??
           prev.paymentTerms,
-        discountType: dType
-          ? dType === "fixed" || dType === "amount"
-            ? "amount"
-            : "percentage"
-          : prev.discountType,
         notes: d.customer_notes ?? prev.notes,
         items: prev.items.map((it) =>
-          it.itemId || it.name ? it : { ...it, currency: cur },
+          it.itemId || it.name
+            ? {
+                ...it,
+                discount: num(it.discount),
+                discountType: it.discountType || "percentage",
+                taxType: it.taxType || "Exempt",
+              }
+            : {
+                ...it,
+                currency: cur,
+                discount: num(it.discount),
+                discountType: it.discountType || "percentage",
+                taxType: it.taxType || "Exempt",
+              },
         ),
       };
     });
@@ -347,6 +370,15 @@ const SalesOrderForm = () => {
       String(selectedOrder.id) === String(id) &&
       !initialized
     ) {
+      const hydrated = selectedOrder.items?.length
+        ? selectedOrder.items.map((it) => ({
+            ...it,
+            discount: num(it.discount),
+            discountType: it.discountType || "percentage",
+            taxType: it.taxType || (num(it.tax) > 0 ? "Output Tax" : "Exempt"),
+          }))
+        : [emptyItem(selectedOrder.currency || defaultCurrency)];
+
       setFormData({
         orderNumber: selectedOrder.orderNumber || "",
         customerId: selectedOrder.customerId ?? null,
@@ -364,9 +396,7 @@ const SalesOrderForm = () => {
         discount: selectedOrder.discount || 0,
         discountType: selectedOrder.discountType || "percentage",
         adjustment: selectedOrder.adjustment || 0,
-        items: selectedOrder.items?.length
-          ? selectedOrder.items.map((it) => ({ ...it }))
-          : [emptyItem(selectedOrder.currency || defaultCurrency)],
+        items: hydrated,
       });
       setExistingAttachments(selectedOrder.attachments || []);
       setInitialized(true);
@@ -509,21 +539,35 @@ const SalesOrderForm = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isEdit, initialized, location.pathname, location.search]);
 
-  /* ---- calculations ---- */
-  const subtotal = formData.items.reduce(
-    (a, i) => a + num(i.qty) * num(i.rate),
+  /* ---- calculations (per-line discount aware) ---- */
+  const subtotal = formData.items.reduce((a, i) => a + lineSubtotal(i), 0);
+  const discountAmount = formData.items.reduce(
+    (a, i) => a + lineDiscount(i),
     0,
   );
   const taxTotal = formData.items.reduce(
-    (a, i) => a + num(i.qty) * num(i.rate) * (num(i.tax) / 100),
+    (a, i) => a + lineTaxable(i) * ((Number(i.tax) || 0) / 100),
     0,
   );
-  const discountAmount =
-    formData.discountType === "percentage"
-      ? subtotal * (num(formData.discount) / 100)
-      : num(formData.discount);
   const finalTotal =
-    subtotal + taxTotal - discountAmount + num(formData.adjustment);
+    subtotal - discountAmount + taxTotal + (Number(formData.adjustment) || 0);
+
+  // Group tax by per-line tax rate on the taxable amount (after discount)
+  const taxBreakdown = useMemo(() => {
+    const buckets = new Map();
+    formData.items.forEach((i) => {
+      const ratePct = Number(i.tax) || 0;
+      const taxable = lineTaxable(i);
+      const lineTax = taxable * (ratePct / 100);
+      const key = ratePct;
+      const existing = buckets.get(key) || { ratePct, amount: 0 };
+      existing.amount += lineTax;
+      buckets.set(key, existing);
+    });
+    return [...buckets.values()]
+      .filter((b) => b.amount > 0 || b.ratePct > 0)
+      .sort((a, b) => a.ratePct - b.ratePct);
+  }, [formData.items]);
 
   const primaryCurrency =
     formData.items[0]?.currency || formData.currency || defaultCurrency;
@@ -639,6 +683,7 @@ const SalesOrderForm = () => {
       currency: primaryCurrency,
       items: lines,
       subtotal,
+      discount: discountAmount,
       taxTotal,
       total: finalTotal,
       attachment_document_id: attachmentId,
@@ -925,8 +970,14 @@ const SalesOrderForm = () => {
             onAddNewItem={handleCreateItem}
             showCurrency
             showTaxType
-            showDiscount={false}
-            taxPrefill={{ "Output Tax": 5, "Input Tax": 5 }}
+            showDiscount
+            allowedTaxTypes={[
+              "Exempt",
+              "Out of Scope",
+              "Input Tax",
+              "Zero Rated Tax",
+            ]}
+            taxPrefill={{ "Input Tax": 5 }}
             addButtonLabel="Add row"
           />
         </Card>
@@ -958,68 +1009,114 @@ const SalesOrderForm = () => {
 
           <Card title="Summary" className="h-fit">
             <div className="space-y-3 text-xs md:text-[12.5px]">
-              <SummaryRow label="Subtotal" value={subtotal.toFixed(2)} />
+              {/* -------- Per-item breakdown -------- */}
+              <div>
+                <div className="text-[10px] uppercase tracking-wider text-gray-400 dark:text-gray-500 mb-1.5">
+                  Items
+                </div>
+                <div className="space-y-2">
+                  {formData.items
+                    .filter((it) => (it.name || "").trim())
+                    .map((it, idx) => {
+                      const base = lineSubtotal(it);
+                      const disc = lineDiscount(it);
+                      const taxable = lineTaxable(it);
+                      const taxPct = Number(it.tax) || 0;
+                      const lineTax = taxable * (taxPct / 100);
+                      const lineTotal = taxable + lineTax;
+                      const itemLabel =
+                        (it.name || "").trim() || `Item ${idx + 1}`;
 
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 flex-1">
-                  <span className="text-gray-600 dark:text-gray-300 whitespace-nowrap">
-                    Discount
-                  </span>
-                  <input
-                    type="number"
-                    min="0"
-                    step="any"
-                    className={`w-16 ${summaryInputCls}`}
-                    value={formData.discount}
-                    onChange={(e) => setField("discount", e.target.value)}
+                      const meta = [
+                        `Qty ${num(it.qty)}`,
+                        `× ${num(it.rate).toFixed(2)}`,
+                        disc > 0
+                          ? it.discountType === "amount"
+                            ? `− ${disc.toFixed(2)}`
+                            : `− ${num(it.discount)}%`
+                          : null,
+                        taxPct > 0
+                          ? `${it.taxType || "Tax"} ${taxPct}%`
+                          : it.taxType || "Exempt",
+                      ]
+                        .filter(Boolean)
+                        .join(" · ");
+
+                      return (
+                        <SummaryRow
+                          key={it.id ?? idx}
+                          label={`${idx + 1}. ${itemLabel}`}
+                          sub={meta}
+                          value={lineTotal.toFixed(2)}
+                        />
+                      );
+                    })}
+                  {formData.items.filter((it) => (it.name || "").trim())
+                    .length === 0 && (
+                    <p className="text-[11.5px] text-gray-400 dark:text-gray-500">
+                      No items yet.
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              {/* -------- Totals -------- */}
+              <div className="border-t border-gray-200 dark:border-gray-700 pt-3 space-y-3">
+                <SummaryRow label="Subtotal" value={subtotal.toFixed(2)} />
+                <SummaryRow
+                  label="Discount"
+                  value={`-${discountAmount.toFixed(2)}`}
+                  valueClass="text-red-600 dark:text-red-400"
+                />
+
+                {taxBreakdown.length > 1 ? (
+                  <>
+                    {taxBreakdown.map((b) => (
+                      <SummaryRow
+                        key={b.ratePct}
+                        label={`${taxLabel.replace(" %", "")} (${b.ratePct}%)`}
+                        value={b.amount.toFixed(2)}
+                      />
+                    ))}
+                    <SummaryRow label="Tax total" value={taxTotal.toFixed(2)} />
+                  </>
+                ) : (
+                  <SummaryRow
+                    label={
+                      taxBreakdown.length === 1
+                        ? `${taxLabel.replace(" %", "")} (${taxBreakdown[0].ratePct}%)`
+                        : taxLabel.replace(" %", "")
+                    }
+                    value={taxTotal.toFixed(2)}
                   />
-                  <div className="w-24">
-                    <SearchableSelect
-                      value={formData.discountType}
-                      onChange={(val) => setField("discountType", val)}
-                      options={[
-                        { value: "percentage", label: "%" },
-                        { value: "amount", label: primaryCurrency },
-                      ]}
-                      clearable={false}
+                )}
+
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-gray-600 dark:text-gray-300">
+                      Adjustment
+                    </span>
+                    <input
+                      type="number"
+                      step="any"
+                      className={`w-20 ${summaryInputCls}`}
+                      value={formData.adjustment}
+                      onChange={(e) => setField("adjustment", e.target.value)}
                     />
                   </div>
-                </div>
-                <span className="font-medium text-red-600 dark:text-red-400 tabular-nums">
-                  -{discountAmount.toFixed(2)}
-                </span>
-              </div>
-
-              <SummaryRow
-                label={taxLabel.replace(" %", "")}
-                value={taxTotal.toFixed(2)}
-              />
-
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5">
-                  <span className="text-gray-600 dark:text-gray-300">
-                    Adjustment
+                  <span className="font-medium text-gray-700 dark:text-gray-300 tabular-nums">
+                    {num(formData.adjustment).toFixed(2)}
                   </span>
-                  <input
-                    type="number"
-                    step="any"
-                    className={`w-20 ${summaryInputCls}`}
-                    value={formData.adjustment}
-                    onChange={(e) => setField("adjustment", e.target.value)}
-                  />
                 </div>
-                <span className="font-medium text-gray-700 dark:text-gray-300 tabular-nums">
-                  {num(formData.adjustment).toFixed(2)}
-                </span>
-              </div>
 
-              <div className="border-t border-gray-200 dark:border-gray-700 pt-3 mt-1 flex items-baseline justify-between">
-                <span className="text-xs font-semibold text-gray-800 dark:text-gray-100">
-                  Total ({primaryCurrency})
-                </span>
-                <span className="text-lg font-bold text-gray-800 dark:text-gray-50 tabular-nums">
-                  {finalTotal.toFixed(2)}
-                </span>
+                <div className="border-t border-gray-200 dark:border-gray-700 pt-3 mt-1 flex items-baseline justify-between">
+                  <span className="text-xs font-semibold text-gray-800 dark:text-gray-100">
+                    Total ({primaryCurrency})
+                  </span>
+                  <span className="text-lg font-bold text-gray-800 dark:text-gray-50 tabular-nums">
+                    {finalTotal.toFixed(2)}
+                  </span>
+                </div>
               </div>
             </div>
           </Card>
