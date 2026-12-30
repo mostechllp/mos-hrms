@@ -214,6 +214,7 @@ const RecurringInvoiceForm = () => {
     status: "Active",
     currency: defaultCurrency,
     notes: "",
+    internalNotes: "",
     terms: "",
     discount: 0,
     discountType: "percentage",
@@ -286,6 +287,8 @@ const RecurringInvoiceForm = () => {
       status: selectedProfile.status || "Active",
       currency: selectedProfile.currency || defaultCurrency,
       notes: selectedProfile.notes || "",
+      internalNotes:
+        selectedProfile.internalNotes ?? selectedProfile.internal_notes ?? "",
       terms: selectedProfile.terms || "",
       discount: selectedProfile.discount || 0,
       discountType: selectedProfile.discountType || "percentage",
@@ -438,8 +441,6 @@ const RecurringInvoiceForm = () => {
     formData.items[0]?.currency || formData.currency || defaultCurrency;
   const taxLabel = getTaxLabel(primaryCurrency);
 
- 
-
   const handleCustomerChange = (val) => {
     setIsCustomerDrawerOpen(false);
     const found = customerOptions.find((c) => String(c.value) === String(val));
@@ -498,6 +499,9 @@ const RecurringInvoiceForm = () => {
       subtotal,
       taxTotal,
       total: finalTotal,
+      // Internal notes are only for the owner — not sent to the customer invoice
+      // (kept in payload as its own field so backend can store it separately)
+      internalNotes: formData.internalNotes,
     };
 
     try {
@@ -752,7 +756,13 @@ const RecurringInvoiceForm = () => {
             showCurrency
             showTaxType
             showDiscount={false}
-            taxPrefill={{ "Output Tax": 5, "Input Tax": 5 }}
+            allowedTaxTypes={[
+              "Exempt",
+              "Out of Scope",
+              "Input Tax",
+              "Zero Rated Tax",
+            ]}
+            taxPrefill={{ "Input Tax": 5 }}
             addButtonLabel="Add row"
           />
         </Card>
@@ -769,7 +779,24 @@ const RecurringInvoiceForm = () => {
                   value={formData.notes}
                   onChange={(e) => setField("notes", e.target.value)}
                 />
+                <p className="text-[11px] text-gray-500">
+                  Displayed on the customer invoice.
+                </p>
               </Field>
+
+              <Field label="Internal notes (for owner)">
+                <textarea
+                  rows={3}
+                  className={inputCls}
+                  placeholder="Private notes for your team — not shown on customer invoices."
+                  value={formData.internalNotes}
+                  onChange={(e) => setField("internalNotes", e.target.value)}
+                />
+                <p className="text-[11px] text-amber-600 dark:text-amber-400">
+                  Internal only — excluded from customer invoices.
+                </p>
+              </Field>
+
               <Field label="Terms & conditions">
                 <textarea
                   rows={3}

@@ -942,6 +942,13 @@ const VendorCreditForm = () => {
               showDiscount={false}
               showTaxType={false}
               qtyKey="quantity"
+              allowedTaxTypes={[
+                "Exempt",
+                "Out of Scope",
+                "Output Tax",
+                "Zero Rated Tax",
+              ]}
+              taxPrefill={{ "Output Tax": 5 }}
               lineAmountFn={(it) =>
                 Math.max(0, Number(it.quantity) || 0) *
                 Math.max(0, Number(it.rate) || 0)

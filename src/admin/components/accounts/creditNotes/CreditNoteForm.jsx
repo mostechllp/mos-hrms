@@ -20,6 +20,9 @@ import {
   Loader2,
   UserPlus,
   ChevronRight,
+  FileText,
+  Check,
+  ListChecks,
 } from "lucide-react";
 import { inputCls } from "../ui";
 import SearchableSelect from "../../../../components/common/SearchableSelect";
@@ -37,11 +40,6 @@ const TAX_TYPE_OPTIONS = [
   { value: "Output Tax", label: "Output Tax", rate: 5 },
   { value: "Zero Rated Tax", label: "Zero Rated Tax", rate: 0 },
 ];
-
-const getTaxRateFromType = (type) => {
-  const found = TAX_TYPE_OPTIONS.find((o) => o.value === type);
-  return found ? found.rate : 0;
-};
 
 /* ---------- helpers ---------- */
 
@@ -125,6 +123,7 @@ const CreditNoteForm = () => {
   const dispatch = useDispatch();
   const { id } = useParams();
   const location = useLocation();
+  const sourceInvoice = location.state?.sourceInvoice || null;
 
   const selectedNote = useSelector((s) => s.creditNotes.selectedNote);
   const formOptions = useSelector((s) => s.creditNotes.formOptions);
@@ -133,6 +132,12 @@ const CreditNoteForm = () => {
   const submitting = useSelector((s) => s.creditNotes.submitting);
   const optionsLoading = useSelector((s) => s.creditNotes.optionsLoading);
   const error = useSelector((s) => s.creditNotes.error);
+
+  // Invoices for the selected customer (fetched from invoices slice / API)
+  const [customerInvoices, setCustomerInvoices] = useState([]);
+  const [customerInvoicesLoading, setCustomerInvoicesLoading] = useState(false);
+  const [invoiceDropdownOpen, setInvoiceDropdownOpen] = useState(false);
+  const [invoiceDrawerOpen, setInvoiceDrawerOpen] = useState(false);
 
   const { currencies: currencyOptions, defaultCurrency } = useDefaultCurrency(
     formOptions.currencies,
@@ -157,6 +162,7 @@ const CreditNoteForm = () => {
     customerName: "",
     date: new Date().toISOString().split("T")[0],
     reference: "",
+    invoiceNumbers: [], // NEW: multiple invoice numbers
     status: "Draft",
     currency: defaultCurrency,
     subject: "",
@@ -190,6 +196,14 @@ const CreditNoteForm = () => {
         customerName: selectedNote.customerName || "",
         date: selectedNote.date || new Date().toISOString().split("T")[0],
         reference: selectedNote.reference || "",
+        invoiceNumbers:
+          selectedNote.invoiceNumbers ??
+          selectedNote.invoice_numbers ??
+          (selectedNote.invoiceNumber
+            ? [selectedNote.invoiceNumber]
+            : selectedNote.invoice_number
+              ? [selectedNote.invoice_number]
+              : []),
         status: selectedNote.status || "Draft",
         currency: selectedNote.currency || defaultCurrency,
         subject: selectedNote.subject || "",
@@ -224,9 +238,10 @@ const CreditNoteForm = () => {
     }
   }, [id, selectedNote]);
 
-  /* ---- hydrate defaults for new form ---- */
+  /* ---- hydrate defaults for new form, or prefill from sourceInvoice ---- */
   useEffect(() => {
     if (id || !formOptions.loaded) return;
+
     const d = formOptions.defaults || {};
     const defaultAccount =
       d.item_account ??
@@ -234,39 +249,146 @@ const CreditNoteForm = () => {
       formOptions.accounts?.[0] ??
       "";
 
-    setFormData((prev) => ({
-      ...prev,
-      creditNoteNumber:
-        prev.creditNoteNumber || formOptions.next_credit_note_number || "",
-      currency: prev.currency || defaultCurrency,
-      notes: prev.notes || d.customer_notes || formOptions.default_notes || "",
-      terms:
-        prev.terms ||
-        d.terms_and_conditions ||
-        formOptions.default_terms ||
-        "",
-      discountType:
-        d.discount_type === "percent"
-          ? "percentage"
-          : d.discount_type || prev.discountType,
-      items:
-        prev.items.length === 1 && !prev.items[0].account
-          ? [
-              {
-                ...prev.items[0],
-                account: defaultAccount,
-                currency: defaultCurrency,
-              },
-            ]
-          : prev.items,
-    }));
-  }, [formOptions.loaded, id]); // eslint-disable-line react-hooks/exhaustive-deps
+    setFormData((prev) => {
+      let next = {
+        ...prev,
+        creditNoteNumber:
+          prev.creditNoteNumber || formOptions.next_credit_note_number || "",
+        currency: prev.currency || defaultCurrency,
+        notes:
+          prev.notes || d.customer_notes || formOptions.default_notes || "",
+        terms:
+          prev.terms ||
+          d.terms_and_conditions ||
+          formOptions.default_terms ||
+          "",
+        discountType:
+          d.discount_type === "percent"
+            ? "percentage"
+            : d.discount_type || prev.discountType,
+        items:
+          prev.items.length === 1 && !prev.items[0].account
+            ? [
+                {
+                  ...prev.items[0],
+                  account: defaultAccount,
+                  currency: defaultCurrency,
+                },
+              ]
+            : prev.items,
+      };
+
+      // Prefill from sourceInvoice
+      if (sourceInvoice) {
+        const inv = sourceInvoice;
+        next = {
+          ...next,
+          customerId: inv.customerId ?? next.customerId,
+          customerName: inv.customerName ?? next.customerName,
+          currency: inv.currency || next.currency,
+          reference: next.reference || inv.invoiceNumber || "",
+          invoiceNumbers: inv.invoiceNumber
+            ? [inv.invoiceNumber]
+            : next.invoiceNumbers,
+          items:
+            Array.isArray(inv.items) && inv.items.length > 0
+              ? inv.items.map((it, idx) => {
+                  const tax = Number(it.tax ?? 0) || 0;
+                  return {
+                    id: it.id || `item-${idx}-${Date.now()}`,
+                    itemId: it.itemId ?? it.item_id ?? null,
+                    name: it.name || "",
+                    description: it.description || "",
+                    account: it.account || defaultAccount || "",
+                    qty: Number(it.qty) ?? 1,
+                    rate: Number(it.rate) ?? 0,
+                    currency:
+                      it.currency ||
+                      inv.currency ||
+                      next.currency ||
+                      defaultCurrency,
+                    tax,
+                    taxType:
+                      it.taxType ??
+                      it.tax_type ??
+                      (tax > 0 ? "Input Tax" : "Exempt"),
+                  };
+                })
+              : next.items,
+        };
+      }
+
+      return next;
+    });
+
+    if (sourceInvoice) {
+      navigate(location.pathname + location.search, {
+        replace: true,
+        state: {},
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [formOptions.loaded, id, sourceInvoice, defaultCurrency]);
 
   /* ---- fetch customer details when customerId changes ---- */
   useEffect(() => {
-    if (formData.customerId)
+    if (formData.customerId) {
       dispatch(fetchCustomerDetails(formData.customerId));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dispatch, formData.customerId]);
+
+  /* ---- fetch invoices for the selected customer ---- */
+  useEffect(() => {
+    if (!formData.customerId) {
+      setCustomerInvoices([]);
+      return;
+    }
+    let cancelled = false;
+    const load = async () => {
+      setCustomerInvoicesLoading(true);
+      try {
+        // Try the standard invoices endpoint filtered by customer.
+        // Adjust the URL/params to match your backend if it differs.
+        const { default: apiClient } = await import("../../../../utils/apiClient");
+        const { data } = await apiClient.get("/accounts/sales/invoices", {
+          params: { customer_id: formData.customerId, per_page: 100 },
+        });
+        if (cancelled) return;
+        const raw = data?.data ?? data;
+        const list = Array.isArray(raw) ? raw : raw?.data ?? [];
+        const normalized = list.map((inv) => ({
+          id: inv.id,
+          invoiceNumber: inv.invoice_number ?? inv.invoiceNumber ?? "",
+          invoiceDate: (inv.invoice_date ?? inv.invoiceDate ?? "").slice(0, 10),
+          total: Number(inv.total ?? 0),
+          balanceDue: Number(inv.balance_due ?? inv.balanceDue ?? 0),
+          status: inv.status ?? "Sent",
+          items: inv.items || [],
+        }));
+        setCustomerInvoices(normalized);
+      } catch {
+        if (!cancelled) setCustomerInvoices([]);
+      } finally {
+        if (!cancelled) setCustomerInvoicesLoading(false);
+      }
+    };
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, [formData.customerId]);
+
+  /* ---- close invoice dropdown on outside click ---- */
+  useEffect(() => {
+    if (!invoiceDropdownOpen) return;
+    const onDocClick = (e) => {
+      if (e.target.closest?.("[data-invoice-dropdown]")) return;
+      setInvoiceDropdownOpen(false);
+    };
+    document.addEventListener("mousedown", onDocClick);
+    return () => document.removeEventListener("mousedown", onDocClick);
+  }, [invoiceDropdownOpen]);
 
   /* ---- sync customer name + base currency from customerDetails ---- */
   useEffect(() => {
@@ -293,7 +415,7 @@ const CreditNoteForm = () => {
         rowIndex:
           typeof location.state?.returnForRowIndex === "number"
             ? location.state.returnForRowIndex
-            : pendingItemRef.current?.rowIndex ?? 0,
+            : (pendingItemRef.current?.rowIndex ?? 0),
       };
     }
   }, [location.state?.createdItem, location.state?.returnForRowIndex]);
@@ -498,8 +620,32 @@ const CreditNoteForm = () => {
       customerId,
       customerName: match?.label || prev.customerName,
       currency: match?.baseCurrency || prev.currency,
+      invoiceNumbers: [], // reset selected invoices when customer changes
     }));
+    // Open the invoice drawer automatically once a customer is chosen
+    if (customerId) setInvoiceDrawerOpen(true);
   };
+
+  /* ---- toggle an invoice selection (from drawer or dropdown) ---- */
+  const toggleInvoiceNumber = (invoiceNumber) => {
+    setFormData((prev) => {
+      const list = prev.invoiceNumbers || [];
+      return list.includes(invoiceNumber)
+        ? { ...prev, invoiceNumbers: list.filter((n) => n !== invoiceNumber) }
+        : { ...prev, invoiceNumbers: [...list, invoiceNumber] };
+    });
+  };
+
+  const removeInvoiceNumber = (invoiceNumber) =>
+    setFormData((prev) => ({
+      ...prev,
+      invoiceNumbers: (prev.invoiceNumbers || []).filter(
+        (n) => n !== invoiceNumber,
+      ),
+    }));
+
+  const clearInvoiceNumbers = () =>
+    setFormData((prev) => ({ ...prev, invoiceNumbers: [] }));
 
   /* ---- create flows ---- */
   const handleCreateCustomer = () => {
@@ -517,6 +663,7 @@ const CreditNoteForm = () => {
       },
     });
   };
+
   /* ---- totals ---- */
   const subtotal = formData.items.reduce(
     (a, i) => a + (Number(i.qty) || 0) * (Number(i.rate) || 0),
@@ -552,6 +699,9 @@ const CreditNoteForm = () => {
       taxTotal,
       total: finalTotal,
       creditsRemaining: finalTotal,
+      // Ship both the array and the first value for backwards compat
+      invoiceNumbers: formData.invoiceNumbers,
+      invoiceNumber: formData.invoiceNumbers?.[0] || "",
     };
     const action = id
       ? updateCreditNote({ id, ...payload })
@@ -566,6 +716,7 @@ const CreditNoteForm = () => {
   };
 
   const title = id ? "Edit credit note" : "New credit note";
+  const selectedInvoiceNumbers = formData.invoiceNumbers || [];
 
   return (
     <div className="w-full overflow-x-hidden pb-24">
@@ -656,6 +807,152 @@ const CreditNoteForm = () => {
                   )}
                 </Field>
 
+                {/* ============ INVOICE # MULTI-SELECT DROPDOWN ============ */}
+                <Field label="Invoice #" required>
+                  <div className="relative" data-invoice-dropdown>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!formData.customerId) {
+                          showToast("Select a customer first", "info");
+                          return;
+                        }
+                        setInvoiceDropdownOpen((v) => !v);
+                      }}
+                      className="w-full min-h-[42px] flex items-center flex-wrap gap-1.5 px-3 py-2 text-left text-sm bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg hover:border-gray-300 dark:hover:border-gray-600 focus:outline-none focus:ring-2 focus:ring-green-500/30 focus:border-green-400 transition"
+                    >
+                      {selectedInvoiceNumbers.length === 0 ? (
+                        <span className="text-gray-400">
+                          {formData.customerId
+                            ? "Select invoices to credit…"
+                            : "Choose a customer first"}
+                        </span>
+                      ) : (
+                        selectedInvoiceNumbers.map((num) => (
+                          <span
+                            key={num}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 rounded-full"
+                          >
+                            {num}
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                removeInvoiceNumber(num);
+                              }}
+                              className="hover:text-red-600"
+                              aria-label={`Remove ${num}`}
+                            >
+                              <X size={11} />
+                            </button>
+                          </span>
+                        ))
+                      )}
+                      <ChevronRight
+                        size={14}
+                        className={`ml-auto text-gray-400 transition-transform ${invoiceDropdownOpen ? "rotate-90" : ""}`}
+                      />
+                    </button>
+
+                    {invoiceDropdownOpen && (
+                      <div className="absolute left-0 right-0 top-full mt-1 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl shadow-2xl z-30 overflow-hidden">
+                        <div className="px-3 py-2 border-b border-gray-100 dark:border-gray-700 flex items-center justify-between">
+                          <span className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider">
+                            Invoices
+                          </span>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setInvoiceDrawerOpen(true)}
+                              className="text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:underline inline-flex items-center gap-1"
+                            >
+                              <ListChecks size={11} /> Open drawer
+                            </button>
+                            {selectedInvoiceNumbers.length > 0 && (
+                              <button
+                                type="button"
+                                onClick={clearInvoiceNumbers}
+                                className="text-[11px] font-medium text-gray-500 hover:text-red-600"
+                              >
+                                Clear
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        {customerInvoicesLoading ? (
+                          <div className="px-3 py-6 flex items-center justify-center gap-2 text-xs text-gray-500">
+                            <Loader2 size={14} className="animate-spin" />
+                            Loading invoices…
+                          </div>
+                        ) : customerInvoices.length === 0 ? (
+                          <div className="px-3 py-6 text-xs text-center text-gray-500">
+                            No invoices for this customer.
+                          </div>
+                        ) : (
+                          <ul className="max-h-64 overflow-y-auto divide-y divide-gray-100 dark:divide-gray-700">
+                            {customerInvoices.map((inv) => {
+                              const selected = selectedInvoiceNumbers.includes(
+                                inv.invoiceNumber,
+                              );
+                              return (
+                                <li key={inv.id}>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      toggleInvoiceNumber(inv.invoiceNumber)
+                                    }
+                                    className={`w-full text-left px-3 py-2.5 flex items-start gap-2.5 hover:bg-gray-50 dark:hover:bg-gray-700/40 transition-colors ${
+                                      selected
+                                        ? "bg-blue-50 dark:bg-blue-900/20"
+                                        : ""
+                                    }`}
+                                  >
+                                    <span
+                                      className={`mt-0.5 w-4 h-4 shrink-0 flex items-center justify-center border rounded ${
+                                        selected
+                                          ? "bg-blue-600 border-blue-600 text-white"
+                                          : "border-gray-300 dark:border-gray-600"
+                                      }`}
+                                    >
+                                      {selected && <Check size={11} />}
+                                    </span>
+                                    <div className="flex-1 min-w-0">
+                                      <div className="flex items-center gap-2">
+                                        <span className="text-xs font-semibold text-gray-800 dark:text-gray-100">
+                                          {inv.invoiceNumber}
+                                        </span>
+                                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300">
+                                          {inv.status}
+                                        </span>
+                                      </div>
+                                      <div className="text-[11px] text-gray-500 mt-0.5 flex items-center gap-2">
+                                        <span>{inv.invoiceDate || "—"}</span>
+                                        <span>·</span>
+                                        <span className="tabular-nums">
+                                          {formData.currency} {inv.total.toFixed(2)}
+                                        </span>
+                                        {inv.balanceDue > 0 && (
+                                          <>
+                                            <span>·</span>
+                                            <span className="text-amber-600 dark:text-amber-400 tabular-nums">
+                                              Due {inv.balanceDue.toFixed(2)}
+                                            </span>
+                                          </>
+                                        )}
+                                      </div>
+                                    </div>
+                                  </button>
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </Field>
+
                 <Field label="Subject">
                   <textarea
                     rows={2}
@@ -740,29 +1037,37 @@ const CreditNoteForm = () => {
           </Card>
 
           <Card
-  title="Line items"
-  description="Items being credited"
-  className="!py-0"
->
-  <LineItemsTable
-    items={formData.items}
-    onChange={(next) => setField("items", next)}
-    itemOptions={itemOptions}
-    currencies={currencyOptions}
-    accountOptions={accountOptions}
-    taxTypes={TAX_TYPE_OPTIONS}
-    defaultCurrency={formData.currency || defaultCurrency}
-    emptyItem={(cur) => emptyItem(cur, accountOptions[0]?.value || "")}
-    taxLabel="Taxes"
-    onAddNewItem={handleCreateItem}
-    showAccount
-    showCurrency
-    showTaxType
-    showDiscount={false}
-    taxPrefill={{ "Output Tax": 5 }}
-    addButtonLabel="Add row"
-  />
-</Card>
+            title="Line items"
+            description="Items being credited"
+            className="!py-0"
+          >
+            <LineItemsTable
+              items={formData.items}
+              onChange={(next) => setField("items", next)}
+              itemOptions={itemOptions}
+              currencies={currencyOptions}
+              accountOptions={accountOptions}
+              taxTypes={TAX_TYPE_OPTIONS}
+              defaultCurrency={formData.currency || defaultCurrency}
+              emptyItem={(cur) =>
+                emptyItem(cur, accountOptions[0]?.value || "")
+              }
+              taxLabel="Taxes"
+              allowedTaxTypes={[
+                "Exempt",
+                "Out of Scope",
+                "Input Tax",
+                "Zero Rated Tax",
+              ]}
+              taxPrefill={{ "Input Tax": 5 }}
+              onAddNewItem={handleCreateItem}
+              showAccount
+              showCurrency
+              showTaxType
+              showDiscount={false}
+              addButtonLabel="Add row"
+            />
+          </Card>
 
           {/* Notes & totals */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -927,6 +1232,143 @@ const CreditNoteForm = () => {
         onClose={() => setIsCustomerDrawerOpen(false)}
         customerId={formData.customerId}
       />
+
+      {/* ============ SLIDING INVOICE DRAWER ============ */}
+      {invoiceDrawerOpen && (
+        <>
+          <div
+            className="fixed inset-0 bg-gray-900/30 backdrop-blur-[1px] z-40"
+            onClick={() => setInvoiceDrawerOpen(false)}
+          />
+          <aside className="fixed top-0 right-0 h-full w-full sm:w-[420px] bg-white dark:bg-gray-900 shadow-2xl z-50 flex flex-col border-l border-gray-200 dark:border-gray-700 animate-slide-in">
+            {/* Header */}
+            <div className="px-5 py-4 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-9 h-9 rounded-full bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+                  <FileText size={16} />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-[11px] text-gray-400 leading-tight">
+                    Customer invoices
+                  </p>
+                  <h2 className="text-sm font-semibold text-gray-800 dark:text-gray-100 truncate">
+                    {formData.customerName || "Select a customer"}
+                  </h2>
+                </div>
+              </div>
+              <button
+                onClick={() => setInvoiceDrawerOpen(false)}
+                className="p-1.5 text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors"
+                aria-label="Close"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            {/* Body */}
+            <div className="flex-1 overflow-y-auto bg-gray-50 dark:bg-gray-900 p-4 space-y-3">
+              {customerInvoicesLoading ? (
+                <div className="flex flex-col items-center justify-center py-16 text-gray-500 gap-2">
+                  <Loader2 size={22} className="animate-spin text-green-500" />
+                  <span className="text-xs">Loading invoices…</span>
+                </div>
+              ) : customerInvoices.length === 0 ? (
+                <div className="text-center py-16 text-xs text-gray-500">
+                  No invoices for this customer.
+                </div>
+              ) : (
+                customerInvoices.map((inv) => {
+                  const selected = selectedInvoiceNumbers.includes(
+                    inv.invoiceNumber,
+                  );
+                  return (
+                    <button
+                      key={inv.id}
+                      type="button"
+                      onClick={() => toggleInvoiceNumber(inv.invoiceNumber)}
+                      className={`w-full text-left bg-white dark:bg-gray-800 border rounded-xl p-3.5 transition-all ${
+                        selected
+                          ? "border-blue-400 ring-2 ring-blue-500/20"
+                          : "border-gray-200 dark:border-gray-700 hover:border-gray-300 dark:hover:border-gray-600"
+                      }`}
+                    >
+                      <div className="flex items-start gap-3">
+                        <span
+                          className={`mt-0.5 w-4 h-4 shrink-0 flex items-center justify-center border rounded ${
+                            selected
+                              ? "bg-blue-600 border-blue-600 text-white"
+                              : "border-gray-300 dark:border-gray-600"
+                          }`}
+                        >
+                          {selected && <Check size={11} />}
+                        </span>
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-sm font-semibold text-gray-800 dark:text-gray-100">
+                              {inv.invoiceNumber}
+                            </span>
+                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 shrink-0">
+                              {inv.status}
+                            </span>
+                          </div>
+                          <div className="text-[11.5px] text-gray-500 mt-1">
+                            {inv.invoiceDate || "—"}
+                          </div>
+                          <div className="mt-2 grid grid-cols-2 gap-2 text-[11.5px]">
+                            <div>
+                              <p className="text-gray-400">Total</p>
+                              <p className="font-medium text-gray-800 dark:text-gray-200 tabular-nums">
+                                {formData.currency} {inv.total.toFixed(2)}
+                              </p>
+                            </div>
+                            <div>
+                              <p className="text-gray-400">Balance due</p>
+                              <p
+                                className={`font-medium tabular-nums ${
+                                  inv.balanceDue > 0
+                                    ? "text-amber-600 dark:text-amber-400"
+                                    : "text-green-600 dark:text-green-400"
+                                }`}
+                              >
+                                {formData.currency} {inv.balanceDue.toFixed(2)}
+                              </p>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+
+            {/* Footer */}
+            <div className="px-5 py-3 border-t border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 flex items-center justify-between gap-2">
+              <span className="text-[11.5px] text-gray-500">
+                {selectedInvoiceNumbers.length} selected
+              </span>
+              <div className="flex items-center gap-2">
+                {selectedInvoiceNumbers.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={clearInvoiceNumbers}
+                    className="px-3 py-1.5 text-xs font-medium text-gray-600 dark:text-gray-300 hover:text-red-600 transition-colors"
+                  >
+                    Clear
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setInvoiceDrawerOpen(false)}
+                  className="px-4 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-full shadow-sm transition-colors"
+                >
+                  Apply selection
+                </button>
+              </div>
+            </div>
+          </aside>
+        </>
+      )}
     </div>
   );
 };

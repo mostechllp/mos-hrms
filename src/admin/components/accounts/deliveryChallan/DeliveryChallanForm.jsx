@@ -767,8 +767,9 @@ const DeliveryChallanForm = () => {
     onAddNewItem={handleCreateItem}
     showCurrency
     showTaxType
+    allowedTaxTypes={["Exempt", "Out of Scope", "Input Tax", "Zero Rated Tax"]}
+  taxPrefill={{ "Input Tax": 5 }}
     showDiscount={false}
-    taxPrefill={{ "Output Tax": 5 }}
     addButtonLabel="Add line item"
   />
 </Card>

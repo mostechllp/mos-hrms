@@ -33,6 +33,8 @@ import DateInput from "../../../components/common/DateInput";
 import TransactionNumberSettingsModal from "../common/TransactionNumberSettingsModal";
 import { useDefaultCurrency } from "../../../hooks/useDefaultCurrency";
 import LineItemsTable from "../common/LineItemsTable";
+import VendorQuickDrawer from "../vendors/vendorQuickDrawer";
+import { fetchVendorById } from "../../../store/slices/accounts/vendorsSlice";
 
 const toOptions = (arr = []) =>
   (arr || []).map((v) => (typeof v === "string" ? { value: v, label: v } : v));
@@ -136,18 +138,23 @@ const PurchaseOrderForm = () => {
   const [attachmentId, setAttachmentId] = useState(sourceDocument?.id || null);
   const [attachmentMeta, setAttachmentMeta] = useState(sourceDocument);
 
+  const [isVendorDrawerOpen, setIsVendorDrawerOpen] = useState(false);
+
   const clearAttachment = () => {
     setAttachmentId(null);
     setAttachmentMeta(null);
   };
 
-   const formOptions = useSelector((state) => state.purchaseOrders.formOptions);
+  const formOptions = useSelector((state) => state.purchaseOrders.formOptions);
 
-   const listOrder = useSelector((state) =>
+  const listOrder = useSelector((state) =>
     state.purchaseOrders.orders?.find((o) => String(o.id) === String(id)),
   );
+  const storeSelected = useSelector(
+    (state) => state.purchaseOrders.selectedOrder,
+  );
 
-    const existingOrder =
+  const existingOrder =
     isEdit && storeSelected && String(storeSelected.id) === String(id)
       ? storeSelected
       : listOrder;
@@ -159,13 +166,6 @@ const PurchaseOrderForm = () => {
       ...(existingOrder?.items || []).map((i) => i.currency),
     ],
   );
-
- 
-  const storeSelected = useSelector(
-    (state) => state.purchaseOrders.selectedOrder,
-  );
-  
- 
 
   const numberSettings = useSelector(
     (state) => state.purchaseOrders.numberSettings,
@@ -373,60 +373,52 @@ const PurchaseOrderForm = () => {
     return () => clearTimeout(t);
   }, [sliceError, dispatch]);
 
-  // When returning from the item creation form, add the item to the catalog
-  // and pre-select it into the row that requested it.
   useEffect(() => {
-    const created = location.state?.createdItem;
-    if (!created) return;
+  const created = location.state?.createdVendor;
+  if (!created) return;
 
-    const newOpt = {
-      value: created.id ?? created.value,
-      label: created.name ?? created.label ?? "",
-      rate:
-        Number(
-          created.selling_price ?? created.cost_price ?? created.rate ?? 0,
-        ) || 0,
-      description: created.purchase_description ?? created.description ?? "",
-      account: created.purchase_account ?? created.account ?? "",
-      currency:
-        created.cost_currency ?? created.selling_currency ?? defaultCurrency,
-      // keep the raw item too, in case other fields are needed later
-      raw: created,
-    };
+  const vendorValue = created.id ?? created.value ?? created.vendorId;
+  const vendorLabel =
+    created.displayName || created.name || created.vendor || "";
 
-    setCreatedItems((prev) => {
-      const exists = prev.some((c) => String(c.value) === String(newOpt.value));
-      return exists ? prev : [...prev, newOpt];
-    });
+  setCreatedVendors((prev) => {
+    const exists = prev.some((v) => String(v.value) === String(vendorValue));
+    return exists
+      ? prev
+      : [...prev, { value: vendorValue, label: vendorLabel }];
+  });
 
-    const rowIndex =
-      typeof location.state?.returnForRowIndex === "number"
-        ? location.state.returnForRowIndex
-        : 0;
+  const paymentTerms = created.paymentTerms ?? created.payment_terms ?? "";
+  const delivery = created.delivery_address ?? created.deliveryAddress;
+  const headOffice = created.head_office_address ?? created.headOfficeAddress;
+  const addressToText = (a) => {
+    if (!a) return "";
+    return [
+      a.attention,
+      a.street1,
+      a.street2,
+      [a.city, a.state, a.country].filter(Boolean).join(", "),
+      a.pin_code ?? a.pinCode,
+      a.phone ? `Phone: ${a.phone}` : "",
+    ]
+      .filter(Boolean)
+      .join("\n");
+  };
 
-    // Hydrate the target row with the newly created item's defaults
-    setFormData((prev) => {
-      const items = [...prev.items];
-      const current = items[rowIndex] || {};
-      const updated = {
-        ...current,
-        itemId: newOpt.value,
-        name: newOpt.label,
-        rate: newOpt.rate,
-        description: current.description || newOpt.description,
-        account: current.account || newOpt.account,
-        currency: newOpt.currency || prev.currency,
-        quantity: Number(current.quantity) || 1,
-      };
-      updated.amount = recomputeItemAmount(updated);
-      items[rowIndex] = updated;
-      return { ...prev, items };
-    });
+  setFormData((prev) => ({
+    ...prev,
+    vendorId: vendorValue ?? null,
+    vendor: vendorLabel,
+    paymentTerms: paymentTerms || prev.paymentTerms,
+    deliveryAddress:
+      prev.deliveryAddress?.trim()
+        ? prev.deliveryAddress
+        : addressToText(delivery) || addressToText(headOffice) || "",
+  }));
 
-    // Clear nav state so a refresh doesn't re-apply it
-    navigate(location.pathname + location.search, { replace: true, state: {} });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [location.state]);
+  navigate(location.pathname + location.search, { replace: true, state: {} });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+}, [location.state]);
 
   // When returning from the vendor creation form, pre-select the new vendor.
   useEffect(() => {
@@ -527,14 +519,63 @@ const PurchaseOrderForm = () => {
     return byLabel ? byLabel.value : formData.vendor;
   }, [formData.vendorId, formData.vendor, vendorOptions]);
 
-  const handleVendorSelect = (val) => {
-    const match = vendorOptions.find((v) => String(v.value) === String(val));
+  const handleVendorSelect = async (val) => {
+  const match = vendorOptions.find((v) => String(v.value) === String(val));
+  setIsVendorDrawerOpen(false);
+
+  if (!match) {
     setFormData((prev) => ({
       ...prev,
-      vendorId: match ? match.value : null,
-      vendor: match ? match.label : val || "",
+      vendorId: null,
+      vendor: val || "",
     }));
-  };
+    return;
+  }
+
+  // Immediately apply what we already know from the option list.
+  setFormData((prev) => ({
+    ...prev,
+    vendorId: match.value,
+    vendor: match.label,
+  }));
+
+  // Fetch full vendor detail and prefill fields the PO cares about.
+  try {
+    const vendor = await dispatch(fetchVendorById(match.value)).unwrap();
+    if (!vendor) return;
+
+    const paymentTerms =
+      vendor.paymentTerms ?? vendor.payment_terms ?? "";
+    const headOffice = vendor.head_office_address ?? vendor.headOfficeAddress;
+    const delivery = vendor.delivery_address ?? vendor.deliveryAddress;
+
+    const addressToText = (a) => {
+      if (!a) return "";
+      const lines = [
+        a.attention,
+        a.street1,
+        a.street2,
+        [a.city, a.state, a.country].filter(Boolean).join(", "),
+        a.pin_code ?? a.pinCode,
+        a.phone ? `Phone: ${a.phone}` : "",
+      ].filter(Boolean);
+      return lines.join("\n");
+    };
+
+    setFormData((prev) => ({
+      ...prev,
+      paymentTerms: paymentTerms || prev.paymentTerms,
+      // Only fill deliveryAddress if the PO field is still empty and
+      // the vendor actually has one (delivery preferred, else head office).
+      deliveryAddress:
+        prev.deliveryAddress?.trim()
+          ? prev.deliveryAddress
+          : addressToText(delivery) || addressToText(headOffice) || "",
+    }));
+  } catch {
+    // Silently ignore — the slice stores any error; PO still usable.
+  }
+};
 
   const handleCreateVendor = () => {
     navigate("/admin/accounts/purchases/vendors/new", {
@@ -561,8 +602,6 @@ const PurchaseOrderForm = () => {
     const disc = Number(item.discount) || 0;
     return qty * rate * (1 - disc / 100);
   };
-
- 
 
   const { subTotal, discountAmount, taxAmount, total } = computeTotals(
     formData.items,
@@ -719,8 +758,8 @@ const PurchaseOrderForm = () => {
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-x-6 gap-y-5">
               <div className="lg:col-span-2 space-y-4">
                 <Field label="Vendor" required>
-                  <div className="flex gap-2">
-                    <div className="flex-1">
+                  <div className="flex gap-2 items-center flex-wrap">
+                    <div className="flex-1 min-w-[220px]">
                       <SearchableSelect
                         options={vendorOptions}
                         value={selectedVendorValue}
@@ -737,6 +776,19 @@ const PurchaseOrderForm = () => {
                     >
                       <UserPlus size={14} />
                     </button>
+
+                    {formData.vendorId != null && (
+                      <button
+                        type="button"
+                        onClick={() => setIsVendorDrawerOpen(true)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs md:text-sm font-medium text-gray-700 dark:text-gray-200 bg-gray-300 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-full hover:bg-gray-200 dark:hover:bg-gray-700/50 transition-colors shrink-0"
+                      >
+                        {formData.vendor
+                          ? `${formData.vendor}'s Details`
+                          : "Vendor Details"}
+                        <ChevronRight size={14} />
+                      </button>
+                    )}
                   </div>
                 </Field>
 
@@ -822,43 +874,51 @@ const PurchaseOrderForm = () => {
           </Card>
 
           <Card
-  title="Line items"
-  description="What is being ordered"
-  className="!py-0"
->
-  <LineItemsTable
-    items={formData.items}
-    onChange={(next) => {
-      const items = next.map((it) => ({
-        ...it,
-        amount:
-          (Number(it.quantity) || 0) *
-          (Number(it.rate) || 0) *
-          (1 - (Number(it.discount) || 0) / 100),
-      }));
-      setFormData((prev) => ({ ...prev, items }));
-    }}
-    itemOptions={itemOptions}
-    currencies={currencyOptions}
-    accountOptions={accountOptions}
-    defaultCurrency={formData.currency || defaultCurrency}
-    emptyItem={emptyItem}
-    taxLabel="Taxes"
-    onAddNewItem={handleCreateItem}
-    showAccount
-    showCurrency
-    showDiscount
-    showTaxType={false}
-    discountTypes={[{ value: "percentage", label: "%" }]}
-    qtyKey="quantity"
-    lineAmountFn={(it) =>
-      (Number(it.quantity) || 0) *
-      (Number(it.rate) || 0) *
-      (1 - (Number(it.discount) || 0) / 100)
-    }
-    addButtonLabel="Add row"
-  />
-</Card>
+            title="Line items"
+            description="What is being ordered"
+            className="!py-0"
+          >
+            <LineItemsTable
+              items={formData.items}
+              onChange={(next) => {
+                const items = next.map((it) => ({
+                  ...it,
+                  amount:
+                    (Number(it.quantity) || 0) *
+                    (Number(it.rate) || 0) *
+                    (1 - (Number(it.discount) || 0) / 100),
+                }));
+                setFormData((prev) => ({ ...prev, items }));
+              }}
+              lockAccount
+              itemOptions={itemOptions}
+              currencies={currencyOptions}
+              accountOptions={accountOptions}
+              defaultCurrency={formData.currency || defaultCurrency}
+              emptyItem={emptyItem}
+              taxLabel="Taxes"
+              allowedTaxTypes={[
+                "Exempt",
+                "Out of Scope",
+                "Output Tax",
+                "Zero Rated Tax",
+              ]}
+              taxPrefill={{ "Output Tax": 5 }}
+              onAddNewItem={handleCreateItem}
+              showAccount
+              showCurrency
+              showDiscount
+              showTaxType={false}
+              discountTypes={[{ value: "percentage", label: "%" }]}
+              qtyKey="quantity"
+              lineAmountFn={(it) =>
+                (Number(it.quantity) || 0) *
+                (Number(it.rate) || 0) *
+                (1 - (Number(it.discount) || 0) / 100)
+              }
+              addButtonLabel="Add row"
+            />
+          </Card>
 
           {/* ---- Notes & totals ---- */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -995,38 +1055,23 @@ const PurchaseOrderForm = () => {
                 </div>
 
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    {(taxTypes?.length ? taxTypes : ["TDS", "TCS"]).map((t) => (
-                      <label
-                        key={t}
-                        className="inline-flex items-center gap-1 text-[11.5px] text-gray-600 dark:text-gray-300 cursor-pointer"
-                      >
-                        <input
-                          type="radio"
-                          name="taxType"
-                          checked={formData.taxType === t}
-                          onChange={() => setField("taxType", t)}
-                          className="text-green-500 focus:ring-green-400 border-gray-300"
-                        />{" "}
-                        {t}
-                      </label>
-                    ))}
-                    <div className="inline-flex items-center gap-1">
-                      <input
-                        type="number"
-                        step="0.01"
-                        min="0"
-                        max="100"
-                        value={formData.taxRate}
-                        onChange={(e) => setField("taxRate", e.target.value)}
-                        placeholder="0"
-                        className="w-16 text-[11.5px] text-right px-1.5 py-1 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-md text-gray-700 dark:text-gray-200 focus:outline-none focus:ring-2 focus:ring-green-500/30 focus:border-green-400 tabular-nums"
-                      />
-                      <span className="text-[11.5px] text-gray-500">%</span>
-                    </div>
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-gray-600 dark:text-gray-300">
+                      Tax
+                    </span>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      max="100"
+                      value={formData.taxRate}
+                      onChange={(e) => setField("taxRate", e.target.value)}
+                      placeholder="0"
+                      className="w-16 text-[11.5px] text-right px-1.5 py-1 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-md text-gray-700 dark:text-gray-200 focus:outline-none focus:ring-2 focus:ring-green-500/30 focus:border-green-400 tabular-nums"
+                    />
+                    <span className="text-[11.5px] text-gray-500">%</span>
                   </div>
                   <span className="font-medium text-gray-700 dark:text-gray-300 tabular-nums">
-                    {formData.taxType === "TCS" ? "+" : "-"}
                     {taxAmount.toFixed(2)}
                   </span>
                 </div>
@@ -1143,6 +1188,11 @@ const PurchaseOrderForm = () => {
             /* error stored in slice; banner will show it */
           }
         }}
+      />
+      <VendorQuickDrawer
+        isOpen={isVendorDrawerOpen}
+        onClose={() => setIsVendorDrawerOpen(false)}
+        vendorId={formData.vendorId}
       />
     </div>
   );
