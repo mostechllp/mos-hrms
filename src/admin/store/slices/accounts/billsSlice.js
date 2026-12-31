@@ -21,7 +21,10 @@ const buildItemPayload = (item) => ({
   discount: toNumber(item.discount),
   customer: item.customer ?? null,
   tax_type: item.taxType ?? "Exempt",
-  tax: toNumber(item.tax) || 0
+  tax: toNumber(item.tax) || 0,
+  item_id: item.itemId ?? null,
+  id: Number.isInteger(item.id) ? item.id : undefined,
+  purchase_order_item_id: item.poItemId ?? null,
 });
 
 const buildBillPayload = (d) => ({
@@ -46,7 +49,8 @@ const buildBillPayload = (d) => ({
   terms_and_conditions: d.termsAndConditions ?? null,
   items: (d.items || []).map(buildItemPayload),
   attachment_document_id: d.attachment_document_id ?? null,
-  tax: Number(d.tax) || 0
+  tax: Number(d.tax) || 0,
+  ...(d.purchaseOrderId && { purchase_order_id: d.purchaseOrderId }),
 });
 
 /* ---- snake_case → camelCase (UI shape) ---- */
@@ -65,8 +69,9 @@ const fromBackendItem = (item, idx = 0) => {
     rate,
     discount: disc,
     amount: toNumber(item.amount) || qty * rate * (1 - disc / 100),
-    currency: item.currency ?? "INR", // <-- Add this
+    currency: item.currency ?? "AED", 
     customer: item.customer ?? item.customer_name ?? "",
+    poItemId: item.purchase_order_item_id ?? null,
   };
 };
 
@@ -77,9 +82,7 @@ const fromBackendBill = (b) => {
     toNumber(b.subtotal ?? b.subTotal) ||
     items.reduce((a, i) => a + i.amount, 0);
 
-  const statusRaw = b.status
-    ? String(b.status).toLowerCase()
-    : "draft";
+  const statusRaw = b.status ? String(b.status).toLowerCase() : "draft";
   const statusMap = {
     draft: "Draft",
     open: "Open",
@@ -109,9 +112,7 @@ const fromBackendBill = (b) => {
     subTotal,
     total: toNumber(b.total) || subTotal,
     balanceDue:
-      toNumber(b.balance_due ?? b.balanceDue) ||
-      toNumber(b.total) ||
-      subTotal,
+      toNumber(b.balance_due ?? b.balanceDue) || toNumber(b.total) || subTotal,
     discount: toNumber(b.discount),
     discountType: b.discount_type ?? b.discountType ?? null,
     taxType: b.tax_type ?? b.taxType ?? null,
@@ -120,8 +121,7 @@ const fromBackendBill = (b) => {
     taxRate: toNumber(b.tax_rate ?? b.taxRate),
     adjustment: toNumber(b.adjustment),
     notes: b.notes ?? "",
-    termsAndConditions:
-      b.terms_and_conditions ?? b.termsAndConditions ?? "",
+    termsAndConditions: b.terms_and_conditions ?? b.termsAndConditions ?? "",
     attachments: b.attachments ?? [],
     payments: b.payments ?? [],
     createdAt: b.created_at ?? null,
@@ -131,8 +131,7 @@ const fromBackendBill = (b) => {
 
 const apiError = (err, fallback) => {
   const data = err.response?.data;
-  const firstFieldError =
-    data?.errors && Object.values(data.errors).flat()[0];
+  const firstFieldError = data?.errors && Object.values(data.errors).flat()[0];
   return firstFieldError || data?.message || err.message || fallback;
 };
 
@@ -154,9 +153,7 @@ const extractBlobError = async (err, fallback) => {
 
 const extractFilename = (headers, fallback) => {
   const disposition = headers?.["content-disposition"] || "";
-  const match = disposition.match(
-    /filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/i
-  );
+  const match = disposition.match(/filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/i);
   if (match && match[1]) return match[1].replace(/['"]/g, "").trim();
   return fallback;
 };
@@ -190,7 +187,7 @@ export const fetchBills = createAsyncThunk(
       const paginator = data?.data ?? data;
       const list = Array.isArray(paginator)
         ? paginator
-        : paginator?.data ?? [];
+        : (paginator?.data ?? []);
       return {
         list: list.map(fromBackendBill),
         meta: {
@@ -204,7 +201,7 @@ export const fetchBills = createAsyncThunk(
     } catch (err) {
       return rejectWithValue(apiError(err, "Failed to fetch bills"));
     }
-  }
+  },
 );
 
 export const fetchBillFormOptions = createAsyncThunk(
@@ -221,54 +218,54 @@ export const fetchBillFormOptions = createAsyncThunk(
             : {
                 value: v.id ?? v.value,
                 label: v.name ?? v.display_name ?? v.vendor_name ?? v.label,
-              }
+              },
         ),
         items: (p.items || []).map((it) =>
-  typeof it === "string"
-    ? { value: it, label: it }
-    : {
-        value: it.id ?? it.value,
-        label: it.name ?? it.label ?? "",
-        rate: toNumber(it.cost_price ?? it.selling_price ?? it.rate),
-        currency: it.cost_currency ?? it.currency ?? null,
-        description: it.purchase_description ?? it.description ?? "",
-        account: it.purchase_account ?? it.account ?? "",
-      }
-),
+          typeof it === "string"
+            ? { value: it, label: it }
+            : {
+                value: it.id ?? it.value,
+                label: it.name ?? it.label ?? "",
+                rate: toNumber(it.cost_price ?? it.selling_price ?? it.rate),
+                currency: it.cost_currency ?? it.currency ?? null,
+                description: it.purchase_description ?? it.description ?? "",
+                account: it.purchase_account ?? it.account ?? "",
+              },
+        ),
         customers: (p.customers || []).map((c) =>
           typeof c === "string"
             ? { value: c, label: c }
-            : { 
-                value: c.id ?? c.value, 
-                label: c.display_name ?? c.name ?? c.label ?? "" // <-- Fixed to include display_name
-              }
+            : {
+                value: c.id ?? c.value,
+                label: c.display_name ?? c.name ?? c.label ?? "", // <-- Fixed to include display_name
+              },
         ),
         accounts: (p.accounts || []).map((a) =>
-          typeof a === "string" ? { value: a, label: a } : a
+          typeof a === "string" ? { value: a, label: a } : a,
         ),
         accountsPayable: (p.accounts_payable || []).map((a) =>
-          typeof a === "string" ? { value: a, label: a } : a
+          typeof a === "string" ? { value: a, label: a } : a,
         ),
         currencies: Array.isArray(p.currencies) ? p.currencies : ["INR"],
         paymentTerms: (p.payment_terms || []).map((t) =>
-          typeof t === "string" ? { value: t, label: t } : t
+          typeof t === "string" ? { value: t, label: t } : t,
         ),
-        statuses: Array.isArray(p.statuses) && p.statuses.length
-          ? p.statuses
-          : ["Draft", "Open", "Partially Paid", "Paid", "Overdue", "Closed"],
+        statuses:
+          Array.isArray(p.statuses) && p.statuses.length
+            ? p.statuses
+            : ["Draft", "Open", "Partially Paid", "Paid", "Overdue", "Closed"],
         taxTypes: Array.isArray(p.tax_types) ? p.tax_types : ["TDS", "TCS"],
         nextBillNumber: p.next_bill_number ?? "",
         defaultCurrency: p.default_currency ?? "INR",
-        defaultAccountsPayable: p.default_accounts_payable ?? "Accounts Payable",
+        defaultAccountsPayable:
+          p.default_accounts_payable ?? "Accounts Payable",
         defaultPaymentTerms: p.default_payment_terms ?? "Due on Receipt",
         loaded: true,
       };
     } catch (err) {
-      return rejectWithValue(
-        apiError(err, "Failed to load bill form options")
-      );
+      return rejectWithValue(apiError(err, "Failed to load bill form options"));
     }
-  }
+  },
 );
 
 export const fetchBillById = createAsyncThunk(
@@ -280,7 +277,7 @@ export const fetchBillById = createAsyncThunk(
     } catch (err) {
       return rejectWithValue(apiError(err, "Failed to fetch bill"));
     }
-  }
+  },
 );
 
 export const addBill = createAsyncThunk(
@@ -301,7 +298,7 @@ export const addBill = createAsyncThunk(
     } catch (err) {
       return rejectWithValue(apiError(err, "Failed to create bill"));
     }
-  }
+  },
 );
 
 export const updateBill = createAsyncThunk(
@@ -323,7 +320,7 @@ export const updateBill = createAsyncThunk(
     } catch (err) {
       return rejectWithValue(apiError(err, "Failed to update bill"));
     }
-  }
+  },
 );
 
 export const deleteBill = createAsyncThunk(
@@ -335,7 +332,7 @@ export const deleteBill = createAsyncThunk(
     } catch (err) {
       return rejectWithValue(apiError(err, "Failed to delete bill"));
     }
-  }
+  },
 );
 
 export const updateBillStatus = createAsyncThunk(
@@ -347,11 +344,9 @@ export const updateBillStatus = createAsyncThunk(
       });
       return fromBackendBill(data.data ?? data);
     } catch (err) {
-      return rejectWithValue(
-        apiError(err, "Failed to update bill status")
-      );
+      return rejectWithValue(apiError(err, "Failed to update bill status"));
     }
-  }
+  },
 );
 
 export const fetchBillPayments = createAsyncThunk(
@@ -360,31 +355,26 @@ export const fetchBillPayments = createAsyncThunk(
     try {
       const { data } = await apiClient.get(`${BASE}/${id}/payments`);
       const list = data?.data ?? data ?? [];
-      return { id, payments: Array.isArray(list) ? list : list.data ?? [] };
+      return { id, payments: Array.isArray(list) ? list : (list.data ?? []) };
     } catch (err) {
-      return rejectWithValue(
-        apiError(err, "Failed to fetch bill payments")
-      );
+      return rejectWithValue(apiError(err, "Failed to fetch bill payments"));
     }
-  }
+  },
 );
 
 export const recordBillPayment = createAsyncThunk(
   "bills/recordBillPayment",
   async ({ id, ...payload }, { rejectWithValue }) => {
     try {
-      const { data } = await apiClient.post(
-        `${BASE}/${id}/record-payment`,
-        {
-          amount: toNumber(payload.amount),
-          payment_date: payload.paymentDate ?? payload.payment_date ?? null,
-          payment_mode: payload.paymentMode ?? payload.payment_mode ?? null,
-          reference_number:
-            payload.referenceNumber ?? payload.reference_number ?? null,
-          paid_through: payload.paidThrough ?? payload.paid_through ?? null,
-          notes: payload.notes ?? null,
-        }
-      );
+      const { data } = await apiClient.post(`${BASE}/${id}/record-payment`, {
+        amount: toNumber(payload.amount),
+        payment_date: payload.paymentDate ?? payload.payment_date ?? null,
+        payment_mode: payload.paymentMode ?? payload.payment_mode ?? null,
+        reference_number:
+          payload.referenceNumber ?? payload.reference_number ?? null,
+        paid_through: payload.paidThrough ?? payload.paid_through ?? null,
+        notes: payload.notes ?? null,
+      });
       const raw = data?.data ?? data ?? {};
       return {
         id,
@@ -393,27 +383,21 @@ export const recordBillPayment = createAsyncThunk(
         message: data?.message || "Payment recorded",
       };
     } catch (err) {
-      return rejectWithValue(
-        apiError(err, "Failed to record payment")
-      );
+      return rejectWithValue(apiError(err, "Failed to record payment"));
     }
-  }
+  },
 );
 
 export const deleteBillAttachment = createAsyncThunk(
   "bills/deleteBillAttachment",
   async ({ billId, attachmentId }, { rejectWithValue }) => {
     try {
-      await apiClient.delete(
-        `${BASE}/${billId}/attachments/${attachmentId}`
-      );
+      await apiClient.delete(`${BASE}/${billId}/attachments/${attachmentId}`);
       return { billId, attachmentId };
     } catch (err) {
-      return rejectWithValue(
-        apiError(err, "Failed to delete attachment")
-      );
+      return rejectWithValue(apiError(err, "Failed to delete attachment"));
     }
-  }
+  },
 );
 
 export const downloadBillPdf = createAsyncThunk(
@@ -431,10 +415,10 @@ export const downloadBillPdf = createAsyncThunk(
       };
     } catch (err) {
       return rejectWithValue(
-        await extractBlobError(err, "Failed to download bill PDF")
+        await extractBlobError(err, "Failed to download bill PDF"),
       );
     }
-  }
+  },
 );
 
 export const exportBills = createAsyncThunk(
@@ -464,15 +448,15 @@ export const exportBills = createAsyncThunk(
         blob: res.data,
         filename: extractFilename(
           res.headers,
-          `bills_${dateStr}.${format === "pdf" ? "pdf" : format}`
+          `bills_${dateStr}.${format === "pdf" ? "pdf" : format}`,
         ),
       };
     } catch (err) {
       return rejectWithValue(
-        await extractBlobError(err, "Failed to export bills")
+        await extractBlobError(err, "Failed to export bills"),
       );
     }
-  }
+  },
 );
 
 export const downloadImportTemplate = createAsyncThunk(
@@ -487,15 +471,15 @@ export const downloadImportTemplate = createAsyncThunk(
         blob: res.data,
         filename: extractFilename(
           res.headers,
-          `bills-import-template.${format}`
+          `bills-import-template.${format}`,
         ),
       };
     } catch (err) {
       return rejectWithValue(
-        await extractBlobError(err, "Failed to download import template")
+        await extractBlobError(err, "Failed to download import template"),
       );
     }
-  }
+  },
 );
 
 export const importBills = createAsyncThunk(
@@ -511,7 +495,7 @@ export const importBills = createAsyncThunk(
     } catch (err) {
       return rejectWithValue(apiError(err, "Failed to import bills"));
     }
-  }
+  },
 );
 
 export const fetchNumberSettings = createAsyncThunk(
@@ -521,33 +505,26 @@ export const fetchNumberSettings = createAsyncThunk(
       const { data } = await apiClient.get(`${BASE}/number-settings`);
       return data.data ?? data;
     } catch (err) {
-      return rejectWithValue(
-        apiError(err, "Failed to fetch number settings")
-      );
+      return rejectWithValue(apiError(err, "Failed to fetch number settings"));
     }
-  }
+  },
 );
 
 export const updateNumberSettings = createAsyncThunk(
   "bills/updateNumberSettings",
   async (payload, { rejectWithValue }) => {
     try {
-      const { data } = await apiClient.put(
-        `${BASE}/number-settings`,
-        {
-          auto_generate: toBool(payload.autoGenerate),
-          prefix: payload.prefix ?? null,
-          next_number: toNumber(payload.nextNumber),
-          restart_fiscal_year: toBool(payload.restartFiscalYear),
-        }
-      );
+      const { data } = await apiClient.put(`${BASE}/number-settings`, {
+        auto_generate: toBool(payload.autoGenerate),
+        prefix: payload.prefix ?? null,
+        next_number: toNumber(payload.nextNumber),
+        restart_fiscal_year: toBool(payload.restartFiscalYear),
+      });
       return data.data ?? data;
     } catch (err) {
-      return rejectWithValue(
-        apiError(err, "Failed to update number settings")
-      );
+      return rejectWithValue(apiError(err, "Failed to update number settings"));
     }
-  }
+  },
 );
 
 /* ---------- slice ---------- */
@@ -764,7 +741,7 @@ const billsSlice = createSlice({
           s.selectedBill = {
             ...s.selectedBill,
             attachments: (s.selectedBill.attachments || []).filter(
-              (x) => x.id !== attachmentId
+              (x) => x.id !== attachmentId,
             ),
           };
         }
@@ -774,10 +751,9 @@ const billsSlice = createSlice({
       });
 
     /* PDF */
-    builder
-      .addCase(downloadBillPdf.rejected, (s, a) => {
-        s.error = a.payload;
-      });
+    builder.addCase(downloadBillPdf.rejected, (s, a) => {
+      s.error = a.payload;
+    });
 
     /* export */
     builder
@@ -806,10 +782,9 @@ const billsSlice = createSlice({
         s.error = a.payload;
       });
 
-    builder
-      .addCase(downloadImportTemplate.rejected, (s, a) => {
-        s.error = a.payload;
-      });
+    builder.addCase(downloadImportTemplate.rejected, (s, a) => {
+      s.error = a.payload;
+    });
 
     /* number settings */
     builder

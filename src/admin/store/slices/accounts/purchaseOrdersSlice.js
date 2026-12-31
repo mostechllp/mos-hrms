@@ -22,6 +22,7 @@ const buildItemPayload = (item) => ({
   account: item.account ?? null,
   qty: toNumber(item.quantity ?? item.qty),
   rate: toNumber(item.rate),
+  id: Number.isInteger(item.id) ? item.id : undefined,
 });
 
 const buildOrderPayload = (d) => ({
@@ -61,7 +62,9 @@ const fromBackendItem = (item, idx = 0) => {
     account: item.account ?? item.account_name ?? "",
     quantity: qty,
     rate,
-    amount: toNumber(item.amount) || qty * rate,
+        amount: toNumber(item.amount) || qty * rate,
+    billedQty: toNumber(item.billed_qty),
+    remainingQty: toNumber(item.remaining_qty ?? qty),  
   };
 };
 
@@ -99,6 +102,8 @@ const fromBackendOrder = (o) => {
       o.terms ?? o.terms_and_conditions ?? o.termsAndConditions ?? "",
     attachments: o.attachments ?? [],
     convertedBillId: o.converted_bill_id ?? o.bill_id ?? null,
+    billingStatus: o.billing_status ?? "not_billed",
+bills: o.bills ?? [],
     shareUrl: o.share_url ?? o.shareUrl ?? null,
     sentAt: o.sent_at ?? o.sentAt ?? null,
     createdAt: o.created_at ?? null,
