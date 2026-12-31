@@ -81,7 +81,6 @@ const EMPLOYEE_ROUTE_MAP = prefix("/employee", {
   "my-warnings": "my-warnings",
   "my-attendance-requests": "my-attendance-requests",
   "my-meetings": "my-meetings",
-  "my-subscription": "subscriptions/my-subscription",
 });
 
 // ─── ICONS ────────────────────────────────────────────────────────────────
@@ -133,7 +132,7 @@ const ICON_MAP = {
   subscriptions: "fas fa-chart-pie", "subscriptions-plans": "fas fa-layer-group",
   "subscriptions-subscribers": "fas fa-users", "payment-verification":   "fas fa-receipt",
   "renewal-history":        "fas fa-clock-rotate-left",
-  "subscription-settings":  "fas fa-gear", "my-subscription": "fas fa-id-card",
+  "subscription-settings":  "fas fa-gear",
 };
 
 // ─── BUSINESS MODULES WITH THEIR OWN MENUS (CRM, Finance, Subscriptions) ──
@@ -339,7 +338,7 @@ const ALL_PARENT_CHILD_SLUGS = Object.values(PARENT_MENU_CONFIG).flatMap((c) =>
 );
 
 const MODULE_ORDER = { dashboard: 1 };
-const HIDDEN_FOR_ADMIN = ["my-leaves", "my-tasks", "my-warnings", "my-subscription"];
+const HIDDEN_FOR_ADMIN = ["my-leaves", "my-tasks", "my-warnings"];
 
 const Sidebar = ({ isMobile, mobileOpen, setMobileOpen, collapsed, onToggleCollapse }) => {
   const [expandedMenus, setExpandedMenus] = useState({});

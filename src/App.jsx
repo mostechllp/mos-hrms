@@ -382,10 +382,6 @@ const MyPayroll = lazy(() => import("./employee/pages/MyPayroll"));
 const Warnings = lazy(() => import("./admin/pages/Warnings"));
 const EmployeeWarnings = lazy(() => import("./employee/pages/Warnings"));
 const MyMeetings = lazy(() => import("./employee/pages/MyMeetings"));
-const MySubscriptionPage = lazy(
-  () => import("./employee/pages/MySubscriptionPage"),
-);
-
 // Custom wrapper for lazy-loaded components
 const LazyWrapper = ({ children }) => {
   return <Suspense fallback={<Loader fullScreen />}>{children}</Suspense>;
@@ -1168,10 +1164,6 @@ function App() {
           <Route
             path="subscriptions/subscribers"
             element={<SubscribersPage />}
-          />
-          <Route
-            path="subscriptions/my-subscription"
-            element={<MySubscriptionPage />}
           />
 
           {/* ───────────── ACCOUNTS ───────────── */}
