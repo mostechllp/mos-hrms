@@ -44,6 +44,9 @@ const COMMON = {
   subscriptions: "subscriptions",
   "subscriptions-plans": "subscriptions/plans",
   "subscriptions-subscribers": "subscriptions/subscribers",
+  "subscriptions-payment": "subscriptions/payment-verifiction",
+  "subscriptions-renewal": "subscriptions/renewal-history",
+  "subscriptions-settings": "subscriptions/settings",
 };
 
 const prefix = (base, map) =>
@@ -127,8 +130,10 @@ const ICON_MAP = {
   "purchases-recurring-bills": "fas fa-calendar-alt",
   "purchases-expenses": "fas fa-receipt", "purchases-recurring": "fas fa-redo-alt",
   "purchases-payments": "fas fa-money-bill-wave", "purchases-credits": "fas fa-file-export",
-  subscriptions: "fas fa-arrows-rotate", "subscriptions-plans": "fas fa-layer-group",
-  "subscriptions-subscribers": "fas fa-users", "my-subscription": "fas fa-id-card",
+  subscriptions: "fas fa-chart-pie", "subscriptions-plans": "fas fa-layer-group",
+  "subscriptions-subscribers": "fas fa-users", "payment-verification":   "fas fa-receipt",
+  "renewal-history":        "fas fa-clock-rotate-left",
+  "subscription-settings":  "fas fa-gear", "my-subscription": "fas fa-id-card",
 };
 
 // ─── BUSINESS MODULES WITH THEIR OWN MENUS (CRM, Finance, Subscriptions) ──
@@ -217,8 +222,12 @@ const PARENT_MENU_CONFIG = {
     permissionKeys: ["subscriptions", "subscriptions-plans"],
     order: 24,
     children: [
-      link("subscriptions-plans", "Plans", "subscriptions/plans"),
-      link("subscriptions-subscribers", "Subscribers", "subscriptions/subscribers"),
+      link("subscriptions", "Dashboard", "subscriptions"),
+      link("subscriptions-subscribers", "Client Subscribers", "subscriptions/subscribers"),
+      link("subscriptions-plans", "Subscription Plans", "subscriptions/plans"),
+      link("subscriptions-payment", "Payment Verification", "subscriptions/payment-verifiction"),
+      link("subscriptions-renewal", "Renewal History", "subscriptions/renewal-history"),
+      link("subscriptions-settings", "Subscription Settings", "subscriptions/settings"),
     ],
   },
 };

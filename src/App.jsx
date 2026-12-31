@@ -160,6 +160,24 @@ const Meetings = lazy(() => import("./admin/pages/Meetings"));
 const SubscriptionsAdminPage = lazy(
   () => import("./admin/pages/SubscriptionsAdminPage"),
 );
+const SubscriptionDashbaord = lazy(
+  () => import("./admin/pages/subscriptions/SubscriptionDashboard"),
+);
+const ClientSubscriptions = lazy(
+  () => import("./admin/pages/subscriptions/ClientSubscriptionsPage"),
+);
+const SubscriptionPlans = lazy(
+  () => import("./admin/pages/subscriptions/SubscriptionPlansPage"),
+);
+const PaymentCerification = lazy(
+  () => import("./admin/pages/subscriptions/PaymentVerificationPage"),
+);
+const RenewalHistory = lazy(
+  () => import("./admin/pages/subscriptions/RenewalHistoryPage"),
+);
+const SubscriptionSettings = lazy(
+  () => import("./admin/pages/subscriptions/SubscriptionSettingsPage"),
+);
 const SubscribersPage = lazy(() => import("./admin/pages/SubscribersPage"));
 
 // 👇 NEW: Accounts module
@@ -626,14 +644,26 @@ function App() {
             <Route path="proposals" element={<CrmProposals />} />
           </Route>
           <Route path="meetings" element={<Meetings />} />
-          <Route path="subscriptions" element={<SubscriptionsAdminPage />} />
+          <Route path="subscriptions" element={<SubscriptionDashbaord />} />
           <Route
             path="subscriptions/plans"
-            element={<SubscriptionsAdminPage />}
+            element={<SubscriptionPlans />}
           />
           <Route
             path="subscriptions/subscribers"
-            element={<SubscribersPage />}
+            element={<ClientSubscriptions />}
+          />
+          <Route
+            path="subscriptions/payment-verifiction"
+            element={<PaymentCerification />}
+          />
+          <Route
+            path="subscriptions/renewal-history"
+            element={<RenewalHistory />}
+          />
+          <Route
+            path="subscriptions/settings"
+            element={<SubscriptionSettings />}
           />
 
           {/* ───────────── ACCOUNTS ───────────── */}

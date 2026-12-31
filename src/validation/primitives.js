@@ -18,22 +18,25 @@ export const isValidPinCode = (value, config) => {
   const v = String(value ?? "").trim();
   if (!v) return true;
 
-  // P.O. Box: no length limit, accept letters/digits/spaces/dashes
-  if (config?.zipLabel === "P.O. Box") {
-    return /^[A-Za-z0-9\s-]+$/.test(v);
-  }
+  switch (config?.zipLabel) {
+    case "Pin Code":            // IN — 6 digits, first digit 1-9
+      return /^[1-9]\d{5}$/.test(v);
 
-  // Other postal codes: keep the numeric phoneLength-based check when applicable
-  if (config?.phoneLength?.length) {
-    const numeric = v.replace(/\s+/g, "");
-    if (/^\d+$/.test(numeric) && numeric.length <= 9) {
-      // only apply the strict length when it looks like a short numeric code
-      return config.phoneLength.includes(numeric.length);
-    }
-  }
+    case "ZIP Code":            // US
+      return /^\d{5}(-\d{4})?$/.test(v);
 
-  // Fallback — letters/digits/spaces/dashes, no hard 12-char cap
-  return /^[A-Za-z0-9\s-]+$/.test(v);
+    case "P.O. Box":            // AE — free-form
+      return /^[A-Za-z0-9\s-]+$/.test(v);
+
+    case "Postcode":            // GB / AU
+      return /^[A-Za-z0-9\s-]{3,10}$/.test(v);
+
+    case "Postal Code":         // SA / CA / SG / LK / QA / etc.
+      return /^[A-Za-z0-9\s-]{3,10}$/.test(v);
+
+    default:
+      return /^[A-Za-z0-9\s-]+$/.test(v);
+  }
 };
 
 export const isValidName = (value) => NAME_RE.test(String(value ?? ""));
