@@ -8,6 +8,7 @@ import EntriesSelector from "../components/common/EntriesSelector";
 import { showToast } from "../../components/common/Toast";
 import {
   fetchEmployees,
+  fetchEmployeeCounts,
   deleteEmployee,
   updateEmployeeStatus,
 } from "../store/slices/employeeSlice";
@@ -17,7 +18,7 @@ import ConfirmModal from "../components/common/ConfirmModal";
 const Employees = () => {
   const dispatch = useDispatch();
   const navigate = useNavigate();
-  const { employees = [], loading } = useSelector(
+  const { employees = [], loading, error, statusCounts } = useSelector(
     (state) => state.employees || { employees: [] },
   );
 
@@ -34,7 +35,16 @@ const Employees = () => {
   const [deleteLoading, setDeleteLoading] = useState(false);
 
   useEffect(() => {
-    dispatch(fetchEmployees());
+    dispatch(
+      fetchEmployees({
+        status: statusFilter.toLowerCase(),
+        per_page: 1000,
+      }),
+    );
+  }, [dispatch, statusFilter]);
+
+  useEffect(() => {
+    dispatch(fetchEmployeeCounts());
   }, [dispatch]);
 
   // Filter employees based on status and search term
@@ -108,7 +118,13 @@ const Employees = () => {
       showToast(`${selectedEmployee.name} deleted successfully`, "success");
       setConfirmOpen(false);
       setSelectedEmployee(null);
-      dispatch(fetchEmployees());
+      dispatch(
+        fetchEmployees({
+          status: statusFilter.toLowerCase(),
+          per_page: 1000,
+        }),
+      );
+      dispatch(fetchEmployeeCounts());
     } else {
       showToast("Failed to delete employee", "error");
     }
@@ -123,15 +139,21 @@ const Employees = () => {
     );
     if (updateEmployeeStatus.fulfilled.match(result)) {
       showToast(`Employee status updated to ${newStatus}`, "success");
-      dispatch(fetchEmployees());
+      dispatch(
+        fetchEmployees({
+          status: statusFilter.toLowerCase(),
+          per_page: 1000,
+        }),
+      );
+      dispatch(fetchEmployeeCounts());
+    } else {
+      showToast(result.payload || "Failed to update employee status", "error");
     }
   };
 
-  const activeCount = employees.filter((e) => e.status === "Active").length;
-  const inactiveCount = employees.filter((e) => e.status === "Inactive").length;
-  const onboardingCount = employees.filter(
-    (e) => e.status === "Onboarding",
-  ).length;
+  const activeCount = statusCounts?.active ?? 0;
+  const inactiveCount = statusCounts?.inactive ?? 0;
+  const onboardingCount = statusCounts?.onboarding ?? 0;
 
   return (
     <div className="w-full overflow-x-hidden">
@@ -430,7 +452,9 @@ const Employees = () => {
                   >
                     {loading
                       ? "Loading employees..."
-                      : `No ${statusFilter.toLowerCase()} employees found`}
+                      : error
+                        ? `Failed to load ${statusFilter.toLowerCase()} employees: ${error}`
+                        : `No ${statusFilter.toLowerCase()} employees found`}
                   </td>
                 </tr>
               )}
