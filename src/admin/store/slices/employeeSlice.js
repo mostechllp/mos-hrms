@@ -3,14 +3,67 @@ import apiClient from "../../../utils/apiClient";
 
 export const fetchEmployees = createAsyncThunk(
   "employees/fetchAll",
-  async (_, { rejectWithValue }) => {
+  async (params, { rejectWithValue }) => {
     try {
-      const response = await apiClient.get("/admin/employees");
+      const response = await apiClient.get("/admin/employees", {
+        params: params || undefined,
+      });
       return response.data;
     } catch (error) {
       console.error("FETCH EMPLOYEES ERROR:", error.response?.data);
       return rejectWithValue(
         error.response?.data?.message || "Failed to fetch employees",
+      );
+    }
+  },
+);
+
+export const fetchEmployeeCounts = createAsyncThunk(
+  "employees/fetchCounts",
+  async (_, { rejectWithValue }) => {
+    try {
+      const extractTotal = (res) => {
+        const payload = res?.data;
+        const d = payload?.data;
+        if (typeof d?.total === "number") return d.total;
+        if (typeof payload?.total === "number") return payload.total;
+        if (typeof payload?.meta?.total === "number") return payload.meta.total;
+        if (Array.isArray(d?.data)) return d.data.length;
+        if (Array.isArray(d)) return d.length;
+        if (Array.isArray(payload)) return payload.length;
+        return 0;
+      };
+
+      const [activeRes, inactiveRes, onboardingRes] = await Promise.allSettled([
+        apiClient.get("/admin/employees", {
+          params: { status: "active", per_page: 1 },
+        }),
+        apiClient.get("/admin/employees", {
+          params: { status: "inactive", per_page: 1 },
+        }),
+        apiClient.get("/admin/onboarding-employees").catch(() =>
+          apiClient.get("/admin/employees", {
+            params: { status: "onboarding", per_page: 1 },
+          }),
+        ),
+      ]);
+
+      return {
+        active:
+          activeRes.status === "fulfilled" ? extractTotal(activeRes.value) : 0,
+        inactive:
+          inactiveRes.status === "fulfilled"
+            ? extractTotal(inactiveRes.value)
+            : 0,
+        onboarding:
+          onboardingRes.status === "fulfilled"
+            ? extractTotal(onboardingRes.value)
+            : 0,
+      };
+    } catch (error) {
+      console.error("FETCH EMPLOYEE COUNTS ERROR:", error.response?.data);
+      return rejectWithValue(
+        error.response?.data?.message || "Failed to fetch employee counts",
       );
     }
   },
@@ -209,6 +262,11 @@ export const updateEmployee = createAsyncThunk(
 
 const initialState = {
   employees: [],
+  statusCounts: {
+    active: 0,
+    inactive: 0,
+    onboarding: 0,
+  },
   loading: false,
   error: null,
   totalCount: 0,
@@ -252,10 +310,20 @@ const employeeSlice = createSlice({
       .addCase(fetchEmployees.pending, (state) => {
         state.loading = true;
         state.error = null;
+        state.employees = [];
       })
       .addCase(fetchEmployees.fulfilled, (state, action) => {
         state.loading = false;
-        const apiData = action.payload.data?.data || [];
+        const payload = action.payload;
+        const apiData = Array.isArray(payload)
+          ? payload
+          : Array.isArray(payload?.data?.data)
+            ? payload.data.data
+            : Array.isArray(payload?.data)
+              ? payload.data
+              : Array.isArray(payload?.employees)
+                ? payload.employees
+                : [];
 
         state.employees = apiData.map((emp) => {
           // Handle avatar that might be an object or string
@@ -268,13 +336,19 @@ const employeeSlice = createSlice({
             }
           }
 
+          const rawStatus = (
+            emp.user?.status ||
+            emp.status ||
+            ""
+          ).toLowerCase();
+
           return {
             id: emp.id,
             name: [emp.first_name, emp.last_name].filter(Boolean).join(" "),
             status:
-              emp.user?.status === "active"
+              rawStatus === "active"
                 ? "Active"
-                : emp.user?.status === "onboarding"
+                : rawStatus === "onboarding"
                   ? "Onboarding"
                   : "Inactive",
             designation: emp.user?.designation?.name || "-",
@@ -285,9 +359,19 @@ const employeeSlice = createSlice({
           };
         });
 
-        state.totalCount = action.payload.data?.total || 0;
-        state.currentPage = action.payload.data?.current_page || 1;
-        state.perPage = action.payload.data?.per_page || 10;
+        const total =
+          payload?.data?.total ??
+          payload?.total ??
+          payload?.meta?.total ??
+          apiData.length;
+        state.totalCount = total;
+        state.currentPage = payload?.data?.current_page || 1;
+        state.perPage = payload?.data?.per_page || 10;
+
+        const reqStatus = action.meta?.arg?.status?.toLowerCase();
+        if (reqStatus === "active" || reqStatus === "inactive") {
+          state.statusCounts[reqStatus] = total;
+        }
       })
       .addCase(fetchEmployees.rejected, (state, action) => {
         state.loading = false;
@@ -350,12 +434,21 @@ const employeeSlice = createSlice({
         );
         state.totalCount -= 1;
       })
+      .addCase(fetchEmployeeCounts.fulfilled, (state, action) => {
+        state.statusCounts = action.payload;
+      })
       .addCase(updateEmployeeStatus.fulfilled, (state, action) => {
         const index = state.employees.findIndex(
           (emp) => emp.id === action.payload.id,
         );
         if (index !== -1) {
-          state.employees[index].status = action.payload.status;
+          const rawStatus = (action.payload.status || "").toLowerCase();
+          state.employees[index].status =
+            rawStatus === "active"
+              ? "Active"
+              : rawStatus === "onboarding"
+                ? "Onboarding"
+                : "Inactive";
         }
       })
       .addCase(fetchEmployeeById.pending, (state) => {

@@ -435,9 +435,7 @@ const QuoteForm = () => {
   /* ---- customer handler ---- */
   const handleCustomerChange = (val) => {
     setIsCustomerDrawerOpen(false);
-    const found = customerOptions.find(
-      (c) => String(c.value) === String(val),
-    );
+    const found = customerOptions.find((c) => String(c.value) === String(val));
     setFormData((prev) => ({
       ...prev,
       customerId: found ? found.value : null,
@@ -685,8 +683,14 @@ const QuoteForm = () => {
             onAddNewItem={handleCreateItem}
             showCurrency
             showTaxType
+            allowedTaxTypes={[
+              "Exempt",
+              "Out of Scope",
+              "Input Tax",
+              "Zero Rated Tax",
+            ]}
+            taxPrefill={{ "Input Tax": 5 }}
             showDiscount
-            taxPrefill={{ "Output Tax": 5, "Input Tax": 5 }}
             addButtonLabel="Add line item"
           />
         </Card>

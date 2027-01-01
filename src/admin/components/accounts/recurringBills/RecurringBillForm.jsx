@@ -809,6 +809,13 @@ const RecurringBillForm = () => {
               })}
               onAddNewItem={handleCreateItem}
               showAccount
+              allowedTaxTypes={[
+                "Exempt",
+                "Out of Scope",
+                "Output Tax",
+                "Zero Rated Tax",
+              ]}
+              taxPrefill={{ "Output Tax": 5 }}
               showCurrency={false}
               showDiscount={false}
               showTaxType={false}

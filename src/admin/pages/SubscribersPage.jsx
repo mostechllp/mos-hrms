@@ -1,12 +1,13 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import {
-  Search, RefreshCw, Users, AlertCircle, LayoutGrid, List,
-  Mail, Calendar, TrendingUp, CreditCard, Sparkles, UserCheck,
-  Download, ChevronLeft, ChevronRight, Filter,
+  Search, Users, AlertCircle, LayoutGrid, List,
+  Mail, Calendar, TrendingUp, UserCheck, Sparkles,
+  ChevronLeft, ChevronRight, X, ShieldCheck, Receipt, Clock,
+  Image as ImageIcon, CheckCircle2, XCircle, CreditCard,
 } from "lucide-react";
 import { fetchSubscriptions, fetchSubscriptionOptions } from "../store/slices/subscriptionSlice";
-import SubscriberDetailModal from "../components/subscriptions/SubscriberDetailModal";
+import { createPortal } from "react-dom";
 
 /* ---------- primitives ---------- */
 
@@ -16,9 +17,11 @@ const StatusPill = ({ status }) => {
     Trialing:  "bg-[#f0f4ff] text-[#3b82f6] dark:bg-blue-900/30 dark:text-blue-400",
     "Past due":"bg-[#fff8e6] text-[#f59e0b] dark:bg-amber-900/30 dark:text-amber-400",
     Cancelled: "bg-[#fee2e2] text-[#ef4444] dark:bg-red-900/30 dark:text-red-400",
+    "Pending Verification": "bg-[#fff8e6] text-[#f59e0b] dark:bg-amber-900/30 dark:text-amber-400",
+    "Upgrade Requested": "bg-[#f4f0fd] text-[#7c5cfc] dark:bg-purple-900/30 dark:text-purple-400",
   };
   return (
-    <span className={`px-2.5 py-1 rounded-full text-[10px] md:text-xs font-semibold ${styles[status] || styles.Draft}`}>
+    <span className={`px-2.5 py-1 rounded-full text-[10px] md:text-xs font-semibold ${styles[status] || styles.Active}`}>
       {status}
     </span>
   );
@@ -29,11 +32,348 @@ const money = (v, currency = "INR") => {
   return `${currency === "INR" ? "₹" : currency + " "}${n.toLocaleString("en-IN")}`;
 };
 
+const formatDate = (dateString) => {
+  if (!dateString || dateString === "—") return "—";
+  try {
+    return new Date(dateString).toLocaleDateString("en-GB", {
+      day: "2-digit", month: "short", year: "numeric",
+    });
+  } catch {
+    return dateString;
+  }
+};
+
+/* ---------- dummy data (fallback when API returns nothing) ---------- */
+
+const DUMMY_SUBSCRIBERS = [
+  {
+    id: "sub_1001",
+    customer: "Aarav Sharma",
+    email: "aarav.sharma@example.com",
+    plan: "Starter",
+    status: "Pending Verification",
+    startedAt: "2025-01-10T09:15:00Z",
+    nextBillingAt: "2025-02-10T09:15:00Z",
+    mrr: 499,
+    paymentScreenshotName: "payment-aarav.png",
+    paymentScreenshotPreview:
+      "https://images.unsplash.com/photo-1554224155-6726b3ff858f?w=1200&q=80",
+    paymentRef: "UPI-2384A9F1",
+    paymentMethod: "UPI",
+    notes: "Screenshot shows ₹499 paid via UPI on 10 Jan.",
+  },
+  {
+    id: "sub_1002",
+    customer: "Diya Verma",
+    email: "diya.verma@example.com",
+    plan: "Growth",
+    status: "Active",
+    startedAt: "2024-11-02T12:00:00Z",
+    nextBillingAt: "2025-02-02T12:00:00Z",
+    mrr: 1499,
+    paymentScreenshotName: "payment-diya.png",
+    paymentScreenshotPreview:
+      "https://images.unsplash.com/photo-1556742049-0cfed4f6a45d?w=1200&q=80",
+    paymentRef: "CARD-8841-22KD",
+    paymentMethod: "Card",
+    notes: "Auto-renewed successfully.",
+  },
+  {
+    id: "sub_1003",
+    customer: "Kabir Nair",
+    email: "kabir.nair@example.com",
+    plan: "Starter",
+    status: "Trialing",
+    startedAt: "2025-01-20T08:30:00Z",
+    nextBillingAt: "2025-02-03T08:30:00Z",
+    mrr: 0,
+    paymentScreenshotName: null,
+    paymentScreenshotPreview: null,
+    paymentRef: "—",
+    paymentMethod: "—",
+    notes: "14-day trial ends soon.",
+  },
+  {
+    id: "sub_1004",
+    customer: "Meera Iyer",
+    email: "meera.iyer@example.com",
+    plan: "Enterprise",
+    status: "Active",
+    startedAt: "2024-09-15T10:45:00Z",
+    nextBillingAt: "2025-02-15T10:45:00Z",
+    mrr: 4999,
+    paymentScreenshotName: "payment-meera.png",
+    paymentScreenshotPreview:
+      "https://images.unsplash.com/photo-1563013544-824ae1b704d3?w=1200&q=80",
+    paymentRef: "NEFT-9920-XM",
+    paymentMethod: "Bank Transfer",
+    notes: "Annual contract, monthly billing.",
+  },
+  {
+    id: "sub_1005",
+    customer: "Rohan Patel",
+    email: "rohan.patel@example.com",
+    plan: "Growth",
+    status: "Past due",
+    startedAt: "2024-10-01T14:20:00Z",
+    nextBillingAt: "2025-01-01T14:20:00Z",
+    mrr: 1499,
+    paymentScreenshotName: "payment-rohan.png",
+    paymentScreenshotPreview:
+      "https://images.unsplash.com/photo-1580519542036-c47de6196ba5?w=1200&q=80",
+    paymentRef: "UPI-7712-LM",
+    paymentMethod: "UPI",
+    notes: "Card declined — reminder sent.",
+  },
+  {
+    id: "sub_1006",
+    customer: "Ananya Reddy",
+    email: "ananya.reddy@example.com",
+    plan: "Starter",
+    status: "Cancelled",
+    startedAt: "2024-08-11T16:00:00Z",
+    nextBillingAt: "2024-12-11T16:00:00Z",
+    mrr: 0,
+    paymentScreenshotName: null,
+    paymentScreenshotPreview: null,
+    paymentRef: "—",
+    paymentMethod: "—",
+    notes: "Cancelled by user.",
+  },
+];
+
+const DUMMY_PLANS = [
+  { id: "p1", name: "Starter", price: 499, currency: "INR", interval: "Monthly", billingCycle: "Monthly", status: "Active", features: ["1 user", "5 invoices/mo", "Email support"] },
+  { id: "p2", name: "Growth", price: 1499, currency: "INR", interval: "Monthly", billingCycle: "Monthly", status: "Active", features: ["5 users", "Unlimited invoices", "Priority support"] },
+  { id: "p3", name: "Enterprise", price: 4999, currency: "INR", interval: "Monthly", billingCycle: "Monthly", status: "Active", features: ["Unlimited users", "Dedicated manager", "Custom integrations"] },
+];
+
+/* ---------- side drawer / half-page modal ---------- */
+
+const SubscriberDrawer = ({ subscriber, plan, onClose, onVerify, onReject }) => {
+  if (!subscriber) return null;
+  const isPending = subscriber.status === "Pending Verification";
+
+  return createPortal(
+    <div className="fixed inset-0 z-50 flex items-center justify-center sm:justify-end">
+      {/* backdrop */}
+      <div
+        className="absolute inset-0 bg-black/50 backdrop-blur-sm"
+        onClick={onClose}
+      />
+
+      {/* panel — half width on desktop, near full width on mobile */}
+      <aside className="relative h-full sm:h-full w-full sm:w-[48vw] lg:w-[50vw] max-w-[820px] bg-white dark:bg-gray-800 shadow-2xl sm:border-l border-gray-200 dark:border-gray-700 overflow-y-auto animate-slide-in flex flex-col">
+        {/* header */}
+        <div className="sticky top-0 z-10 bg-white/95 dark:bg-gray-800/95 backdrop-blur border-b border-gray-100 dark:border-gray-700 px-5 py-4 flex items-center justify-between">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-full bg-[#f0f4ff] dark:bg-blue-900/30 text-[#3b82f6] dark:text-blue-400 flex items-center justify-center font-bold text-sm flex-shrink-0">
+              {subscriber.customer?.charAt(0)?.toUpperCase() || "?"}
+            </div>
+            <div className="min-w-0">
+              <h3 className="text-base font-bold text-gray-900 dark:text-white truncate">
+                {subscriber.customer}
+              </h3>
+              <p className="text-[11px] text-gray-500 dark:text-gray-400 truncate">
+                {subscriber.email}
+              </p>
+            </div>
+          </div>
+          <button
+            onClick={onClose}
+            className="p-1.5 rounded-full text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <div className="p-5 space-y-5 flex-1">
+          {/* status */}
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+              Status
+            </span>
+            <StatusPill status={subscriber.status} />
+          </div>
+
+          {/* two-column layout on wider drawer */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            {/* left column */}
+            <div className="space-y-5">
+              {/* plan summary */}
+              <div className="bg-gray-50 dark:bg-gray-900/50 rounded-xl p-4 border border-gray-100 dark:border-gray-700">
+                <div className="flex items-start justify-between mb-1">
+                  <div>
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                      Plan
+                    </p>
+                    <p className="text-sm font-bold text-gray-900 dark:text-white">
+                      {subscriber.plan}
+                    </p>
+                    {plan && (
+                      <p className="text-[11px] text-gray-500 dark:text-gray-400">
+                        {plan.interval} · {plan.billingCycle}
+                      </p>
+                    )}
+                  </div>
+                  <p className="text-lg font-bold text-gray-900 dark:text-white tabular-nums">
+                    {money(subscriber.mrr)}
+                  </p>
+                </div>
+                {plan?.features?.length > 0 && (
+                  <ul className="mt-3 space-y-1">
+                    {plan.features.map((f, i) => (
+                      <li
+                        key={i}
+                        className="flex items-start gap-2 text-[11.5px] text-gray-600 dark:text-gray-300"
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5 text-green-500 mt-0.5 flex-shrink-0" />
+                        <span>{f}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+
+              {/* key dates */}
+              <div className="grid grid-cols-2 gap-3">
+                <div className="bg-white dark:bg-gray-800 border border-gray-100 dark:border-gray-700 rounded-xl p-3">
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-1">
+                    Started
+                  </p>
+                  <p className="text-[12.5px] font-medium text-gray-900 dark:text-gray-100 flex items-center gap-1.5">
+                    <Clock className="w-3.5 h-3.5 text-gray-400" />
+                    {formatDate(subscriber.startedAt)}
+                  </p>
+                </div>
+                <div className="bg-white dark:bg-gray-800 border border-gray-100 dark:border-gray-700 rounded-xl p-3">
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-1">
+                    Next billing
+                  </p>
+                  <p className="text-[12.5px] font-medium text-gray-900 dark:text-gray-100 flex items-center gap-1.5">
+                    <Calendar className="w-3.5 h-3.5 text-gray-400" />
+                    {formatDate(subscriber.nextBillingAt)}
+                  </p>
+                </div>
+              </div>
+
+              {/* payment details */}
+              <div>
+                <h4 className="text-xs font-bold text-gray-800 dark:text-gray-200 mb-2 flex items-center gap-1.5">
+                  <Receipt className="w-4 h-4 text-[#10b981]" /> Payment details
+                </h4>
+                <dl className="text-[12px] divide-y divide-gray-100 dark:divide-gray-700/60 bg-gray-50 dark:bg-gray-900/40 rounded-xl border border-gray-100 dark:border-gray-700">
+                  <div className="flex justify-between px-3 py-2">
+                    <dt className="text-gray-500 dark:text-gray-400">Reference</dt>
+                    <dd className="font-semibold text-gray-800 dark:text-gray-200">
+                      {subscriber.paymentRef || "—"}
+                    </dd>
+                  </div>
+                  <div className="flex justify-between px-3 py-2">
+                    <dt className="text-gray-500 dark:text-gray-400">Method</dt>
+                    <dd className="font-semibold text-gray-800 dark:text-gray-200">
+                      {subscriber.paymentMethod || "—"}
+                    </dd>
+                  </div>
+                  <div className="flex justify-between px-3 py-2">
+                    <dt className="text-gray-500 dark:text-gray-400">Amount</dt>
+                    <dd className="font-semibold text-gray-800 dark:text-gray-200 tabular-nums">
+                      {money(subscriber.mrr)}
+                    </dd>
+                  </div>
+                </dl>
+              </div>
+            </div>
+
+            {/* right column — screenshot + notes */}
+            <div className="space-y-5">
+              <div>
+                <h4 className="text-xs font-bold text-gray-800 dark:text-gray-200 mb-2 flex items-center gap-1.5">
+                  <ImageIcon className="w-4 h-4 text-[#10b981]" /> Payment screenshot
+                </h4>
+
+                {subscriber.paymentScreenshotPreview ? (
+                  <a
+                    href={subscriber.paymentScreenshotPreview}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="block rounded-xl overflow-hidden border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900/40 group"
+                  >
+                    <img
+                      src={subscriber.paymentScreenshotPreview}
+                      alt={subscriber.paymentScreenshotName || "Payment screenshot"}
+                      className="w-full h-64 object-contain bg-white dark:bg-gray-900 group-hover:opacity-95 transition-opacity"
+                    />
+                    <div className="px-3 py-2 flex items-center justify-between border-t border-gray-100 dark:border-gray-700 bg-white dark:bg-gray-800">
+                      <p className="text-[11px] text-gray-500 truncate max-w-[220px]">
+                        {subscriber.paymentScreenshotName || "Screenshot"}
+                      </p>
+                      <span className="text-[11px] font-semibold text-green-600 dark:text-green-400">
+                        Open ↗
+                      </span>
+                    </div>
+                  </a>
+                ) : (
+                  <div className="rounded-xl border border-dashed border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900/40 p-6 text-center text-gray-400">
+                    <ImageIcon className="w-8 h-8 mx-auto mb-2" />
+                    <p className="text-[12px]">No payment screenshot uploaded.</p>
+                  </div>
+                )}
+              </div>
+
+              {subscriber.notes && (
+                <div>
+                  <h4 className="text-xs font-bold text-gray-800 dark:text-gray-200 mb-2">
+                    Notes
+                  </h4>
+                  <p className="text-[12px] text-gray-600 dark:text-gray-300 bg-gray-50 dark:bg-gray-900/40 rounded-xl border border-gray-100 dark:border-gray-700 px-3 py-2 leading-relaxed">
+                    {subscriber.notes}
+                  </p>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* sticky footer actions for pending verification */}
+        {isPending && (
+          <div className="sticky bottom-0 bg-white/95 dark:bg-gray-800/95 backdrop-blur border-t border-gray-100 dark:border-gray-700 px-5 py-4">
+            <p className="text-[11px] text-amber-600 dark:text-amber-400 font-medium mb-2 flex items-center gap-1.5">
+              <ShieldCheck className="w-3.5 h-3.5" />
+              Action required — verify this payment.
+            </p>
+            <div className="flex gap-2">
+              <button
+                onClick={() => onReject?.(subscriber)}
+                className="flex-1 bg-white dark:bg-gray-800 border border-red-200 dark:border-red-900/40 text-red-600 dark:text-red-400 font-semibold py-2.5 rounded-xl text-sm hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors flex items-center justify-center gap-1.5"
+              >
+                <XCircle className="w-4 h-4" /> Reject
+              </button>
+              <button
+                onClick={() => onVerify?.(subscriber)}
+                className="flex-1 bg-green-500 hover:bg-green-600 text-white font-bold py-2.5 rounded-xl text-sm transition-colors flex items-center justify-center gap-1.5"
+              >
+                <CheckCircle2 className="w-4 h-4" /> Verify & Activate
+              </button>
+            </div>
+          </div>
+        )}
+      </aside>
+    </div>,
+    document.body
+  );
+};
+
 /* ---------- page ---------- */
 
 const SubscribersPage = () => {
   const dispatch = useDispatch();
-  const { plans, subscribers, loading, error } = useSelector((s) => s.subscriptions);
+  const { plans: apiPlans, subscribers: apiSubscribers, loading, error } = useSelector(
+    (s) => s.subscriptions
+  );
+
+  const plans = apiPlans?.length ? apiPlans : DUMMY_PLANS;
+  const subscribers = apiSubscribers?.length ? apiSubscribers : DUMMY_SUBSCRIBERS;
 
   const [searchQuery, setSearchQuery] = useState("");
   const [viewMode, setViewMode] = useState("list");
@@ -41,23 +381,20 @@ const SubscribersPage = () => {
   const [planFilter, setPlanFilter] = useState("all");
   const [refreshLoading, setRefreshLoading] = useState(false);
 
-  // detail modal — subscriber being viewed
   const [viewTarget, setViewTarget] = useState(null);
 
-  // client-side pagination for now; swap for server-side when API is ready
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(15);
 
   useEffect(() => {
-    if (plans.length === 0 && subscribers.length === 0) {
+    if (apiPlans.length === 0 && apiSubscribers.length === 0) {
       dispatch(fetchSubscriptions());
       dispatch(fetchSubscriptionOptions());
     }
-  }, [dispatch, plans.length, subscribers.length]);
+  }, [dispatch, apiPlans.length, apiSubscribers.length]);
 
   useEffect(() => { setPage(1); }, [searchQuery, statusFilter, planFilter, perPage]);
 
-  /* ---- derived ---- */
   const filteredSubscribers = useMemo(() => {
     return subscribers.filter((s) => {
       const matchesSearch =
@@ -94,13 +431,11 @@ const SubscribersPage = () => {
     [plans]
   );
 
-  // look up the chosen plan for the subscriber being viewed
   const viewTargetPlan = useMemo(() => {
     if (!viewTarget) return null;
     return plans.find((p) => p.name === viewTarget.plan) || null;
   }, [viewTarget, plans]);
 
-  /* ---- actions ---- */
   const handleRefresh = async () => {
     setRefreshLoading(true);
     await Promise.all([
@@ -110,25 +445,19 @@ const SubscribersPage = () => {
     setRefreshLoading(false);
   };
 
-  const formatDate = (dateString) => {
-    if (!dateString || dateString === "—") return "—";
-    try {
-      return new Date(dateString).toLocaleDateString("en-GB", {
-        day: "2-digit", month: "short", year: "numeric",
-      });
-    } catch {
-      return dateString;
-    }
+  const handleVerify = (sub) => {
+    console.log("Verify payment for", sub.id);
+    setViewTarget(null);
   };
-
-  /* ---------- render ---------- */
+  const handleReject = (sub) => {
+    console.log("Reject payment for", sub.id);
+    setViewTarget(null);
+  };
 
   return (
     <div className="w-full overflow-x-hidden space-y-5 pb-8 px-1 sm:px-0">
-
-      {/* ---- Stat cards ---- */}
+      {/* Stat cards */}
       <div className="stats-grid grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 md:gap-4 mb-6">
-
         <div className="relative overflow-hidden bg-white dark:bg-gray-800 rounded-xl p-3 md:p-4 border border-gray-200 dark:border-gray-700 shadow-xs flex items-center gap-3 md:gap-4">
           <div className="w-8 h-8 md:w-10 md:h-10 rounded-xl bg-[#eafaf1] dark:bg-green-900/30 text-[#10b981] dark:text-green-400 flex items-center justify-center flex-shrink-0">
             <UserCheck className="w-5 h-5 md:w-6 md:h-6" />
@@ -190,7 +519,7 @@ const SubscribersPage = () => {
         </div>
       </div>
 
-      {/* ---- Heading + view switcher ---- */}
+      {/* Heading + view switcher */}
       <div className="flex justify-between items-center my-2 flex-wrap gap-3">
         <h2 className="text-lg md:text-2xl font-bold gradient-heading bg-clip-text text-transparent flex items-center gap-2">
           <Users className="text-[#10b981] w-5 h-5 md:w-6 md:h-6" />
@@ -221,7 +550,6 @@ const SubscribersPage = () => {
         </div>
       </div>
 
-      {/* ---- Error ---- */}
       {error && (
         <div className="flex items-start gap-2 px-4 py-3 rounded-lg bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-900/40 text-[12.5px] text-red-700 dark:text-red-300">
           <AlertCircle size={14} className="mt-0.5 shrink-0" />
@@ -229,7 +557,7 @@ const SubscribersPage = () => {
         </div>
       )}
 
-      {/* ---- Toolbar ---- */}
+      {/* Toolbar */}
       <div className="flex flex-col md:flex-row gap-3 md:gap-4 justify-between items-center mb-5">
         <div className="flex flex-col sm:flex-row items-center gap-3 w-full md:w-auto flex-1">
           <div className="relative w-full sm:w-44">
@@ -243,6 +571,7 @@ const SubscribersPage = () => {
               <option value="Trialing">Trialing</option>
               <option value="Past due">Past due</option>
               <option value="Cancelled">Cancelled</option>
+              <option value="Pending Verification">Pending Verification</option>
             </select>
             <i className="fas fa-chevron-down absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 text-xs pointer-events-none"></i>
           </div>
@@ -283,7 +612,7 @@ const SubscribersPage = () => {
         </div>
       </div>
 
-      {/* ---- Content ---- */}
+      {/* Content */}
       <div className="min-h-[400px]">
         {loading && subscribers.length === 0 ? (
           <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-8 text-center">
@@ -406,7 +735,7 @@ const SubscribersPage = () => {
         )}
       </div>
 
-      {/* ---- Pagination ---- */}
+      {/* Pagination */}
       {filteredSubscribers.length > 0 && (
         <div className="flex flex-col sm:flex-row items-center justify-between gap-3 mt-6">
           <div className="text-[11px] md:text-xs text-gray-500 dark:text-gray-400">
@@ -455,11 +784,12 @@ const SubscribersPage = () => {
         Subscribers are customers currently attached to a plan. Manage pricing from the Plans page.
       </p>
 
-      <SubscriberDetailModal
-        open={!!viewTarget}
+      <SubscriberDrawer
         subscriber={viewTarget}
         plan={viewTargetPlan}
         onClose={() => setViewTarget(null)}
+        onVerify={handleVerify}
+        onReject={handleReject}
       />
     </div>
   );

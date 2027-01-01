@@ -37,10 +37,12 @@ export default function LineItemsTable({
   itemOptions = [],
   currencies = [],
   taxTypes = DEFAULT_TAX_TYPES,
+  allowedTaxTypes, // NEW: array of strings, e.g. ["Exempt", "Input Tax"] — filters taxTypes
   accountOptions = [],
   onAddNewItem,
   defaultCurrency = "",
   emptyItem,
+  lockAccount = false,
   liveErrors = {},
   taxLabel = "Taxes",
   showDiscount = true,
@@ -52,14 +54,22 @@ export default function LineItemsTable({
   lineAmountFn,
   lineAmountsOnly = false,
   disabled = false,
-  /* NEW */
   qtyKey = "qty",
   discountTypes = [
     { value: "percentage", label: "%" },
     { value: "amount", label: "Amt" },
   ],
-  extraColumn, // { header: ReactNode, cell: (item, index) => ReactNode, width?: string }
+  extraColumn,
 }) {
+  /* Filter the tax type options by `allowedTaxTypes` if provided. */
+  const effectiveTaxTypes = React.useMemo(() => {
+    if (!Array.isArray(allowedTaxTypes) || allowedTaxTypes.length === 0) {
+      return taxTypes;
+    }
+    const allowed = new Set(allowedTaxTypes);
+    return taxTypes.filter((t) => allowed.has(t.value));
+  }, [taxTypes, allowedTaxTypes]);
+
   const calcAmount = (item) => {
     if (lineAmountFn) return lineAmountFn(item);
     if (lineAmountsOnly) {
@@ -159,168 +169,178 @@ export default function LineItemsTable({
             </tr>
           </thead>
           <tbody>
-            {items.map((item, index) => (
-              <tr
-                key={item.id ?? index}
-                className="align-top group border-b border-gray-200 dark:border-gray-700"
-              >
-                <td className="text-center py-2.5 text-gray-400 tabular-nums">
-                  {index + 1}
-                </td>
-                <td className="py-2.5 px-2 min-w-0">
-                  <SearchableSelect
-                    value={item.itemId ?? ""}
-                    onChange={(val) => handleItemSelect(index, val)}
-                    options={itemOptions}
-                    placeholder="Select item…"
-                    onAddNew={onAddNewItem ? () => onAddNewItem(index) : undefined}
-                    addNewLabel={onAddNewItem ? "Add new item" : undefined}
-                  />
-                  {liveErrors[`items.${index}.itemId`] && (
-                    <p className="text-[10.5px] text-red-600 dark:text-red-400 mt-1">
-                      {liveErrors[`items.${index}.itemId`]}
-                    </p>
-                  )}
-                  <input
-                    type="text"
-                    placeholder="Description (optional)"
-                    className="w-full mt-1 px-1.5 py-1 text-[11px] bg-transparent border border-transparent hover:border-gray-200 dark:hover:border-gray-600 focus:border-green-400 focus:bg-white dark:focus:bg-gray-900 rounded-md text-gray-600 dark:text-gray-300 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-green-500/20 transition"
-                    value={item.description || ""}
-                    onChange={(e) => update(index, { description: e.target.value })}
-                  />
-                </td>
+            {items.map((item, index) => {
+              const currentTaxType =
+                effectiveTaxTypes.find(
+                  (t) => t.value === item.taxType,
+                )?.value || effectiveTaxTypes[0]?.value || "Exempt";
 
-                {showAccount && (
-                  <td className="py-2.5 px-2">
+              return (
+                <tr
+                  key={item.id ?? index}
+                  className="align-top group border-b border-gray-200 dark:border-gray-700"
+                >
+                  <td className="text-center py-2.5 text-gray-400 tabular-nums">
+                    {index + 1}
+                  </td>
+                  <td className="py-2.5 px-2 min-w-0">
                     <SearchableSelect
-                      value={item.account ?? ""}
-                      onChange={(val) => update(index, { account: val })}
-                      options={accountOptions}
-                      placeholder="Account"
-                      clearable={false}
+                      value={item.itemId ?? ""}
+                      onChange={(val) => handleItemSelect(index, val)}
+                      options={itemOptions}
+                      placeholder="Select item…"
+                      onAddNew={onAddNewItem ? () => onAddNewItem(index) : undefined}
+                      addNewLabel={onAddNewItem ? "Add new item" : undefined}
+                    />
+                    {liveErrors[`items.${index}.itemId`] && (
+                      <p className="text-[10.5px] text-red-600 dark:text-red-400 mt-1">
+                        {liveErrors[`items.${index}.itemId`]}
+                      </p>
+                    )}
+                    <input
+                      type="text"
+                      placeholder="Description (optional)"
+                      className="w-full mt-1 px-1.5 py-1 text-[11px] bg-transparent border border-transparent hover:border-gray-200 dark:hover:border-gray-600 focus:border-green-400 focus:bg-white dark:focus:bg-gray-900 rounded-md text-gray-600 dark:text-gray-300 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-green-500/20 transition"
+                      value={item.description || ""}
+                      onChange={(e) => update(index, { description: e.target.value })}
                     />
                   </td>
-                )}
 
-                <td className="py-2.5 px-2">
-                  <input
-                    type="number"
-                    min="0"
-                    className={numberInputCls}
-                    value={item[qtyKey] ?? 0}
-                    onChange={(e) =>
-                      update(index, { [qtyKey]: Number(e.target.value) })
-                    }
-                  />
-                </td>
-
-                <td className="py-2.5 px-2">
-                  <input
-                    type="number"
-                    min="0"
-                    className={numberInputCls}
-                    value={item.rate}
-                    onChange={(e) => update(index, { rate: Number(e.target.value) })}
-                  />
-                </td>
-
-                {showCurrency && (
-                  <td className="py-2.5 px-2">
-                    <SearchableSelect
-                      value={item.currency ?? defaultCurrency}
-                      onChange={(val) => update(index, { currency: val })}
-                      options={currencies}
-                      clearable={false}
-                    />
-                  </td>
-                )}
-
-                {showDiscount && (
-                  <td className="py-2.5 px-2">
-                    <div className="flex items-center gap-1">
-                      <input
-                        type="number"
-                        min="0"
-                        className="w-16 px-1.5 py-1.5 text-[11px] text-right bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-md text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-green-500/30 focus:border-green-400 tabular-nums [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                        placeholder="0"
-                        value={item.discount || ""}
-                        onChange={(e) =>
-                          update(index, { discount: Number(e.target.value) || 0 })
-                        }
+                  {showAccount && (
+                    <td className="py-2.5 px-2">
+                      <SearchableSelect
+                        value={item.account ?? ""}
+                        onChange={(val) => update(index, { account: val })}
+                        options={accountOptions}
+                        placeholder="Account"
+                        clearable={false}
+                        disabled={lockAccount}
                       />
-                      {discountTypes.length > 1 && (
-                        <select
-                          value={item.discountType || discountTypes[0].value}
+                    </td>
+                  )}
+
+                  <td className="py-2.5 px-2">
+                    <input
+                      type="number"
+                      min="0"
+                      className={numberInputCls}
+                      value={item[qtyKey] ?? 0}
+                      onChange={(e) =>
+                        update(index, { [qtyKey]: Number(e.target.value) })
+                      }
+                    />
+                  </td>
+
+                  <td className="py-2.5 px-2">
+                    <input
+                      type="number"
+                      min="0"
+                      className={numberInputCls}
+                      value={item.rate}
+                      onChange={(e) => update(index, { rate: Number(e.target.value) })}
+                    />
+                  </td>
+
+                  {showCurrency && (
+                    <td className="py-2.5 px-2">
+                      <SearchableSelect
+                        value={item.currency ?? defaultCurrency}
+                        onChange={(val) => update(index, { currency: val })}
+                        options={currencies}
+                        clearable={false}
+                      />
+                    </td>
+                  )}
+
+                  {showDiscount && (
+                    <td className="py-2.5 px-2">
+                      <div className="flex items-center gap-1">
+                        <input
+                          type="number"
+                          min="0"
+                          className="w-16 px-1.5 py-1.5 text-[11px] text-right bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-md text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-green-500/30 focus:border-green-400 tabular-nums [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                          placeholder="0"
+                          value={item.discount || ""}
                           onChange={(e) =>
-                            update(index, { discountType: e.target.value })
+                            update(index, { discount: Number(e.target.value) || 0 })
                           }
-                          className="w-14 px-1 py-1.5 text-[11px] bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-md text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-green-500/30 focus:border-green-400 cursor-pointer"
+                        />
+                        {discountTypes.length > 1 && (
+                          <select
+                            value={item.discountType || discountTypes[0].value}
+                            onChange={(e) =>
+                              update(index, { discountType: e.target.value })
+                            }
+                            className="w-14 px-1 py-1.5 text-[11px] bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-md text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-green-500/30 focus:border-green-400 cursor-pointer"
+                          >
+                            {discountTypes.map((d) => (
+                              <option key={d.value} value={d.value}>
+                                {d.value === "amount"
+                                  ? item.currency || "Amt"
+                                  : d.label}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                      </div>
+                    </td>
+                  )}
+
+                  {showTaxType && (
+                    <td className="py-2.5 px-2">
+                      <div className="flex items-center gap-1">
+                        <select
+                          value={currentTaxType}
+                          onChange={(e) =>
+                            handleTaxTypeChange(index, e.target.value)
+                          }
+                          className={`${compactSelectCls} flex-1 min-w-0`}
                         >
-                          {discountTypes.map((d) => (
-                            <option key={d.value} value={d.value}>
-                              {d.value === "amount"
-                                ? item.currency || "Amt"
-                                : d.label}
+                          {effectiveTaxTypes.map((t) => (
+                            <option key={t.value} value={t.value}>
+                              {t.label}
                             </option>
                           ))}
                         </select>
-                      )}
-                    </div>
+                        <input
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          title="Tax %"
+                          placeholder="%"
+                          className="w-12 shrink-0 px-1 py-1.5 text-[11px] text-right bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-md text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-green-500/30 focus:border-green-400 tabular-nums [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                          value={item.tax || ""}
+                          onChange={(e) =>
+                            update(index, { tax: Number(e.target.value) || 0 })
+                          }
+                        />
+                      </div>
+                    </td>
+                  )}
+
+                  {extraColumn && (
+                    <td className="py-2.5 px-2">{extraColumn.cell(item, index)}</td>
+                  )}
+
+                  <td className="text-right py-2.5 px-2 font-medium text-gray-800 dark:text-gray-100 tabular-nums whitespace-nowrap">
+                    {calcAmount(item).toFixed(2)}
                   </td>
-                )}
 
-                {showTaxType && (
-                  <td className="py-2.5 px-2">
-                    <div className="flex items-center gap-1">
-                      <select
-                        value={item.taxType || "Exempt"}
-                        onChange={(e) => handleTaxTypeChange(index, e.target.value)}
-                        className={`${compactSelectCls} flex-1 min-w-0`}
-                      >
-                        {taxTypes.map((t) => (
-                          <option key={t.value} value={t.value}>
-                            {t.label}
-                          </option>
-                        ))}
-                      </select>
-                      <input
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        title="Tax %"
-                        placeholder="%"
-                        className="w-12 shrink-0 px-1 py-1.5 text-[11px] text-right bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-md text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-green-500/30 focus:border-green-400 tabular-nums [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                        value={item.tax || ""}
-                        onChange={(e) =>
-                          update(index, { tax: Number(e.target.value) || 0 })
-                        }
-                      />
-                    </div>
+                  <td className="py-2.5 text-center">
+                    <button
+                      type="button"
+                      onClick={() => removeRow(index)}
+                      disabled={items.length === 1 || disabled}
+                      className="p-1 text-gray-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-md transition-colors opacity-0 group-hover:opacity-100 disabled:opacity-0"
+                      title="Remove line"
+                      aria-label="Remove line"
+                    >
+                      <Trash2 size={13} />
+                    </button>
                   </td>
-                )}
-
-                {extraColumn && (
-                  <td className="py-2.5 px-2">{extraColumn.cell(item, index)}</td>
-                )}
-
-                <td className="text-right py-2.5 px-2 font-medium text-gray-800 dark:text-gray-100 tabular-nums whitespace-nowrap">
-                  {calcAmount(item).toFixed(2)}
-                </td>
-
-                <td className="py-2.5 text-center">
-                  <button
-                    type="button"
-                    onClick={() => removeRow(index)}
-                    disabled={items.length === 1 || disabled}
-                    className="p-1 text-gray-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-md transition-colors opacity-0 group-hover:opacity-100 disabled:opacity-0"
-                    title="Remove line"
-                    aria-label="Remove line"
-                  >
-                    <Trash2 size={13} />
-                  </button>
-                </td>
-              </tr>
-            ))}
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>

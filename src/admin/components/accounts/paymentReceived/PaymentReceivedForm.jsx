@@ -9,7 +9,8 @@ import {
   fetchPaymentCustomers,
   fetchPaymentById,
 } from "../../../store/slices/accounts/paymentsReceivedSlice";
-import { X, Upload, Settings, ChevronRight, Loader2, UserPlus } from "lucide-react";
+import { fetchCustomerById } from "../../../store/slices/accounts/customersSlice";
+import { X, Upload, Settings, ChevronRight, Loader2, UserPlus, CreditCard, Receipt, Wallet } from "lucide-react";
 import { inputCls } from "../ui";
 import SearchableSelect from "../../../../components/common/SearchableSelect";
 import TransactionNumberSettingsModal from "../common/TransactionNumberSettingsModal";
@@ -97,6 +98,15 @@ const PaymentReceivedForm = () => {
   const submitting = useSelector((s) => s.paymentsReceived.submitting);
   const error = useSelector((s) => s.paymentsReceived.error);
 
+  // Customer details (for unused credits)
+  const selectedCustomer = useSelector(
+  (s) => s.accountCustomers?.selectedCustomer,
+);
+const customerDetailsLoading = useSelector(
+  (s) => s.accountCustomers?.loading,
+);
+
+
   const payment = id
     ? existingPayment ||
       (String(selectedPayment?.id) === String(id) ? selectedPayment : null)
@@ -105,6 +115,9 @@ const PaymentReceivedForm = () => {
   const [isNumberSettingsOpen, setIsNumberSettingsOpen] = useState(false);
   const [isCustomerDrawerOpen, setIsCustomerDrawerOpen] = useState(false);
   const [invoiceRows, setInvoiceRows] = useState([]);
+
+  // Unused credits from customer details (array of credit note objects)
+  const [unusedCredits, setUnusedCredits] = useState([]);
 
   const [createdCustomer, setCreatedCustomer] = useState(null);
   const pendingCustomerRef = useRef(null);
@@ -132,6 +145,11 @@ const PaymentReceivedForm = () => {
     status: "Draft",
     bankDetails: { ...emptyBankDetails },
   });
+
+  const customerDetails =
+  selectedCustomer && String(selectedCustomer.id) === String(formData.customerId)
+    ? selectedCustomer
+    : null;
 
   /* ---- load options + customers on mount ---- */
   useEffect(() => {
@@ -190,6 +208,51 @@ const PaymentReceivedForm = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [optionsLoading, location.pathname, location.search]);
 
+  /* ---- fetch customer details (for unused credits) whenever customerId changes ---- */
+  useEffect(() => {
+  if (!formData.customerId) {
+    setUnusedCredits([]);
+    return;
+  }
+  dispatch(fetchCustomerById(formData.customerId));
+}, [dispatch, formData.customerId]);
+  // Sync unusedCredits when customerDetails arrives
+  useEffect(() => {
+    if (!customerDetails) {
+      setUnusedCredits([]);
+      return;
+    }
+    // Normalize incoming credits from whatever shape the backend uses
+    const raw =
+      customerDetails.unusedCreditsList ??
+      customerDetails.unused_credits_list ??
+      customerDetails.credits ??
+      customerDetails.credit_notes ??
+      [];
+    setUnusedCredits(
+      Array.isArray(raw)
+        ? raw.map((c, idx) => ({
+            id: c.id ?? `credit-${idx}`,
+            creditNoteNumber:
+              c.credit_note_number ?? c.creditNoteNumber ?? c.number ?? `CN-${idx + 1}`,
+            date: c.date ?? c.credit_date ?? c.creditDate ?? "",
+            amount: Number(
+              c.amount ?? c.original_amount ?? c.total ?? 0,
+            ) || 0,
+            remaining: Number(
+              c.remaining ??
+                c.balance ??
+                c.credits_remaining ??
+                c.creditsRemaining ??
+                c.remaining_amount ??
+                0,
+            ) || 0,
+            status: c.status ?? "Open",
+          }))
+        : [],
+    );
+  }, [customerDetails]);
+
   /* ---- hydrate form once we have data ---- */
   useEffect(() => {
     if (id && payment) {
@@ -223,40 +286,6 @@ const PaymentReceivedForm = () => {
         })),
       );
     }
-  }, [id, payment]);
-
-  /* ---- hydrate defaults when options arrive (new form only) ---- */
-  useEffect(() => {
-    if (!id || !payment) return;
-    setFormData({
-      customerId: payment.customerId ?? "",
-      customerName: payment.customerName ?? "",
-      currency: payment.currency || defaultCurrency,
-      amountReceived: payment.amountReceived ?? "",
-      bankCharges: payment.bankCharges ?? "",
-      paymentDate:
-        payment.paymentDate || new Date().toISOString().split("T")[0],
-      paymentNumber: payment.paymentNumber ?? "",
-      paymentMode: payment.paymentMode ?? "",
-      depositTo: payment.depositTo ?? "",
-      postDatedDate: payment.postDatedDate ?? "",
-      reference: payment.reference ?? "",
-      tdsDeducted: !!payment.tdsDeducted,
-      tdsAmount: payment.tdsAmount ?? "",
-      notes: payment.notes ?? "",
-      status: payment.status ?? "Draft",
-      bankDetails: { ...emptyBankDetails, ...(payment.bankDetails || {}) },
-    });
-    setInvoiceRows(
-      (payment.invoices || []).map((inv) => ({
-        id: inv.id,
-        invoiceNumber: inv.invoiceNumber,
-        invoiceDate: inv.invoiceDate,
-        invoiceAmount: inv.invoiceAmount,
-        amountDue: inv.amountDue,
-        appliedAmount: inv.appliedAmount ?? "",
-      })),
-    );
   }, [id, payment]);
 
   const setField = (key, value) =>
@@ -324,18 +353,18 @@ const PaymentReceivedForm = () => {
   };
 
   /* ---- customer change ---- */
-  const handleCustomerChange = (customerId) => {
-    setIsCustomerDrawerOpen(false);
-    const match = storeCustomers.find(
-      (c) => String(c.value) === String(customerId),
-    );
-    setFormData((prev) => ({
-      ...prev,
-      customerId,
-      customerName: match?.label ?? "",
-      currency: match?.baseCurrency || prev.currency,
-    }));
-  };
+ const handleCustomerChange = (customerId) => {
+  setIsCustomerDrawerOpen(false);
+  const match = storeCustomers.find(
+    (c) => String(c.value) === String(customerId),
+  );
+  setFormData((prev) => ({
+    ...prev,
+    customerId,
+    customerName: match?.label ?? "",
+    currency: match?.baseCurrency || prev.currency,
+  }));
+};
 
   const handleCreateCustomer = () => {
     navigate("/admin/accounts/sales/customers/new", {
@@ -360,6 +389,41 @@ const PaymentReceivedForm = () => {
     0,
   );
 
+  const totalUnusedCredits = unusedCredits.reduce(
+    (a, c) => a + (Number(c.remaining) || 0),
+    0,
+  );
+
+  /* ---- Apply unused credit to amountReceived (simple version) ---- */
+  const handleApplyCredit = (credit) => {
+    const rem = Number(credit.remaining) || 0;
+    if (rem <= 0) return;
+    setFormData((prev) => ({
+      ...prev,
+      amountReceived: String(
+        (Number(prev.amountReceived) || 0) + rem,
+      ),
+    }));
+    setUnusedCredits((prev) =>
+      prev.map((c) =>
+        c.id === credit.id ? { ...c, remaining: 0 } : c,
+      ),
+    );
+  };
+
+  const handleApplyAllCredits = () => {
+    if (totalUnusedCredits <= 0) return;
+    setFormData((prev) => ({
+      ...prev,
+      amountReceived: String(
+        (Number(prev.amountReceived) || 0) + totalUnusedCredits,
+      ),
+    }));
+    setUnusedCredits((prev) =>
+      prev.map((c) => ({ ...c, remaining: 0 })),
+    );
+  };
+
   /* ---- submit ---- */
   const handleSubmit = async (e) => {
     e?.preventDefault();
@@ -375,6 +439,10 @@ const PaymentReceivedForm = () => {
         amountDue: Number(r.amountDue) || 0,
         appliedAmount: Number(r.appliedAmount) || 0,
       })),
+      // Pass credits info so backend knows about applied credits
+      appliedCredits: unusedCredits
+        .filter((c) => Number(c.remaining) === 0 && Number(c.amount) > 0)
+        .map((c) => ({ creditNoteId: c.id, amount: c.amount })),
     };
 
     const action = id
@@ -587,7 +655,7 @@ const PaymentReceivedForm = () => {
               </div>
             )}
 
-            {/* Currency (only when options expose more than one) */}
+            {/* Currency */}
             {currencyOptions.length > 1 && (
               <div className="grid grid-cols-1 md:grid-cols-3 gap-x-6 gap-y-5 mt-5">
                 <Field label="Currency">
@@ -756,6 +824,110 @@ const PaymentReceivedForm = () => {
             )}
           </Card>
 
+          {/* ============ UNUSED CREDITS ============ */}
+          <Card
+            title="Unused credits"
+            description="Customer overpayments available to apply"
+            action={
+              totalUnusedCredits > 0 && (
+                <button
+                  type="button"
+                  onClick={handleApplyAllCredits}
+                  className="text-xs md:text-[12px] font-medium text-green-600 dark:text-green-400 hover:text-green-700 dark:hover:text-green-300 transition-colors"
+                >
+                  Apply all credits
+                </button>
+              )
+            }
+            className="!py-0"
+          >
+            {customerDetailsLoading ? (
+              <div className="py-8 flex items-center justify-center gap-2 text-gray-500">
+                <Loader2 size={16} className="animate-spin" />
+                <span className="text-xs">Loading credits…</span>
+              </div>
+            ) : unusedCredits.length === 0 ? (
+              <p className="py-6 text-xs text-gray-500 dark:text-gray-400 text-center">
+                {formData.customerId
+                  ? "No unused credits available for this customer."
+                  : "Select a customer to see unused credits."}
+              </p>
+            ) : (
+              <div className="overflow-x-auto -mx-5 sm:-mx-6 px-5 sm:px-6">
+                <table className="w-full min-w-[600px] border-collapse text-xs md:text-[12.5px]">
+                  <thead>
+                    <tr className="bg-gray-50 dark:bg-gray-700/50 border-y border-gray-200 dark:border-gray-700">
+                      <th className="text-left text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400 py-2.5 px-3">
+                        Date
+                      </th>
+                      <th className="text-left text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400 py-2.5 px-3">
+                        Credit Note #
+                      </th>
+                      <th className="text-right text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400 py-2.5 px-3">
+                        Original amount
+                      </th>
+                      <th className="text-right text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400 py-2.5 px-3">
+                        Remaining
+                      </th>
+                      <th className="text-right text-[10px] md:text-xs font-semibold text-gray-500 dark:text-gray-400 py-2.5 px-3 w-28">
+                        Action
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {unusedCredits.map((credit) => (
+                      <tr
+                        key={credit.id}
+                        className="border-b border-gray-200 dark:border-gray-700"
+                      >
+                        <td className="py-2.5 px-3 text-gray-600 dark:text-gray-400">
+                          {credit.date || "—"}
+                        </td>
+                        <td className="py-2.5 px-3 font-medium text-gray-800 dark:text-gray-100">
+                          {credit.creditNoteNumber || "—"}
+                        </td>
+                        <td className="py-2.5 px-3 text-right tabular-nums">
+                          {currency} {Number(credit.amount || 0).toFixed(2)}
+                        </td>
+                        <td className="py-2.5 px-3 text-right tabular-nums font-semibold text-green-600 dark:text-green-400">
+                          {currency} {Number(credit.remaining || 0).toFixed(2)}
+                        </td>
+                        <td className="py-2.5 px-3 text-right">
+                          <button
+                            type="button"
+                            disabled={Number(credit.remaining) <= 0}
+                            onClick={() => handleApplyCredit(credit)}
+                            className="inline-flex items-center gap-1 px-3 py-1 text-[11.5px] font-medium text-green-700 dark:text-green-400 bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-full hover:bg-green-100 dark:hover:bg-green-900/30 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                          >
+                            <Wallet size={12} />
+                            Apply
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot>
+                    <tr className="border-t border-gray-200 dark:border-gray-700">
+                      <td
+                        colSpan={3}
+                        className="py-2.5 text-right text-[11.5px] font-medium text-gray-500"
+                      >
+                        Total available credits
+                      </td>
+                      <td className="py-2.5 text-right text-xs md:text-[12.5px] font-semibold text-green-600 dark:text-green-400 tabular-nums">
+                        {currency} {totalUnusedCredits.toFixed(2)}
+                      </td>
+                      <td />
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            )}
+            <p className="py-3 text-[11px] text-gray-500">
+              Unused credits come from customer overpayments and open credit notes.
+            </p>
+          </Card>
+
           {/* Invoices */}
           <Card
             title="Unpaid invoices"
@@ -890,6 +1062,10 @@ const PaymentReceivedForm = () => {
             <Card title="Summary" className="h-fit">
               <div className="space-y-3 text-xs md:text-[12.5px]">
                 <SummaryRow label="Amount received" value={amount.toFixed(2)} />
+                <SummaryRow
+                  label="Unused credits"
+                  value={totalUnusedCredits.toFixed(2)}
+                />
                 <SummaryRow
                   label="Charges Applicable"
                   value={(Number(formData.bankCharges) || 0).toFixed(2)}

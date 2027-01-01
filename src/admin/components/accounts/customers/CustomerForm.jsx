@@ -33,6 +33,11 @@ import { COUNTRIES } from "../../../utils/currency";
 import TransactionNumberSettingsModal from "../common/TransactionNumberSettingsModal";
 import State from "country-state-city/lib/state";
 import Country from "country-state-city/lib/country";
+import {
+  getDialCode,
+  getDialCodeOptions,
+  splitPhone,
+} from "../../../utils/phoneCodes";
 
 /* ---------- shared validation ---------- */
 import {
@@ -87,7 +92,6 @@ const getStateOptions = (country) => {
 const StateSelect = ({ country, value, onChange, placeholder }) => {
   const options = useMemo(() => getStateOptions(country), [country]);
 
-  // a few territories have no state list
   if (!options.length) {
     return (
       <input
@@ -99,7 +103,6 @@ const StateSelect = ({ country, value, onChange, placeholder }) => {
     );
   }
 
-  // keep older typed values visible when editing
   const allOptions =
     value && !options.some((o) => o.value === value)
       ? [{ value, label: value }, ...options]
@@ -121,8 +124,14 @@ const TAX_TREATMENT_OPTIONS = [
   { value: "VAT Registered", label: "VAT Registered" },
   { value: "Non VAT Registered", label: "Non VAT Registered" },
   { value: "Out of Scope", label: "Out of Scope" },
-  { value: "VAT Registered - Designated Zone", label: "VAT Registered - Designated Zone" },
-  { value: "Non Vat Registered - Designated Zone", label: "Non Vat Registered - Designated Zone" },
+  {
+    value: "VAT Registered - Designated Zone",
+    label: "VAT Registered - Designated Zone",
+  },
+  {
+    value: "Non Vat Registered - Designated Zone",
+    label: "Non Vat Registered - Designated Zone",
+  },
 ];
 
 /* ---------- tabs ---------- */
@@ -177,12 +186,15 @@ const Card = ({ title, description, action, children, className = "" }) => (
 
 const PhoneInput = ({
   prefix = "+971",
+  prefixOptions = [],
+  onPrefixChange,
   value,
   onChange,
   placeholder,
   error,
   maxDigits = 15,
   onBlur,
+  disabled = false,
 }) => {
   const handleChange = (e) => {
     const digits = e.target.value.replace(/\D/g, "").slice(0, maxDigits);
@@ -196,9 +208,23 @@ const PhoneInput = ({
   return (
     <div className="flex flex-col gap-1">
       <div className={`flex ${error ? "ring-1 ring-red-400 rounded-lg" : ""}`}>
-        <span className="inline-flex items-center px-3 text-xs font-medium text-gray-500 bg-gray-50 dark:bg-gray-700/50 border border-r-0 border-gray-200 dark:border-gray-700 rounded-l-lg w-16 justify-center shrink-0">
-          {prefix}
-        </span>
+        {/* Prefix selector */}
+        <div className="w-[88px] shrink-0">
+          {prefixOptions.length > 0 && onPrefixChange ? (
+            <SearchableSelect
+              value={prefix}
+              onChange={(v) => onPrefixChange(v)}
+              options={prefixOptions}
+              placeholder="+"
+              clearable={false}
+              disabled={disabled}
+            />
+          ) : (
+            <span className="inline-flex items-center px-3 h-full text-xs font-medium text-gray-500 bg-gray-50 dark:bg-gray-700/50 border border-r-0 border-gray-200 dark:border-gray-700 rounded-l-lg justify-center">
+              {prefix}
+            </span>
+          )}
+        </div>
         <input
           type="text"
           inputMode="numeric"
@@ -208,7 +234,8 @@ const PhoneInput = ({
           placeholder={placeholder}
           maxLength={maxDigits}
           onBlur={onBlur}
-          className="flex-1 min-w-0 px-3 py-2 text-sm bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-r-lg text-gray-800 dark:text-gray-100 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-green-500/30 focus:border-green-400 transition"
+          disabled={disabled}
+          className="flex-1 min-w-0 px-3 py-2 text-sm bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-r-lg text-gray-800 dark:text-gray-100 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-green-500/30 focus:border-green-400 transition disabled:opacity-60"
         />
       </div>
       {error && (
@@ -229,6 +256,9 @@ const AddressBlock = ({
   onBlurField,
   countryOptions = [],
   showCountry = true,
+  dialCodeOptions = [],
+  phonePrefix = "",
+  onPhonePrefixChange,
 }) => {
   const maxPhone = maxPhoneDigits(config);
 
@@ -337,29 +367,17 @@ const AddressBlock = ({
         </Field>
 
         <Field label="Phone">
-          <div className="flex">
-            <span className="inline-flex items-center px-3 text-xs font-medium text-gray-500 bg-gray-50 dark:bg-gray-700/50 border border-r-0 border-gray-200 dark:border-gray-700 rounded-l-lg w-16 justify-center">
-              {config.dialCode}
-            </span>
-            <input
-              type="text"
-              inputMode="numeric"
-              maxLength={maxPhone}
-              className={`flex-1 min-w-0 px-3 py-2 text-sm bg-white dark:bg-gray-800 border rounded-r-lg text-gray-800 dark:text-gray-100 placeholder:text-gray-400 focus:outline-none focus:ring-2 transition ${
-                errors.phone
-                  ? "border-red-400 focus:ring-red-400/30 focus:border-red-400"
-                  : "border-gray-200 dark:border-gray-700 focus:ring-green-500/30 focus:border-green-400"
-              }`}
-              value={address.phone}
-              onChange={handlePhone}
-              onBlur={() => onBlurField?.("phone")}
-            />
-          </div>
-          {errors.phone && (
-            <p className="text-[11px] text-red-600 dark:text-red-400 mt-1">
-              {errors.phone}
-            </p>
-          )}
+          <PhoneInput
+            prefix={phonePrefix || config.dialCode}
+            prefixOptions={dialCodeOptions}
+            onPrefixChange={onPhonePrefixChange}
+            value={address.phone}
+            onChange={handlePhone}
+            placeholder="Phone"
+            maxDigits={maxPhone}
+            error={errors.phone}
+            onBlur={() => onBlurField?.("phone")}
+          />
         </Field>
 
         <Field label="Fax Number" className="sm:col-span-2">
@@ -388,6 +406,15 @@ const CustomerForm = () => {
 
   const [attachmentId, setAttachmentId] = useState(sourceDocument?.id || null);
   const [attachmentMeta, setAttachmentMeta] = useState(sourceDocument);
+
+  const dialCodeOptions = useMemo(() => getDialCodeOptions(), []);
+
+  // Prefixes for the two main phone fields (work phone, mobile).
+  const [workPrefix, setWorkPrefix] = useState("+971");
+  const [mobilePrefix, setMobilePrefix] = useState("+971");
+  // Prefixes for billing/shipping address phones.
+  const [billingPhonePrefix, setBillingPhonePrefix] = useState("+971");
+  const [shippingPhonePrefix, setShippingPhonePrefix] = useState("+971");
 
   const clearAttachment = () => {
     setAttachmentId(null);
@@ -480,17 +507,41 @@ const CustomerForm = () => {
   const PAYMENT_TERMS = formOptions.payment_terms ?? [];
   const RECEIVABLE_ACCOUNTS = formOptions.accounts_receivable ?? [];
   const countryOptions = useMemo(
-  () =>
-    Country.getAllCountries().map((c) => ({
-      value: c.isoCode,      // "KZ", "AE", "IN", ...
-      label: c.name,         // "Kazakhstan", "United Arab Emirates", ...
-      flag: c.flag,
-      phonecode: c.phonecode,
-      currency: c.currency,
-    })),
-  [],
-);
+    () =>
+      Country.getAllCountries().map((c) => ({
+        value: c.isoCode,
+        label: c.name,
+        flag: c.flag,
+        phonecode: c.phonecode,
+        currency: c.currency,
+      })),
+    [],
+  );
   const ACCOUNT_MANAGERS = formOptions.account_managers ?? [];
+
+  // Sync the main phone prefixes with the selected country.
+  useEffect(() => {
+    const code = getDialCode(resolveCountryCode(formData.country));
+    if (code) {
+      setWorkPrefix(code);
+      setMobilePrefix(code);
+    }
+  }, [formData.country]);
+
+  // Sync billing/shipping phone prefixes with their address countries.
+  useEffect(() => {
+    const code = getDialCode(
+      resolveCountryCode(formData.billingAddress.country || formData.country),
+    );
+    if (code) setBillingPhonePrefix(code);
+  }, [formData.billingAddress.country, formData.country]);
+
+  useEffect(() => {
+    const code = getDialCode(
+      resolveCountryCode(formData.shippingAddress.country || formData.country),
+    );
+    if (code) setShippingPhonePrefix(code);
+  }, [formData.shippingAddress.country, formData.country]);
 
   const immediateThroughOptions = useMemo(() => {
     const apiList =
@@ -510,6 +561,51 @@ const CustomerForm = () => {
     }
     return [];
   }, [formOptions]);
+
+  /* ---- Display name options derived from current inputs ---- */
+  const displayNameOptions = useMemo(() => {
+    const first = (formData.firstName || "").trim();
+    const last = (formData.lastName || "").trim();
+    const company = (formData.companyName || "").trim();
+    const salutation = (formData.salutation || "").trim();
+
+    const fullFirst = salutation ? `${salutation} ${first}`.trim() : first;
+    const firstLast = `${first} ${last}`.trim();
+    const firstLastWithSal = salutation
+      ? `${salutation} ${first} ${last}`.trim()
+      : firstLast;
+
+    const candidates = [];
+    if (company) {
+      candidates.push(company);
+    }
+    if (first || last) {
+      if (firstLastWithSal) candidates.push(firstLastWithSal);
+      if (firstLast && firstLast !== firstLastWithSal)
+        candidates.push(firstLast);
+      if (last && first) {
+        const lastFirst = `${last}, ${first}`;
+        if (!candidates.includes(lastFirst)) candidates.push(lastFirst);
+      }
+      if (first && !last) {
+        if (fullFirst && !candidates.includes(fullFirst))
+          candidates.push(fullFirst);
+        if (first && !candidates.includes(first)) candidates.push(first);
+      }
+      if (last && !first) {
+        if (last && !candidates.includes(last)) candidates.push(last);
+      }
+    }
+
+    const unique = [...new Set(candidates.filter(Boolean))];
+
+    return unique.map((v) => ({ value: v, label: v }));
+  }, [
+    formData.firstName,
+    formData.lastName,
+    formData.companyName,
+    formData.salutation,
+  ]);
 
   const countryConfig = useMemo(
     () => getCountryConfig(resolveCountryCode(formData.country)),
@@ -564,6 +660,7 @@ const CustomerForm = () => {
           : {}),
       },
     }));
+
   useEffect(() => {
     if (!isEdit) dispatch(fetchCustomerNumberPreferences());
   }, [dispatch, isEdit]);
@@ -640,15 +737,16 @@ const CustomerForm = () => {
     const country = existingCustomer.country ?? "";
     const { dialCode } = getCountryConfig(resolveCountryCode(country));
 
-    const cleanPhone = (val) => stripDialCode(val, dialCode);
-
-    const mapAddress = (customer, prefix) => {
+    const mapAddress = (customer, prefix, defaultPrefix) => {
       const nested =
         customer[`${prefix}Address`] || customer[`${prefix}_address`] || null;
       const src = nested || {};
 
       const pick = (camel, snake) =>
         src[camel] ?? src[snake] ?? customer[`${prefix}_${snake}`] ?? "";
+
+      const rawPhone = pick("phone", "phone");
+      const split = splitPhone(rawPhone, defaultPrefix);
 
       return {
         attention: pick("attention", "attention"),
@@ -658,8 +756,9 @@ const CustomerForm = () => {
         city: pick("city", "city"),
         state: pick("state", "state"),
         pinCode: pick("pinCode", "pin_code"),
-        phone: cleanPhone(pick("phone", "phone")),
+        phone: split.digits,
         fax: pick("fax", "fax"),
+        __phonePrefix: split.prefix,
       };
     };
 
@@ -667,6 +766,33 @@ const CustomerForm = () => {
       existingCustomer.paymentMode ?? existingCustomer.payment_mode ?? "Credit";
     const paymentMode =
       String(modeRaw).toLowerCase() === "cash" ? "Cash" : "Credit";
+
+    const { prefix: hydratedWorkPrefix, digits: workDigits } = splitPhone(
+      existingCustomer.workPhone ?? existingCustomer.work_phone ?? "",
+      getDialCode(resolveCountryCode(country)) || "+971",
+    );
+    const { prefix: hydratedMobilePrefix, digits: mobileDigits } = splitPhone(
+      existingCustomer.mobile ?? "",
+      getDialCode(resolveCountryCode(country)) || "+971",
+    );
+
+    const rawBilling = mapAddress(
+      existingCustomer,
+      "billing",
+      getDialCode(resolveCountryCode(country)) || "+971",
+    );
+    const rawShipping = mapAddress(
+      existingCustomer,
+      "shipping",
+      getDialCode(resolveCountryCode(country)) || "+971",
+    );
+
+    const { __phonePrefix: billingPhonePrefixFromHydrate, ...billingAddress } =
+      rawBilling;
+    const {
+      __phonePrefix: shippingPhonePrefixFromHydrate,
+      ...shippingAddress
+    } = rawShipping;
 
     setFormData({
       type:
@@ -685,10 +811,8 @@ const CustomerForm = () => {
         "",
       email: existingCustomer.email ?? "",
       country,
-      workPhone: cleanPhone(
-        existingCustomer.workPhone ?? existingCustomer.work_phone ?? "",
-      ),
-      mobile: cleanPhone(existingCustomer.mobile ?? ""),
+      workPhone: workDigits,
+      mobile: mobileDigits,
       language: existingCustomer.language ?? "English",
 
       tin: existingCustomer.tin ?? existingCustomer.tax_id ?? "",
@@ -754,8 +878,8 @@ const CustomerForm = () => {
         existingCustomer.portalAccess ??
         existingCustomer.portal_access ??
         false,
-      billingAddress: mapAddress(existingCustomer, "billing"),
-      shippingAddress: mapAddress(existingCustomer, "shipping"),
+      billingAddress,
+      shippingAddress,
       accountManagerId:
         existingCustomer.accountManagerId ??
         existingCustomer.account_manager_id ??
@@ -770,6 +894,11 @@ const CustomerForm = () => {
         existingCustomer.customer_number ??
         "",
     });
+
+    setWorkPrefix(hydratedWorkPrefix);
+    setMobilePrefix(hydratedMobilePrefix);
+    setBillingPhonePrefix(billingPhonePrefixFromHydrate);
+    setShippingPhonePrefix(shippingPhonePrefixFromHydrate);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [existingCustomer, formOptions.loaded]);
 
@@ -936,16 +1065,15 @@ const CustomerForm = () => {
       return;
     }
 
-    const fpMain = (phone) => formatPhone(phone, countryConfig.dialCode);
-    const fpBilling = (phone) =>
-      formatPhone(phone, billingCountryConfig.dialCode);
-    const fpShipping = (phone) =>
-      formatPhone(phone, shippingCountryConfig.dialCode);
+    const fpWork = (digits) => formatPhone(digits, workPrefix);
+    const fpMobile = (digits) => formatPhone(digits, mobilePrefix);
+    const fpBilling = (phone) => formatPhone(phone, billingPhonePrefix);
+    const fpShipping = (phone) => formatPhone(phone, shippingPhonePrefix);
 
     const payload = {
       ...formData,
-      workPhone: fpMain(formData.workPhone),
-      mobile: fpMain(formData.mobile),
+      workPhone: fpWork(formData.workPhone),
+      mobile: fpMobile(formData.mobile),
       billingAddress: {
         ...formData.billingAddress,
         phone: fpBilling(formData.billingAddress.phone),
@@ -987,8 +1115,8 @@ const CustomerForm = () => {
         .filter((cp) => !cp.id)
         .map((cp) => ({
           ...cp,
-          workPhone: fpMain(cp.workPhone),
-          mobile: fpMain(cp.mobile),
+          workPhone: fpWork(cp.workPhone),
+          mobile: fpMobile(cp.mobile),
         }));
 
       const normPhone = (v) => stripDialCode(v, countryConfig.dialCode);
@@ -1012,8 +1140,8 @@ const CustomerForm = () => {
         })
         .map((cp) => ({
           ...cp,
-          workPhone: fpMain(cp.workPhone),
-          mobile: fpMain(cp.mobile),
+          workPhone: fpWork(cp.workPhone),
+          mobile: fpMobile(cp.mobile),
         }));
 
       const localIds = new Set(
@@ -1147,7 +1275,7 @@ const CustomerForm = () => {
         {/* ================= Basic information (multi-column) ================= */}
         <Card>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-4">
-            {/* Row 1: Customer ID | Customer Type (span 2) */}
+            {/* Row 1: Customer ID | Customer Type */}
             <Field label="Customer ID">
               <div className="relative">
                 <input
@@ -1281,12 +1409,12 @@ const CustomerForm = () => {
             {/* Row 4: Display name (span 2) | Language */}
             <Field label="Display Name" required hint className="sm:col-span-2">
               <div className="space-y-2">
-                <input
-                  type="text"
-                  className={`${inputCls} bg-gray-50 dark:bg-gray-800/50 cursor-not-allowed`}
+                <SearchableSelect
                   value={formData.displayName}
-                  readOnly
-                  placeholder="Select or type to add"
+                  onChange={(v) => setField("displayName", v)}
+                  options={displayNameOptions}
+                  placeholder="Select display name format"
+                  clearable={false}
                 />
                 <p className="text-[11px] text-gray-500">In Primary Language</p>
                 <input
@@ -1320,7 +1448,9 @@ const CustomerForm = () => {
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <PhoneInput
-                  prefix={countryConfig.dialCode}
+                  prefix={workPrefix}
+                  prefixOptions={dialCodeOptions}
+                  onPrefixChange={setWorkPrefix}
                   value={formData.workPhone}
                   onChange={(e) => setField("workPhone", e.target.value)}
                   placeholder="Work Phone"
@@ -1329,7 +1459,9 @@ const CustomerForm = () => {
                   onBlur={() => markTouched("workPhone")}
                 />
                 <PhoneInput
-                  prefix={countryConfig.dialCode}
+                  prefix={mobilePrefix}
+                  prefixOptions={dialCodeOptions}
+                  onPrefixChange={setMobilePrefix}
                   value={formData.mobile}
                   onChange={(e) => setField("mobile", e.target.value)}
                   placeholder="Mobile"
@@ -1593,13 +1725,18 @@ const CustomerForm = () => {
                     pinCode: liveErrors["billingAddress.pinCode"],
                     phone: liveErrors["billingAddress.phone"],
                   }}
+                  dialCodeOptions={dialCodeOptions}
+                  phonePrefix={billingPhonePrefix}
+                  onPhonePrefixChange={setBillingPhonePrefix}
                 />
                 <AddressBlock
                   title="Shipping address"
                   address={formData.shippingAddress}
                   onChange={(k, v) => setAddressField("shippingAddress", k, v)}
                   onCopyBilling={() =>
-                    setField("shippingAddress", { ...formData.billingAddress })
+                    setField("shippingAddress", {
+                      ...formData.billingAddress,
+                    })
                   }
                   config={shippingCountryConfig}
                   countryCode={shippingCountryCode}
@@ -1609,6 +1746,9 @@ const CustomerForm = () => {
                     pinCode: liveErrors["shippingAddress.pinCode"],
                     phone: liveErrors["shippingAddress.phone"],
                   }}
+                  dialCodeOptions={dialCodeOptions}
+                  phonePrefix={shippingPhonePrefix}
+                  onPhonePrefixChange={setShippingPhonePrefix}
                 />
               </div>
             )}

@@ -11,6 +11,7 @@ import {
   clearError,
   clearSelectedBill,
 } from "../../../store/slices/accounts/billsSlice";
+import { fetchPurchaseOrderById } from "../../../store/slices/accounts/purchaseOrdersSlice";
 import {
   X,
   Plus,
@@ -138,7 +139,16 @@ const BillForm = () => {
   const isEdit = Boolean(id);
   const fileInputRef = useRef(null);
 
-  const location = useLocation();
+  const location = useLocation(); // move the existing line up here, don't declare it twice
+  const poId = isEdit ? null : new URLSearchParams(location.search).get("poId");
+  const poAppliedRef = useRef(false);
+  // remember whether we just came back from "New vendor" / "New item"
+  const returnedRef = useRef({
+    vendor: Boolean(location.state?.createdVendor),
+    row: location.state?.createdItem
+      ? (location.state?.returnForRowIndex ?? 0)
+      : null,
+  });
   const sourceDocument = location.state?.sourceDocument || null;
 
   const [attachmentId, setAttachmentId] = useState(sourceDocument?.id || null);
@@ -313,6 +323,7 @@ const BillForm = () => {
             customer: it.customer || "",
             tax: Number(it.tax ?? it.tax_rate) || 0,
             taxType,
+            poItemId: it.poItemId ?? null,
           };
         })
       : [emptyItem(defaultCurrency)];
@@ -509,6 +520,100 @@ const BillForm = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.pathname, location.search]);
 
+  useEffect(() => {
+    if (!poId || !optionsLoaded || poAppliedRef.current) return;
+    poAppliedRef.current = true;
+
+    dispatch(fetchPurchaseOrderById(poId))
+      .unwrap()
+      .then((po) => {
+        const lineDiscount =
+          po.discountType === "percentage" ? Number(po.discount) || 0 : 0;
+        // a flat PO discount has no bill field, so it goes into adjustment
+        const flatDiscount =
+          po.discountType === "percentage" ? 0 : Number(po.discount) || 0;
+
+        const term = toOptions(paymentTerms).find(
+          (t) =>
+            String(t.value).toLowerCase() ===
+            String(po.paymentTerms).toLowerCase(),
+        );
+        const days =
+          Number(String(po.paymentTerms).match(/net\s*(\d+)/i)?.[1]) || 0;
+        const due = new Date();
+        due.setDate(due.getDate() + days);
+
+        setFormData((prev) => {
+          const items = po.items
+            .filter((it) => it.remainingQty > 0)
+            .map((it) => ({
+              ...emptyItem(po.currency),
+              poItemId: it.id,
+              itemId: it.itemId,
+              name: it.name,
+              description: it.description,
+              account: it.account,
+              quantity: it.remainingQty,
+              rate: it.rate,
+              discount: lineDiscount,
+              amount: it.remainingQty * it.rate * (1 - lineDiscount / 100),
+            }));
+
+          // keep an item that was just created for one of the rows
+          const { row, vendor } = returnedRef.current;
+          const created = row != null ? prev.items[row] : null;
+          if (created?.itemId) {
+            const base = items[row] || emptyItem(po.currency);
+            const merged = {
+              ...base,
+              itemId: created.itemId,
+              name: created.name,
+              rate: created.rate,
+              tax: created.tax,
+              taxType: created.taxType,
+            };
+            merged.amount =
+              merged.quantity * merged.rate * (1 - merged.discount / 100);
+            items[row] = merged;
+          }
+
+          const keepVendor = vendor && prev.vendorId != null;
+          const taxType = po.taxType || "TDS";
+          const taxRate = po.taxRate || 0;
+          const firstBill = po.billingStatus === "not_billed";
+          const adjustment = firstBill
+            ? (po.adjustment || 0) - flatDiscount
+            : 0;
+          const { subTotal, total } = computeTotals(
+            items,
+            taxType,
+            taxRate,
+            adjustment,
+          );
+
+          return {
+            ...prev,
+            vendorId: keepVendor ? prev.vendorId : po.vendorId,
+            vendor: keepVendor ? prev.vendor : po.vendor,
+            orderNumber: po.orderNumber,
+            paymentTerms: term?.value ?? prev.paymentTerms,
+            dueDate: due.toISOString().split("T")[0],
+            currency: po.currency,
+            items: items.length ? items : prev.items,
+            taxType,
+            taxName: po.taxName,
+            taxRate,
+            adjustment,
+            notes: po.notes,
+            subTotal,
+            total,
+            balanceDue: total,
+          };
+        });
+      })
+      .catch((err) => setLocalError(String(err)));
+  }, [poId, optionsLoaded, paymentTerms, dispatch]);
+
   /* ---- derived options ---- */
 
   const vendorOptions = useMemo(() => {
@@ -674,6 +779,7 @@ const BillForm = () => {
       status: finalStatus,
       attachments: newAttachments,
       attachment_document_id: attachmentId,
+      ...(poId && { purchaseOrderId: poId }),
     };
 
     try {
@@ -894,6 +1000,13 @@ const BillForm = () => {
               defaultCurrency={formData.currency || defaultCurrency}
               emptyItem={emptyItem}
               taxLabel="Taxes"
+              allowedTaxTypes={[
+                "Exempt",
+                "Out of Scope",
+                "Output Tax",
+                "Zero Rated Tax",
+              ]}
+              taxPrefill={{ "Output Tax": 5 }}
               onAddNewItem={handleCreateItem}
               showAccount
               showCurrency

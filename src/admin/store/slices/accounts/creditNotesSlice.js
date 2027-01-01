@@ -13,7 +13,7 @@ const toBool = (v) => Boolean(v);
 /* ---- camelCase formData → snake_case payload ---- */
 
 const buildItemPayload = (item) => ({
-  item_id: item.itemId ?? null,   // ✅
+  item_id: item.itemId ?? null, // ✅
   item_name: item.name ?? item.itemName ?? null,
   description: item.description ?? null,
   account: item.account ?? null,
@@ -34,6 +34,17 @@ const buildCreditNotePayload = (d) => ({
   currency: d.currency || "INR",
   subject: d.subject ?? null,
   salesperson: d.salesperson ?? null,
+
+  // ✅ Invoice associations — multi-invoice + legacy single
+  invoice_numbers: Array.isArray(d.invoiceNumbers)
+    ? d.invoiceNumbers.filter(Boolean)
+    : d.invoiceNumber
+      ? [d.invoiceNumber]
+      : [],
+  invoice_number: d.invoiceNumbers?.[0] || d.invoiceNumber || null,
+  // If your backend keys by IDs instead of numbers, also send invoice_ids:
+  invoice_ids: Array.isArray(d.invoiceIds) ? d.invoiceIds.filter(Boolean) : [],
+
   items: (d.items || []).map(buildItemPayload),
   discount: toNumber(d.discount),
   discount_type: d.discountType === "percentage" ? "percent" : "amount",
@@ -43,22 +54,24 @@ const buildCreditNotePayload = (d) => ({
   total: toNumber(d.total),
   notes: d.notes ?? null,
   terms: d.terms ?? null,
-  
 });
 
 /* ---- snake_case → camelCase (UI shape) ---- */
 
 const fromBackendItem = (item, idx) => ({
   id: item.id ?? `item-${idx}`,
-  itemId: item.item_id ?? item.itemId ?? null,          // ✅ add
+  itemId: item.item_id ?? item.itemId ?? null, // ✅ add
   name: item.item_name ?? item.itemName ?? item.name ?? "",
   description: item.description ?? "",
   account: item.account ?? item.account_name ?? "Sales",
   qty: toNumber(item.qty ?? item.quantity),
   rate: toNumber(item.rate),
   currency: item.currency ?? "INR",
-  tax: toNumber(item.tax ?? item.tax_rate ?? item.gst_percent),  // ✅ gst_percent
-  taxType: item.tax_type ?? item.taxType ?? (Number(item.tax) > 0 ? "Output Tax" : "Exempt"),
+  tax: toNumber(item.tax ?? item.tax_rate ?? item.gst_percent), // ✅ gst_percent
+  taxType:
+    item.tax_type ??
+    item.taxType ??
+    (Number(item.tax) > 0 ? "Output Tax" : "Exempt"),
 });
 
 const fromBackendCreditNote = (n) => {
@@ -68,7 +81,7 @@ const fromBackendCreditNote = (n) => {
   const subtotal =
     toNumber(n.subtotal) || items.reduce((a, i) => a + i.qty * i.rate, 0);
   const taxTotal =
-    toNumber(n.gst_total) ||                                        // ✅
+    toNumber(n.gst_total) || // ✅
     toNumber(n.tax_total) ||
     items.reduce((a, i) => a + i.qty * i.rate * (i.tax / 100), 0);
 
@@ -117,14 +130,29 @@ const fromBackendCreditNote = (n) => {
     taxTotal,
     total: toNumber(n.total) || subtotal + taxTotal,
 
+    invoiceNumbers:
+      n.invoice_numbers ??
+      n.invoiceNumbers ??
+      n.applied_invoices?.map((x) => x.invoice_number ?? x.invoiceNumber) ??
+      (n.invoice_number
+        ? [n.invoice_number]
+        : n.invoiceNumber
+          ? [n.invoiceNumber]
+          : []),
+    invoiceNumber: n.invoice_number ?? n.invoiceNumber ?? "",
+    invoiceIds:
+      n.invoice_ids ??
+      n.invoiceIds ??
+      n.applied_invoices?.map((x) => x.invoice_id ?? x.invoiceId ?? x.id) ??
+      [],
+    appliedInvoices: n.applied_invoices ?? n.appliedInvoices ?? [],
+
     // ✅ notes / terms — API returns customer_notes / terms_and_conditions
     notes: n.customer_notes ?? n.notes ?? "",
     terms: n.terms_and_conditions ?? n.terms ?? "",
 
-    
-
     creditsRemaining: toNumber(
-      n.credits_remaining ?? n.creditsRemaining ?? n.total
+      n.credits_remaining ?? n.creditsRemaining ?? n.total,
     ),
     appliedInvoices: n.applied_invoices ?? n.appliedInvoices ?? [],
     createdAt: n.created_at ?? null,
@@ -146,7 +174,9 @@ export const fetchCreditNotes = createAsyncThunk(
     try {
       const { data } = await apiClient.get(BASE, { params });
       const paginator = data?.data ?? data;
-      const list = Array.isArray(paginator) ? paginator : paginator?.data ?? [];
+      const list = Array.isArray(paginator)
+        ? paginator
+        : (paginator?.data ?? []);
       return {
         list: list.map(fromBackendCreditNote),
         meta: {
@@ -160,7 +190,7 @@ export const fetchCreditNotes = createAsyncThunk(
     } catch (err) {
       return rejectWithValue(apiError(err, "Failed to fetch credit notes"));
     }
-  }
+  },
 );
 
 export const fetchCreditNoteById = createAsyncThunk(
@@ -172,7 +202,7 @@ export const fetchCreditNoteById = createAsyncThunk(
     } catch (err) {
       return rejectWithValue(apiError(err, "Failed to fetch credit note"));
     }
-  }
+  },
 );
 
 export const createCreditNote = createAsyncThunk(
@@ -185,7 +215,7 @@ export const createCreditNote = createAsyncThunk(
     } catch (err) {
       return rejectWithValue(apiError(err, "Failed to create credit note"));
     }
-  }
+  },
 );
 
 export const updateCreditNote = createAsyncThunk(
@@ -198,7 +228,7 @@ export const updateCreditNote = createAsyncThunk(
     } catch (err) {
       return rejectWithValue(apiError(err, "Failed to update credit note"));
     }
-  }
+  },
 );
 
 export const deleteCreditNote = createAsyncThunk(
@@ -210,7 +240,7 @@ export const deleteCreditNote = createAsyncThunk(
     } catch (err) {
       return rejectWithValue(apiError(err, "Failed to delete credit note"));
     }
-  }
+  },
 );
 
 export const updateCreditNoteStatus = createAsyncThunk(
@@ -224,7 +254,7 @@ export const updateCreditNoteStatus = createAsyncThunk(
     } catch (err) {
       return rejectWithValue(apiError(err, "Failed to update status"));
     }
-  }
+  },
 );
 
 export const fetchCreditNoteFormOptions = createAsyncThunk(
@@ -249,12 +279,12 @@ export const fetchCreditNoteFormOptions = createAsyncThunk(
                 currency: it.selling_currency ?? it.currency ?? "INR",
                 account: it.sales_account ?? it.account ?? "",
                 tax: Number(it.tax ?? 0),
-              }
+              },
         ),
         default_notes: p.default_notes ?? p.defaults?.customer_notes ?? "",
-        default_terms: p.default_terms ?? p.defaults?.terms_and_conditions ?? "",
-        default_currency:
-          p.default_currency ?? p.defaults?.currency ?? "INR",
+        default_terms:
+          p.default_terms ?? p.defaults?.terms_and_conditions ?? "",
+        default_currency: p.default_currency ?? p.defaults?.currency ?? "INR",
         salespersons: Array.isArray(p.salespersons) ? p.salespersons : [],
         customers: (p.customers || []).map((c) =>
           typeof c === "string"
@@ -264,7 +294,7 @@ export const fetchCreditNoteFormOptions = createAsyncThunk(
                 label: c.display_name ?? c.name ?? c.label,
                 email: c.email ?? "",
                 baseCurrency: c.base_currency ?? c.baseCurrency ?? "INR",
-              }
+              },
         ),
         // also carry over account defaults so we can seed the first row
         defaults: p.defaults ?? null,
@@ -272,14 +302,16 @@ export const fetchCreditNoteFormOptions = createAsyncThunk(
     } catch (err) {
       return rejectWithValue(apiError(err, "Failed to fetch form options"));
     }
-  }
+  },
 );
 
 export const fetchCustomerDetails = createAsyncThunk(
   "creditNotes/fetchCustomerDetails",
   async (customerId, { rejectWithValue }) => {
     try {
-      const { data } = await apiClient.get(`${BASE}/customer-details/${customerId}`);
+      const { data } = await apiClient.get(
+        `${BASE}/customer-details/${customerId}`,
+      );
       const p = data.data ?? data;
       return {
         id: p.id ?? customerId,
@@ -292,7 +324,7 @@ export const fetchCustomerDetails = createAsyncThunk(
     } catch (err) {
       return rejectWithValue(apiError(err, "Failed to fetch customer details"));
     }
-  }
+  },
 );
 
 export const fetchNumberPreferences = createAsyncThunk(
@@ -308,9 +340,11 @@ export const fetchNumberPreferences = createAsyncThunk(
         restartFiscalYear: toBool(p.restart_fiscal_year ?? p.restartFiscalYear),
       };
     } catch (err) {
-      return rejectWithValue(apiError(err, "Failed to fetch number preferences"));
+      return rejectWithValue(
+        apiError(err, "Failed to fetch number preferences"),
+      );
     }
-  }
+  },
 );
 
 export const updateNumberPreferences = createAsyncThunk(
@@ -328,12 +362,16 @@ export const updateNumberPreferences = createAsyncThunk(
         autoGenerate: toBool(p.auto_generate ?? prefs.autoGenerate),
         prefix: p.prefix ?? prefs.prefix,
         nextNumber: p.next_number ?? prefs.nextNumber,
-        restartFiscalYear: toBool(p.restart_fiscal_year ?? prefs.restartFiscalYear),
+        restartFiscalYear: toBool(
+          p.restart_fiscal_year ?? prefs.restartFiscalYear,
+        ),
       };
     } catch (err) {
-      return rejectWithValue(apiError(err, "Failed to update number preferences"));
+      return rejectWithValue(
+        apiError(err, "Failed to update number preferences"),
+      );
     }
-  }
+  },
 );
 
 export const exportCreditNotes = createAsyncThunk(
@@ -348,7 +386,7 @@ export const exportCreditNotes = createAsyncThunk(
     } catch (err) {
       return rejectWithValue(apiError(err, "Failed to export credit notes"));
     }
-  }
+  },
 );
 
 export const exportCreditNotesPdf = createAsyncThunk(
@@ -361,9 +399,11 @@ export const exportCreditNotesPdf = createAsyncThunk(
       });
       return data;
     } catch (err) {
-      return rejectWithValue(apiError(err, "Failed to export credit notes PDF"));
+      return rejectWithValue(
+        apiError(err, "Failed to export credit notes PDF"),
+      );
     }
-  }
+  },
 );
 
 export const importCreditNotes = createAsyncThunk(
@@ -377,7 +417,7 @@ export const importCreditNotes = createAsyncThunk(
     } catch (err) {
       return rejectWithValue(apiError(err, "Failed to import credit notes"));
     }
-  }
+  },
 );
 
 export const downloadCreditNotePdf = createAsyncThunk(
@@ -391,7 +431,7 @@ export const downloadCreditNotePdf = createAsyncThunk(
     } catch (err) {
       return rejectWithValue(apiError(err, "Failed to download PDF"));
     }
-  }
+  },
 );
 
 /* ---------- email preview / send email ---------- */
@@ -405,14 +445,14 @@ export const fetchCreditNoteEmailPreview = createAsyncThunk(
     } catch (err) {
       return rejectWithValue(apiError(err, "Failed to load email preview"));
     }
-  }
+  },
 );
 
 export const sendCreditNoteEmail = createAsyncThunk(
   "creditNotes/sendCreditNoteEmail",
   async (
     { id, to, cc, subject, message, attach_pdf = true },
-    { rejectWithValue }
+    { rejectWithValue },
   ) => {
     try {
       // Normalise cc into an array of non-empty strings (same shape as quotes)
@@ -435,7 +475,7 @@ export const sendCreditNoteEmail = createAsyncThunk(
 
       const { data } = await apiClient.post(
         `${BASE}/${id}/send-email`,
-        payload
+        payload,
       );
 
       // Same resilient shape as the quotes version:
@@ -453,11 +493,9 @@ export const sendCreditNoteEmail = createAsyncThunk(
         message: data?.message || "Credit note sent via email",
       };
     } catch (err) {
-      return rejectWithValue(
-        apiError(err, "Failed to send credit note email")
-      );
+      return rejectWithValue(apiError(err, "Failed to send credit note email"));
     }
-  }
+  },
 );
 
 /* ---------- slice ---------- */
@@ -471,7 +509,7 @@ const initialState = {
     next_credit_note_number: "",
     currencies: ["INR"],
     accounts: [],
-    items: [],  
+    items: [],
     default_notes: "",
     default_terms: "",
     default_currency: "INR",
@@ -512,7 +550,7 @@ const creditNotesSlice = createSlice({
     clearCustomerDetails: (s) => {
       s.customerDetails = null;
     },
-        clearEmailPreview: (s) => {
+    clearEmailPreview: (s) => {
       s.emailPreview = null;
       s.emailPreviewError = null;
       s.emailPreviewLoading = false;
@@ -681,7 +719,7 @@ const creditNotesSlice = createSlice({
         s.submitting = false;
         s.error = a.payload;
       });
-          /* email preview */
+    /* email preview */
     builder
       .addCase(fetchCreditNoteEmailPreview.pending, (s) => {
         s.emailPreviewLoading = true;
@@ -731,6 +769,10 @@ const creditNotesSlice = createSlice({
   },
 });
 
-export const { clearError, clearSelectedNote, clearCustomerDetails, clearEmailPreview, } =
-  creditNotesSlice.actions;
+export const {
+  clearError,
+  clearSelectedNote,
+  clearCustomerDetails,
+  clearEmailPreview,
+} = creditNotesSlice.actions;
 export default creditNotesSlice.reducer;

@@ -150,8 +150,7 @@ const StatusPill = ({ status }) => {
       "bg-green-100 text-green-600 dark:bg-green-900/30 dark:text-green-400",
     Received:
       "bg-blue-100 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400",
-    Cancelled:
-      "bg-red-100 text-red-600 dark:bg-red-900/30 dark:text-red-400",
+    Cancelled: "bg-red-100 text-red-600 dark:bg-red-900/30 dark:text-red-400",
   };
   return (
     <span
@@ -351,22 +350,13 @@ const PurchaseOrdersPage = () => {
     }
   };
 
-  const handleConvertToBill = async (order) => {
-    try {
-      const res = await dispatch(convertPurchaseOrderToBill(order.id)).unwrap();
-      showToast(res?.message || "Converted to bill", "success");
+  const handleConvertToBill = (order) =>
+    navigate(`/admin/accounts/purchases/bills/new?poId=${order.id}`);
 
-      if (res?.billId) {
-        navigate("/admin/accounts/purchases/bills", {
-          state: { openBillId: res.billId },
-        });
-        return;
-      }
-      loadOrders();
-    } catch {
-      /* error shown in banner */
-    }
-  };
+  const handleViewBill = (order) =>
+    navigate("/admin/accounts/purchases/bills", {
+      state: { openBillId: order.bills.at(-1)?.id },
+    });
 
   const handleExport = async (format) => {
     const result = await dispatch(
@@ -1032,17 +1022,23 @@ const PurchaseOrdersPage = () => {
                   <GhostAction
                     icon={CheckCircle2}
                     label="Mark as issued"
-                    onClick={() =>
-                      handleStatusChange(selectedOrder, "Issued")
-                    }
+                    onClick={() => handleStatusChange(selectedOrder, "Issued")}
                   />
                 )}
-                <GhostAction
-                  icon={Receipt}
-                  label={converting ? "Converting…" : "Convert to bill"}
-                  disabled={converting}
-                  onClick={() => handleConvertToBill(selectedOrder)}
-                />
+                {selectedOrder.billingStatus !== "billed" && (
+                  <GhostAction
+                    icon={Receipt}
+                    label="Convert to bill"
+                    onClick={() => handleConvertToBill(selectedOrder)}
+                  />
+                )}
+                {selectedOrder.bills?.length > 0 && (
+                  <GhostAction
+                    icon={Receipt}
+                    label="View bill"
+                    onClick={() => handleViewBill(selectedOrder)}
+                  />
+                )}
               </div>
 
               {/* Draft banner */}
@@ -1325,11 +1321,7 @@ const PurchaseOrdersPage = () => {
                       disabled={!shareData.shareUrl}
                       className="inline-flex items-center gap-1 px-3 py-2 text-xs font-medium text-white bg-green-500 hover:bg-green-600 rounded-lg disabled:opacity-50"
                     >
-                      {copiedShare ? (
-                        <Check size={13} />
-                      ) : (
-                        <Copy size={13} />
-                      )}
+                      {copiedShare ? <Check size={13} /> : <Copy size={13} />}
                       {copiedShare ? "Copied" : "Copy"}
                     </button>
                   </div>
@@ -1464,7 +1456,9 @@ const PoPreview = ({ order }) => {
 
       <div className="flex justify-between items-start mb-10">
         <div className="text-[11.5px] space-y-0.5">
-          <p className="font-semibold text-gray-800 dark:text-gray-100">Fidha</p>
+          <p className="font-semibold text-gray-800 dark:text-gray-100">
+            Fidha
+          </p>
           <p className="text-gray-500">Kerala</p>
           <p className="text-gray-500">India</p>
           <p className="text-gray-500">fidh3549@gmail.com</p>
@@ -1544,7 +1538,9 @@ const PoPreview = ({ order }) => {
               key={item.id ?? idx}
               className="border-b border-gray-200 dark:border-gray-700"
             >
-              <td className="py-2 px-2 text-gray-400 tabular-nums">{idx + 1}</td>
+              <td className="py-2 px-2 text-gray-400 tabular-nums">
+                {idx + 1}
+              </td>
               <td className="py-2 px-2">
                 <p className="font-medium text-gray-800 dark:text-gray-100">
                   {item.name}

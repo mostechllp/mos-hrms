@@ -1,3 +1,4 @@
+// src/admin/pages/accounts/VendorForm.jsx
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { COUNTRIES } from "../../../utils/currency";
 import { useDefaultCurrency } from "../../../hooks/useDefaultCurrency";
@@ -11,7 +12,7 @@ import {
   clearSelectedVendor,
   clearError,
 } from "../../../store/slices/accounts/vendorsSlice";
-import { X, Loader2, AlertCircle, FileText } from "lucide-react";
+import { X, Loader2, AlertCircle, FileText, HelpCircle, Upload } from "lucide-react";
 import { inputCls } from "../ui";
 import SearchableSelect from "../../../../components/common/SearchableSelect";
 import { showToast } from "../../../components/common/Toast";
@@ -49,15 +50,11 @@ export const PAYMENT_TERMS = [
   { value: "Net 60", label: "Net 60" },
 ];
 
-export const TDS_OPTIONS = [
-  { value: "", label: "Select a tax" },
-  { value: "TDS 1%", label: "TDS 1%" },
-  { value: "TDS 2%", label: "TDS 2%" },
-  { value: "TDS 5%", label: "TDS 5%" },
-  { value: "TDS 10%", label: "TDS 10%" },
+export const VENDOR_TYPES = [
+  { value: "Business", label: "Business" },
+  { value: "Individual", label: "Individual" },
 ];
 
-// Default country options if API doesn't provide them
 const DEFAULT_COUNTRIES = [
   { value: "India", label: "India" },
   { value: "United Arab Emirates", label: "United Arab Emirates" },
@@ -72,6 +69,17 @@ const DEFAULT_COUNTRIES = [
   { value: "Australia", label: "Australia" },
   { value: "Singapore", label: "Singapore" },
 ];
+
+const UAE_EMIRATES = [
+  "Abu Dhabi",
+  "Ajman",
+  "Dubai",
+  "Fujairah",
+  "Ras Al Khaimah",
+  "Sharjah",
+  "Umm Al Quwain",
+];
+const EMIRATE_OPTIONS = UAE_EMIRATES.map((e) => ({ value: e, label: e }));
 
 /* ---------- country name → ISO code ---------- */
 const COUNTRY_NAME_TO_CODE = {
@@ -101,31 +109,109 @@ const getReturnTarget = (location) => location.state?.returnTo || null;
 const getCountryConfig = (countryCode) => {
   switch (countryCode) {
     case "IN":
-      return { dialCode: "+91", taxLabel: "GSTIN / PAN", phoneLength: [10] };
+      return {
+        dialCode: "+91",
+        taxLabel: "GSTIN / PAN",
+        phoneLength: [10],
+        stateLabel: "State",
+        zipLabel: "PIN Code",
+      };
     case "US":
-      return { dialCode: "+1", taxLabel: "EIN / SSN", phoneLength: [10] };
+      return {
+        dialCode: "+1",
+        taxLabel: "EIN / SSN",
+        phoneLength: [10],
+        stateLabel: "State",
+        zipLabel: "ZIP Code",
+      };
     case "AE":
-      return { dialCode: "+971", taxLabel: "TRN (VAT)", phoneLength: [8, 9] };
+      return {
+        dialCode: "+971",
+        taxLabel: "TRN (VAT)",
+        phoneLength: [8, 9],
+        stateLabel: "Emirate",
+        zipLabel: "Postal Code",
+      };
     case "GB":
-      return { dialCode: "+44", taxLabel: "VAT Number", phoneLength: [10, 11] };
+      return {
+        dialCode: "+44",
+        taxLabel: "VAT Number",
+        phoneLength: [10, 11],
+        stateLabel: "County",
+        zipLabel: "Postcode",
+      };
     case "SA":
-      return { dialCode: "+966", taxLabel: "VAT Number", phoneLength: [9] };
+      return {
+        dialCode: "+966",
+        taxLabel: "VAT Number",
+        phoneLength: [9],
+        stateLabel: "Province",
+        zipLabel: "Postal Code",
+      };
     case "CA":
-      return { dialCode: "+1", taxLabel: "BN / SIN", phoneLength: [10] };
+      return {
+        dialCode: "+1",
+        taxLabel: "BN / SIN",
+        phoneLength: [10],
+        stateLabel: "Province",
+        zipLabel: "Postal Code",
+      };
     case "AU":
-      return { dialCode: "+61", taxLabel: "ABN", phoneLength: [9] };
+      return {
+        dialCode: "+61",
+        taxLabel: "ABN",
+        phoneLength: [9],
+        stateLabel: "State",
+        zipLabel: "Postcode",
+      };
     case "QA":
-      return { dialCode: "+974", taxLabel: "Tax ID", phoneLength: [8] };
+      return {
+        dialCode: "+974",
+        taxLabel: "Tax ID",
+        phoneLength: [8],
+        stateLabel: "Municipality",
+        zipLabel: "Postal Code",
+      };
     case "OM":
-      return { dialCode: "+968", taxLabel: "Tax ID", phoneLength: [8] };
+      return {
+        dialCode: "+968",
+        taxLabel: "Tax ID",
+        phoneLength: [8],
+        stateLabel: "Governorate",
+        zipLabel: "Postal Code",
+      };
     case "KW":
-      return { dialCode: "+965", taxLabel: "Tax ID", phoneLength: [8] };
+      return {
+        dialCode: "+965",
+        taxLabel: "Tax ID",
+        phoneLength: [8],
+        stateLabel: "Governorate",
+        zipLabel: "Postal Code",
+      };
     case "BH":
-      return { dialCode: "+973", taxLabel: "Tax ID", phoneLength: [8] };
+      return {
+        dialCode: "+973",
+        taxLabel: "Tax ID",
+        phoneLength: [8],
+        stateLabel: "Governorate",
+        zipLabel: "Postal Code",
+      };
     case "SG":
-      return { dialCode: "+65", taxLabel: "UEN / GST", phoneLength: [8] };
+      return {
+        dialCode: "+65",
+        taxLabel: "UEN / GST",
+        phoneLength: [8],
+        stateLabel: "Region",
+        zipLabel: "Postal Code",
+      };
     default:
-      return { dialCode: "+1", taxLabel: "Tax ID", phoneLength: [10] };
+      return {
+        dialCode: "+1",
+        taxLabel: "Tax ID",
+        phoneLength: [10],
+        stateLabel: "State",
+        zipLabel: "Postal Code",
+      };
   }
 };
 
@@ -141,7 +227,6 @@ const stripDialCode = (phone, dialCode) => {
   if (dialDigits && digits.startsWith(dialDigits)) {
     digits = digits.slice(dialDigits.length);
   }
-  // Remove leading trunk zero (e.g. 0XXXXXXXXXX)
   if (digits.startsWith("0") && digits.length > 1) {
     digits = digits.slice(1);
   }
@@ -150,7 +235,6 @@ const stripDialCode = (phone, dialCode) => {
 
 /* ---------- validation helpers ---------- */
 
-// Allow letters (any script), spaces, apostrophes, hyphens, periods. Strip everything else.
 const sanitizeName = (value) =>
   String(value ?? "").replace(/[^\p{L}\s'.\-]/gu, "");
 
@@ -169,32 +253,48 @@ const phoneLengthMessage = (config) =>
     ? `Must be ${config.phoneLength[0]} digits.`
     : `Must be ${config.phoneLength?.join(" or ")} digits.`;
 
+const emptyAddress = () => ({
+  attention: "",
+  country: "",
+  street1: "",
+  street2: "",
+  city: "",
+  state: "",
+  pinCode: "",
+  phone: "",
+  fax: "",
+});
+
 /* ---------- primitives ---------- */
 
-const Field = ({ label, required, children, className = "" }) => (
+const Field = ({ label, required, hint, children, className = "" }) => (
   <div className={`flex flex-col gap-1.5 ${className}`}>
     <label className="flex items-center gap-1 text-xs font-medium text-gray-600 dark:text-gray-300">
       {label}
       {required && <span className="text-red-500">*</span>}
+      {hint && <HelpCircle size={12} className="text-gray-400 ml-0.5" />}
     </label>
     {children}
   </div>
 );
 
-const Card = ({ title, description, children, className = "" }) => (
+const Card = ({ title, description, action, children, className = "" }) => (
   <section
     className={`bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl shadow-soft ${className}`}
   >
-    {(title || description) && (
-      <div className="px-5 sm:px-6 pt-5 pb-1">
-        {title && (
-          <h2 className="text-sm font-semibold text-gray-800 dark:text-gray-100 tracking-tight">
-            {title}
-          </h2>
-        )}
-        {description && (
-          <p className="text-xs text-gray-500 mt-0.5">{description}</p>
-        )}
+    {(title || description || action) && (
+      <div className="px-5 sm:px-6 pt-5 pb-1 flex items-start justify-between gap-3">
+        <div>
+          {title && (
+            <h2 className="text-sm font-semibold text-gray-800 dark:text-gray-100 tracking-tight">
+              {title}
+            </h2>
+          )}
+          {description && (
+            <p className="text-xs text-gray-500 mt-0.5">{description}</p>
+          )}
+        </div>
+        {action}
       </div>
     )}
     <div className="px-5 sm:px-6 py-5">{children}</div>
@@ -211,14 +311,13 @@ const PhoneInput = ({
 }) => {
   const handleChange = (e) => {
     const digits = e.target.value.replace(/\D/g, "").slice(0, maxDigits);
-    // preserve the parent's `onChange={(e) => …e.target.value}` contract
     onChange({ target: { value: digits } });
   };
 
   return (
     <div className="flex flex-col gap-1">
       <div className={`flex ${error ? "ring-1 ring-red-400 rounded-lg" : ""}`}>
-        <span className="inline-flex items-center px-3 text-xs font-medium text-gray-500 bg-gray-50 dark:bg-gray-700/50 border border-r-0 border-gray-200 dark:border-gray-700 rounded-l-lg w-16 justify-center">
+        <span className="inline-flex items-center px-3 text-xs font-medium text-gray-500 bg-gray-50 dark:bg-gray-700/50 border border-r-0 border-gray-200 dark:border-gray-700 rounded-l-lg w-16 justify-center shrink-0">
           {prefix}
         </span>
         <input
@@ -236,6 +335,169 @@ const PhoneInput = ({
         <p className="text-[11px] text-red-600 dark:text-red-400">{error}</p>
       )}
     </div>
+  );
+};
+
+const StateSelect = ({ country, value, onChange, placeholder }) => {
+  const code = resolveCountryCode(country);
+  const options = useMemo(() => {
+    if (code === "AE") return EMIRATE_OPTIONS;
+    return [];
+  }, [code]);
+
+  if (!options.length) {
+    return (
+      <input
+        type="text"
+        className={inputCls}
+        value={value || ""}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+      />
+    );
+  }
+  return (
+    <SearchableSelect
+      value={value || ""}
+      onChange={(v) => onChange(v || "")}
+      options={options}
+      placeholder={placeholder}
+      clearable
+    />
+  );
+};
+
+const AddressBlock = ({
+  title,
+  address,
+  onChange,
+  config,
+  countryOptions = [],
+  onBlurField,
+  onCopyFrom,
+  copyLabel = "Copy from",
+}) => {
+  const maxPhone = maxPhoneDigits(config);
+  const code = resolveCountryCode(address.country);
+
+  const handlePhone = (e) => {
+    const digits = e.target.value.replace(/\D/g, "").slice(0, maxPhone);
+    onChange("phone", digits);
+  };
+
+  const handlePinCode = (e) => {
+    const v = e.target.value.replace(/[^A-Za-z0-9\s-]/g, "");
+    onChange("pinCode", v);
+  };
+
+  return (
+    <Card
+      title={title}
+      action={
+        onCopyFrom && (
+          <button
+            type="button"
+            onClick={onCopyFrom}
+            className="inline-flex items-center gap-1 text-[11.5px] font-medium text-gray-600 dark:text-gray-300 hover:text-green-600 dark:hover:text-green-400 transition-colors"
+          >
+            <Upload size={12} className="rotate-180" /> {copyLabel}
+          </button>
+        )
+      }
+    >
+      <Field label="Attention" className="sm:col-span-2">
+        <input
+          type="text"
+          className={inputCls}
+          value={address.attention}
+          onChange={(e) => onChange("attention", e.target.value)}
+        />
+      </Field>
+
+      <Field label="Country/Region" className="sm:col-span-2">
+        <SearchableSelect
+          value={address.country || ""}
+          onChange={(v) => onChange("country", v)}
+          options={countryOptions}
+          placeholder="Select country"
+          clearable
+        />
+      </Field>
+
+      <Field label="Address (Street 1)" className="sm:col-span-2">
+        <textarea
+          rows={2}
+          className={inputCls}
+          placeholder="Street 1"
+          value={address.street1}
+          onChange={(e) => onChange("street1", e.target.value)}
+        />
+      </Field>
+
+      <Field label="Street 2" className="sm:col-span-2">
+        <textarea
+          rows={2}
+          className={inputCls}
+          placeholder="Street 2"
+          value={address.street2}
+          onChange={(e) => onChange("street2", e.target.value)}
+        />
+      </Field>
+
+      <Field label="City">
+        <input
+          type="text"
+          className={inputCls}
+          value={address.city}
+          onChange={(e) => onChange("city", e.target.value)}
+        />
+      </Field>
+
+      <Field label={config.stateLabel}>
+        <StateSelect
+          country={address.country || code}
+          value={address.state}
+          onChange={(v) => onChange("state", v)}
+          placeholder={`Select ${config.stateLabel}`}
+        />
+      </Field>
+
+      <Field label={config.zipLabel}>
+        <input
+          type="text"
+          className={inputCls}
+          value={address.pinCode}
+          onChange={handlePinCode}
+          onBlur={() => onBlurField?.("pinCode")}
+        />
+      </Field>
+
+      <Field label="Phone">
+        <div className="flex">
+          <span className="inline-flex items-center px-3 text-xs font-medium text-gray-500 bg-gray-50 dark:bg-gray-700/50 border border-r-0 border-gray-200 dark:border-gray-700 rounded-l-lg w-16 justify-center">
+            {config.dialCode}
+          </span>
+          <input
+            type="text"
+            inputMode="numeric"
+            maxLength={maxPhone}
+            className="flex-1 min-w-0 px-3 py-2 text-sm bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-r-lg text-gray-800 dark:text-gray-100 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-green-500/30 focus:border-green-400 transition"
+            value={address.phone}
+            onChange={handlePhone}
+            onBlur={() => onBlurField?.("phone")}
+          />
+        </div>
+      </Field>
+
+      <Field label="Fax Number" className="sm:col-span-2">
+        <input
+          type="text"
+          className={inputCls}
+          value={address.fax}
+          onChange={(e) => onChange("fax", e.target.value)}
+        />
+      </Field>
+    </Card>
   );
 };
 
@@ -262,7 +524,27 @@ const toFormState = (v, defaults = {}) => {
     }
   }
 
+  const mapAddress = (prefix) => {
+    const nested = v?.[`${prefix}Address`] || v?.[`${prefix}_address`];
+    const src = nested && typeof nested === "object" ? nested : {};
+    const pick = (camel, snake) =>
+      src[camel] ?? src[snake] ?? v?.[`${prefix}_${snake}`] ?? "";
+
+    return {
+      attention: pick("attention", "attention"),
+      country: pick("country", "country") || country || "",
+      street1: pick("street1", "street1"),
+      street2: pick("street2", "street2"),
+      city: pick("city", "city"),
+      state: pick("state", "state"),
+      pinCode: pick("pinCode", "pin_code"),
+      phone: stripDialCode(pick("phone", "phone"), dialCode),
+      fax: pick("fax", "fax"),
+    };
+  };
+
   return {
+    vendorType: v?.vendorType ?? v?.vendor_type ?? v?.type ?? "Business",
     salutation,
     firstName,
     lastName,
@@ -274,13 +556,15 @@ const toFormState = (v, defaults = {}) => {
     mobile: stripDialCode(v?.mobile ?? "", dialCode),
     language: v?.language ?? "English",
     gstinPan: v?.gstinPan ?? v?.gstin_pan ?? v?.pan ?? "",
-    currency: String(v?.currency ?? defaults.currency ?? "") // was "INR"
+    currency: String(v?.currency ?? defaults.currency ?? "")
       .split("-")[0]
       .trim(),
     openingBalance: v?.openingBalance ?? v?.opening_balance ?? 0,
     paymentTerms: v?.paymentTerms ?? v?.payment_terms ?? "Due on Receipt",
     status: v?.status ?? "active",
     remarks: v?.remarks ?? "",
+    deliveryAddress: mapAddress("delivery"),
+    headOfficeAddress: mapAddress("headOffice") || mapAddress("head_office"),
   };
 };
 
@@ -316,7 +600,6 @@ const VendorForm = ({ embedded = false, onSaved, onCancel }) => {
   const regional = useSelector((s) => s.settings?.regional);
   const regionalMeta = useSelector((s) => s.settings?.regionalMeta);
 
-  // Settings currency first, then the form's own list, then the vendor's own currency
   const { currencies: currencyOptions, defaultCurrency } = useDefaultCurrency(
     CURRENCIES,
     [
@@ -326,7 +609,17 @@ const VendorForm = ({ embedded = false, onSaved, onCancel }) => {
     ],
   );
 
-  // Settings stores a country CODE; this form's options may be names or codes
+  // Payment terms options — prefer backend; fallback to local list
+  const paymentTermOptions = useMemo(() => {
+    const raw = vendorsSlice.formOptions?.payment_terms;
+    if (Array.isArray(raw) && raw.length) {
+      return raw.map((t) =>
+        typeof t === "string" ? { value: t, label: t } : t,
+      );
+    }
+    return PAYMENT_TERMS;
+  }, [vendorsSlice.formOptions?.payment_terms]);
+
   const defaultCountry = useMemo(() => {
     const code = regional?.country;
     const name =
@@ -345,15 +638,38 @@ const VendorForm = ({ embedded = false, onSaved, onCancel }) => {
 
   const countryTouched = useRef(false);
   const currencyTouched = useRef(false);
+  const displayNameManualRef = useRef(false);
 
   const [formData, setFormData] = useState(() =>
-  toFormState(null, { country: defaultCountry, currency: defaultCurrency }),
-);
-const [hydrated, setHydrated] = useState(false); 
+    toFormState(null, { country: defaultCountry, currency: defaultCurrency }),
+  );
+  const [hydrated, setHydrated] = useState(false);
 
   const countryConfig = useMemo(
     () => getCountryConfig(resolveCountryCode(formData.country)),
     [formData.country],
+  );
+
+  const deliveryCountryCode = useMemo(
+    () =>
+      resolveCountryCode(formData.deliveryAddress.country || formData.country),
+    [formData.deliveryAddress.country, formData.country],
+  );
+  const deliveryCountryConfig = useMemo(
+    () => getCountryConfig(deliveryCountryCode),
+    [deliveryCountryCode],
+  );
+
+  const headOfficeCountryCode = useMemo(
+    () =>
+      resolveCountryCode(
+        formData.headOfficeAddress.country || formData.country,
+      ),
+    [formData.headOfficeAddress.country, formData.country],
+  );
+  const headOfficeCountryConfig = useMemo(
+    () => getCountryConfig(headOfficeCountryCode),
+    [headOfficeCountryCode],
   );
 
   useEffect(() => {
@@ -366,6 +682,7 @@ const [hydrated, setHydrated] = useState(false);
     setHydrated(false);
     countryTouched.current = false;
     currencyTouched.current = false;
+    displayNameManualRef.current = false;
     setFormData(
       toFormState(null, { country: defaultCountry, currency: defaultCurrency }),
     );
@@ -373,6 +690,7 @@ const [hydrated, setHydrated] = useState(false);
     dispatch(clearError());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, dispatch]);
+
   useEffect(() => {
     if (isEdit && String(selectedVendor?.id) !== String(id)) {
       dispatch(fetchVendorById(id));
@@ -418,19 +736,77 @@ const [hydrated, setHydrated] = useState(false);
     }));
   }, [isEdit, defaultCountry, defaultCurrency]);
 
-  // Auto-sync display name (only when the user edits name fields)
-  useEffect(() => {
-    const combinedName =
-      `${formData.salutation ? formData.salutation + " " : ""}${formData.firstName} ${formData.lastName}`.trim();
+  /* ---- Display name options derived from current inputs ---- */
+  const displayNameOptions = useMemo(() => {
+    const first = (formData.firstName || "").trim();
+    const last = (formData.lastName || "").trim();
+    const company = (formData.companyName || "").trim();
+    const salutation = (formData.salutation || "").trim();
 
+    const fullFirst = salutation ? `${salutation} ${first}`.trim() : first;
+    const firstLast = `${first} ${last}`.trim();
+    const firstLastWithSal = salutation
+      ? `${salutation} ${first} ${last}`.trim()
+      : firstLast;
+
+    const candidates = [];
+    if (company) candidates.push(company);
+    if (first || last) {
+      if (firstLastWithSal) candidates.push(firstLastWithSal);
+      if (firstLast && firstLast !== firstLastWithSal)
+        candidates.push(firstLast);
+      if (last && first) {
+        const lastFirst = `${last}, ${first}`;
+        if (!candidates.includes(lastFirst)) candidates.push(lastFirst);
+      }
+      if (first && !last) {
+        if (fullFirst && !candidates.includes(fullFirst))
+          candidates.push(fullFirst);
+        if (first && !candidates.includes(first)) candidates.push(first);
+      }
+      if (last && !first) {
+        if (last && !candidates.includes(last)) candidates.push(last);
+      }
+    }
+    const unique = [...new Set(candidates.filter(Boolean))];
+    return unique.map((v) => ({ value: v, label: v }));
+  }, [
+    formData.firstName,
+    formData.lastName,
+    formData.companyName,
+    formData.salutation,
+  ]);
+
+  // Keep the currently-stored displayName visible even if it's not in the list
+  const displayNameOptionsWithCurrent = useMemo(() => {
+    const current = (formData.displayName || "").trim();
+    if (current && !displayNameOptions.some((o) => o.value === current)) {
+      return [{ value: current, label: current }, ...displayNameOptions];
+    }
+    return displayNameOptions;
+  }, [displayNameOptions, formData.displayName]);
+
+  /* ---- Auto-sync display name when not manually overridden ---- */
+  useEffect(() => {
+    if (displayNameManualRef.current) return;
+    const combinedName =
+      formData.vendorType === "Business"
+        ? (formData.companyName || "").trim()
+        : `${formData.salutation ? formData.salutation + " " : ""}${formData.firstName} ${formData.lastName}`.trim();
+    if (!combinedName) return;
     setFormData((prev) => {
-      if (!combinedName) return prev;
       if (prev.displayName !== combinedName) {
         return { ...prev, displayName: combinedName };
       }
       return prev;
     });
-  }, [formData.salutation, formData.firstName, formData.lastName]);
+  }, [
+    formData.vendorType,
+    formData.salutation,
+    formData.firstName,
+    formData.lastName,
+    formData.companyName,
+  ]);
 
   // Live validation
   const liveErrors = useMemo(() => {
@@ -462,6 +838,18 @@ const [hydrated, setHydrated] = useState(false);
   const setField = (key, value) =>
     setFormData((prev) => ({ ...prev, [key]: value }));
 
+  const setAddressField = (type, key, value) =>
+    setFormData((prev) => ({
+      ...prev,
+      [type]: {
+        ...prev[type],
+        [key]: value,
+        ...(key === "country" && value !== prev[type].country
+          ? { state: "" }
+          : {}),
+      },
+    }));
+
   const handleSubmit = async (e) => {
     e?.preventDefault();
     if (submitting) return;
@@ -474,22 +862,41 @@ const [hydrated, setHydrated] = useState(false);
       return;
     }
 
+    if (formData.vendorType === "Business" && !formData.companyName.trim()) {
+      showToast("Company name is required for business vendors.", "error");
+      return;
+    }
+
     if (Object.keys(liveErrors).length > 0) {
       showToast("Please fix the highlighted fields before saving.", "error");
       return;
     }
 
-    const formatPhone = (phone) => {
+    const formatPhone = (phone, dial) => {
       if (!phone) return phone;
-      const digits = stripDialCode(phone, countryConfig.dialCode);
+      const digits = stripDialCode(phone, dial);
       if (!digits) return "";
-      return `${countryConfig.dialCode}${digits}`;
+      return `${dial}${digits}`;
     };
 
     const payload = {
       ...formData,
-      workPhone: formatPhone(formData.workPhone),
-      mobile: formatPhone(formData.mobile),
+      workPhone: formatPhone(formData.workPhone, countryConfig.dialCode),
+      mobile: formatPhone(formData.mobile, countryConfig.dialCode),
+      deliveryAddress: {
+        ...formData.deliveryAddress,
+        phone: formatPhone(
+          formData.deliveryAddress.phone,
+          deliveryCountryConfig.dialCode,
+        ),
+      },
+      headOfficeAddress: {
+        ...formData.headOfficeAddress,
+        phone: formatPhone(
+          formData.headOfficeAddress.phone,
+          headOfficeCountryConfig.dialCode,
+        ),
+      },
       attachment_document_id: attachmentId,
     };
 
@@ -594,6 +1001,29 @@ const [hydrated, setHydrated] = useState(false);
             description="Who this vendor is and how they appear across transactions"
           >
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-x-6 gap-y-5">
+              <Field label="Vendor Type" required className="lg:col-span-3">
+                <div className="flex items-center gap-6 h-9">
+                  {VENDOR_TYPES.map((t) => (
+                    <label
+                      key={t.value}
+                      className="inline-flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300 cursor-pointer"
+                    >
+                      <input
+                        type="radio"
+                        name="vendorType"
+                        checked={formData.vendorType === t.value}
+                        onChange={() => {
+                          displayNameManualRef.current = false;
+                          setField("vendorType", t.value);
+                        }}
+                        className="text-blue-600 focus:ring-blue-500 border-gray-300"
+                      />
+                      {t.label}
+                    </label>
+                  ))}
+                </div>
+              </Field>
+
               <Field label="Salutation">
                 <SearchableSelect
                   value={formData.salutation || ""}
@@ -651,12 +1081,15 @@ const [hydrated, setHydrated] = useState(false);
               </Field>
 
               <Field label="Display name" required className="lg:col-span-3">
-                <input
-                  type="text"
-                  className={`${inputCls} bg-gray-50 dark:bg-gray-800/50 cursor-not-allowed`}
+                <SearchableSelect
                   value={formData.displayName}
-                  readOnly
-                  placeholder="Auto-generated from name"
+                  onChange={(v) => {
+                    displayNameManualRef.current = true;
+                    setField("displayName", v);
+                  }}
+                  options={displayNameOptionsWithCurrent}
+                  placeholder="Select display name format"
+                  clearable={false}
                 />
               </Field>
 
@@ -773,18 +1206,15 @@ const [hydrated, setHydrated] = useState(false);
                   />
                 </div>
               </Field>
+
               <Field label="Payment terms">
-                <select
-                  className={inputCls}
+                <SearchableSelect
                   value={formData.paymentTerms}
-                  onChange={(e) => setField("paymentTerms", e.target.value)}
-                >
-                  {PAYMENT_TERMS.map((p) => (
-                    <option key={p.value} value={p.value}>
-                      {p.label}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(v) => setField("paymentTerms", v)}
+                  options={paymentTermOptions}
+                  placeholder="Select payment terms"
+                  clearable={false}
+                />
               </Field>
             </div>
 
@@ -798,6 +1228,42 @@ const [hydrated, setHydrated] = useState(false);
               />
             </Field>
           </Card>
+
+          {/* ============ ADDRESS BLOCKS ============ */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <AddressBlock
+              title="Head office address"
+              address={formData.headOfficeAddress}
+              onChange={(k, v) => setAddressField("headOfficeAddress", k, v)}
+              config={headOfficeCountryConfig}
+              countryOptions={countryOptions}
+              onBlurField={(k) =>
+                setAddressField(
+                  "headOfficeAddress",
+                  k,
+                  formData.headOfficeAddress[k],
+                )
+              }
+            />
+            <AddressBlock
+              title="Delivery location"
+              address={formData.deliveryAddress}
+              onChange={(k, v) => setAddressField("deliveryAddress", k, v)}
+              config={deliveryCountryConfig}
+              countryOptions={countryOptions}
+              onCopyFrom={() =>
+                setField("deliveryAddress", { ...formData.headOfficeAddress })
+              }
+              copyLabel="Copy from head office"
+              onBlurField={(k) =>
+                setAddressField(
+                  "deliveryAddress",
+                  k,
+                  formData.deliveryAddress[k],
+                )
+              }
+            />
+          </div>
 
           {attachmentMeta && (
             <div className="flex items-center gap-2 rounded-lg border border-gray-200 p-3">

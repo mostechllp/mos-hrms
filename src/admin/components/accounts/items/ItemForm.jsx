@@ -390,16 +390,9 @@ const ItemForm = () => {
     e?.preventDefault();
     if (submitting) return;
 
-    const isService = formData.type === "Service";
-
-    // Usage unit is NOT required when type is Service
-    if (!formData.name.trim() || !formData.selling_price) {
-      showToast("Name and selling price are required", "error");
-      return;
-    }
-
-    if (!isService && !formData.usage_unit) {
-      showToast("Usage unit is required for Goods items", "error");
+    // Only name is strictly required; sales/purchase fields are optional
+    if (!formData.name.trim()) {
+      showToast("Name is required", "error");
       return;
     }
 
@@ -562,14 +555,13 @@ const ItemForm = () => {
           >
             <div className="grid grid-cols-1 md:grid-cols-2 gap-x-5 gap-y-4">
               {/* Selling price */}
-              <Field label="Selling price" required>
+              <Field label="Selling price">
                 <CurrencyInput
                   currency={formData.selling_currency || defaultCurrency}
                   currencies={currencies}
                   onCurrencyChange={(c) => setField("selling_currency", c)}
                   value={formData.selling_price}
                   onChange={(e) => setField("selling_price", e.target.value)}
-                  required
                 />
                 <TaxPreview
                   price={formData.selling_price}
@@ -601,14 +593,14 @@ const ItemForm = () => {
                 />
               </Field>
 
-              <Field label="Sales account" required>
+              <Field label="Sales account">
                 <SearchableSelect
                   value={formData.sales_account}
                   onChange={(val) => setField("sales_account", val)}
                   options={salesAccountOptions}
                   placeholder="Select account"
                   searchPlaceholder="Search accounts..."
-                  clearable={false}
+                  clearable
                 />
               </Field>
 
@@ -633,14 +625,13 @@ const ItemForm = () => {
           >
             <div className="grid grid-cols-1 md:grid-cols-2 gap-x-5 gap-y-4">
               {/* Cost price */}
-              <Field label="Cost price" required>
+              <Field label="Cost price">
                 <CurrencyInput
                   currency={formData.cost_currency || defaultCurrency}
                   currencies={currencies}
                   onCurrencyChange={(c) => setField("cost_currency", c)}
                   value={formData.cost_price}
                   onChange={(e) => setField("cost_price", e.target.value)}
-                  required
                 />
                 <TaxPreview
                   price={formData.cost_price}
@@ -672,14 +663,14 @@ const ItemForm = () => {
                 />
               </Field>
 
-              <Field label="Purchase account" required>
+              <Field label="Purchase account">
                 <SearchableSelect
                   value={formData.purchase_account}
                   onChange={(val) => setField("purchase_account", val)}
                   options={purchaseAccountOptions}
                   placeholder="Select account"
                   searchPlaceholder="Search accounts..."
-                  clearable={false}
+                  clearable
                 />
               </Field>
 
