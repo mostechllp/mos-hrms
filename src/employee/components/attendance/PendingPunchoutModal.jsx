@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { TimeInput } from '../common/TimeInput';
 
-const PendingPunchOutModal = ({ isOpen, onClose, onSubmit, loading, pendingDate }) => {
+const PendingPunchOutModal = ({ isOpen, onClose, onSubmit, loading, pendingDate, serverError }) => {
   const [tasksCompleted, setTasksCompleted] = useState('');
   const [planTomorrow, setPlanTomorrow] = useState('');
   const [pendingWorks, setPendingWorks] = useState('');
@@ -60,10 +60,10 @@ const PendingPunchOutModal = ({ isOpen, onClose, onSubmit, loading, pendingDate 
             </p>
           </div>
 
-          {error && (
+          {(error || serverError) && (
             <div className="mb-4 p-2.5 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg text-red-600 dark:text-red-400 text-xs flex items-center gap-2">
               <i className="fas fa-exclamation-circle"></i>
-              <span>{error}</span>
+              <span>{error || serverError}</span>
             </div>
           )}
 

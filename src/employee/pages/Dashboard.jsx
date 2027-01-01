@@ -16,6 +16,7 @@ import { Line } from "react-chartjs-2";
 import {
   punchIn,
   punchOut,
+  pendingPunchOut,
   fetchDashboardData,
   startBreak,
   endBreak,
@@ -32,6 +33,7 @@ import {
   getStoredWorkTimezone,
 } from "../utils/timezone";
 import { PunchOutModal } from "../components/modals/PunchOutModal";
+import PendingPunchOutModal from "../components/attendance/PendingPunchoutModal";
 import { useAppTheme } from "../../context/ThemeContext";
 import {
   fetchMyTasks,
@@ -120,6 +122,11 @@ const Dashboard = () => {
   const [showLocationModal, setShowLocationModal] = useState(false);
   const [punchType, setPunchType] = useState("punch-in");
   const [punchOutData, setPunchOutData] = useState(null);
+  const [showPendingModal, setShowPendingModal] = useState(false);
+  const [pendingPunchDate, setPendingPunchDate] = useState("");
+  const [pendingLocationData, setPendingLocationData] = useState(null);
+  const [pendingPunchSubmitting, setPendingPunchSubmitting] = useState(false);
+  const [pendingPunchError, setPendingPunchError] = useState("");
   const [showLocationHistory, setShowLocationHistory] = useState(false);
   const [selectedMapLocation, setSelectedMapLocation] = useState(null);
 
@@ -398,7 +405,27 @@ const Dashboard = () => {
           typeof payload === "string"
             ? payload
             : payload?.message || "Punch in failed";
-        showToastMessage(errorMsg, "error", 6000);
+        const lowerMsg = errorMsg.toLowerCase();
+
+        if (
+          payload?.isPendingPunchOut ||
+          lowerMsg.includes("pending punch") ||
+          lowerMsg.includes("forgot to punch out") ||
+          lowerMsg.includes("previous day")
+        ) {
+          const dateMatch = errorMsg.match(/\d{4}-\d{2}-\d{2}/);
+          const yesterday = new Date();
+          yesterday.setDate(yesterday.getDate() - 1);
+          const fallbackDate = yesterday.toISOString().split("T")[0];
+          setPendingPunchDate(
+            payload?.pending_date || dateMatch?.[0] || fallbackDate,
+          );
+          setPendingLocationData(locationData);
+          setPendingPunchError("");
+          setShowPendingModal(true);
+        } else {
+          showToastMessage(errorMsg, "error", 6000);
+        }
       }
     } else if (punchOutData) {
       const result = await dispatch(
@@ -433,6 +460,56 @@ const Dashboard = () => {
       } else {
         showToastMessage(result.payload || "Punch out failed", "error");
       }
+    }
+  };
+
+  // Handle Pending Punch Out (previous day)
+  const handlePendingPunchOut = async (data) => {
+    setPendingPunchSubmitting(true);
+    setPendingPunchError("");
+
+    const result = await dispatch(
+      pendingPunchOut({
+        tasks_completed: data.tasks_completed,
+        plan_tomorrow: data.plan_tomorrow,
+        pending_works: data.pending_works || "",
+        punch_out_time: data.punch_out_time,
+        date: pendingPunchDate,
+        location: pendingLocationData,
+      }),
+    );
+
+    setPendingPunchSubmitting(false);
+
+    if (pendingPunchOut.fulfilled.match(result)) {
+      showToastMessage(
+        `Successfully punched out for ${pendingPunchDate}! You can now punch in today.`,
+        "success",
+      );
+      setShowPendingModal(false);
+
+      setIsOnBreak(false);
+      setTotalBreakMs(0);
+      setNumberOfBreaks(0);
+      setBreakHistory([]);
+      localStorage.removeItem("attendance-on-break");
+      localStorage.removeItem("attendance-break-start-time");
+      localStorage.removeItem("attendance-total-break-ms");
+      localStorage.removeItem("attendance-breaks-count");
+      localStorage.removeItem("attendance-break-history");
+
+      await Promise.all([
+        dispatch(fetchDashboardData()),
+        dispatch(fetchPunchStatus()),
+      ]);
+
+      setTimeout(() => {
+        showToastMessage("You can now punch in for today", "success");
+      }, 1000);
+    } else {
+      const msg = result.payload || "Failed to complete pending punch out";
+      setPendingPunchError(msg);
+      showToastMessage(msg, "error");
     }
   };
 
@@ -2194,6 +2271,19 @@ const Dashboard = () => {
         workingHoursFromAPI={todayAttendance.working_hours}
         employeeBreaks={employeeBreaks || []}
         timezone={workTimezone}
+      />
+
+      {/* Pending Punch Out Modal (Previous Day) */}
+      <PendingPunchOutModal
+        isOpen={showPendingModal}
+        onClose={() => {
+          setShowPendingModal(false);
+          setPendingPunchError("");
+        }}
+        onSubmit={handlePendingPunchOut}
+        loading={pendingPunchSubmitting}
+        pendingDate={pendingPunchDate}
+        serverError={pendingPunchError}
       />
 
       {/* Location Modal */}

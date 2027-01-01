@@ -206,10 +206,116 @@ export const punchIn = createAsyncThunk(
             `Timezone error: ${errors.timezone.join(", ")}`,
           );
         }
-        return rejectWithValue(resData.message || "Validation error");
+        const msg = resData.message || "Validation error";
+        const lowerMsg = msg.toLowerCase();
+        if (
+          resData.pending_date ||
+          resData.data?.pending_date ||
+          lowerMsg.includes("pending punch") ||
+          lowerMsg.includes("forgot to punch out") ||
+          lowerMsg.includes("previous day")
+        ) {
+          return rejectWithValue({
+            message: msg,
+            pending_date:
+              resData.pending_date ||
+              resData.data?.pending_date ||
+              resData.log_date ||
+              resData.data?.log_date ||
+              null,
+            isPendingPunchOut: true,
+          });
+        }
+        return rejectWithValue(msg);
       }
 
-      return rejectWithValue(resData.message || "Punch in failed");
+      const msg = resData.message || "Punch in failed";
+      const lowerMsg = msg.toLowerCase();
+      if (
+        resData.pending_date ||
+        resData.data?.pending_date ||
+        lowerMsg.includes("pending punch") ||
+        lowerMsg.includes("forgot to punch out") ||
+        lowerMsg.includes("previous day")
+      ) {
+        return rejectWithValue({
+          message: msg,
+          pending_date:
+            resData.pending_date ||
+            resData.data?.pending_date ||
+            resData.log_date ||
+            resData.data?.log_date ||
+            null,
+          isPendingPunchOut: true,
+        });
+      }
+
+      return rejectWithValue(msg);
+    }
+  },
+);
+
+// Pending Punch Out (for previous day with custom time)
+export const pendingPunchOut = createAsyncThunk(
+  "attendance/pendingPunchOut",
+  async (
+    {
+      tasks_completed,
+      plan_tomorrow,
+      pending_works,
+      punch_out_time,
+      date,
+      location,
+    },
+    { rejectWithValue },
+  ) => {
+    try {
+      const punchOutDateTime = `${date} ${punch_out_time}:00`;
+      const requestBody = {
+        tasks_completed,
+        plan_tomorrow,
+        pending_works,
+        punch_out_time: punchOutDateTime,
+        log_date: date,
+      };
+
+      if (location) {
+        requestBody.latitude = location.latitude;
+        requestBody.longitude = location.longitude;
+        requestBody.address = location.address;
+        Object.assign(requestBody, timezoneFields(location));
+      } else {
+        requestBody.timezone =
+          getStoredWorkTimezone() ||
+          Intl.DateTimeFormat().resolvedOptions().timeZone;
+      }
+
+      const response = await apiClient.post("/employee/punch-out", requestBody);
+
+      if (response.data && response.data.status === "success") {
+        const data = response.data.data || response.data;
+        return {
+          punch_out: data.punch_out,
+          log_date: data.log_date,
+          log_status: data.log_status,
+          id: data.id,
+          task_report: data.task_report,
+        };
+      } else {
+        return rejectWithValue(
+          response.data?.message || "Failed to complete pending punch out",
+        );
+      }
+    } catch (error) {
+      console.error("Pending punch out error:", error.response?.data || error);
+      const resData = error.response?.data || {};
+      if (resData.errors) {
+        const validationMsg = Object.values(resData.errors).flat().join(", ");
+        if (validationMsg) return rejectWithValue(validationMsg);
+      }
+      return rejectWithValue(
+        resData.message || "Failed to complete pending punch out",
+      );
     }
   },
 );
@@ -455,6 +561,22 @@ const attendanceSlice = createSlice({
         state.error = null;
       })
       .addCase(punchOut.rejected, (state, action) => {
+        state.loading = false;
+        state.error = action.payload;
+      })
+
+      // ✅ Pending Punch Out (previous day)
+      .addCase(pendingPunchOut.pending, (state) => {
+        state.loading = true;
+        state.error = null;
+      })
+      .addCase(pendingPunchOut.fulfilled, (state, action) => {
+        state.loading = false;
+        state.isPunchedIn = false;
+        state.punchOutTime = action.payload.punch_out;
+        state.error = null;
+      })
+      .addCase(pendingPunchOut.rejected, (state, action) => {
         state.loading = false;
         state.error = action.payload;
       })
