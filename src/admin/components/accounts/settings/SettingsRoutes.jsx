@@ -23,6 +23,7 @@ import OpeningBalances from "./OpeningBalances";
 import Reminders from "./Reminders";
 import CustomerPortal from "./CustomerPortal";
 import VendorPortal from "./VendorPortal";
+import TransactionNumberSeries from "./TransactionNumberSeries";
 
 const Placeholder = ({ title }) => (
   <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
@@ -60,6 +61,9 @@ const BUILT = {
   reminders: Reminders,
   "customer-portal": CustomerPortal,
   "vendor-portal": VendorPortal,
+
+  // Customization
+  "transaction-number-series": TransactionNumberSeries,
 };
 
 const titleize = (s) =>
