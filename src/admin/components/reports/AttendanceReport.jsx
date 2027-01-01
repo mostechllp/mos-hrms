@@ -707,7 +707,13 @@ const AttendanceReport = () => {
               </label>
               <DateInput
                 value={startDate}
-                onChange={(date) => setStartDate(date)}
+                onChange={(date) => {
+                  if (datePreset === "custom") setStartDate(date);
+                }}
+                disabled={datePreset !== "custom"}
+                className={
+                  datePreset !== "custom" ? "opacity-60 !cursor-not-allowed" : ""
+                }
                 placeholder="dd/mm/yyyy"
                 type="general"
               />
@@ -719,7 +725,13 @@ const AttendanceReport = () => {
               </label>
               <DateInput
                 value={endDate}
-                onChange={(date) => setEndDate(date)}
+                onChange={(date) => {
+                  if (datePreset === "custom") setEndDate(date);
+                }}
+                disabled={datePreset !== "custom"}
+                className={
+                  datePreset !== "custom" ? "opacity-60 !cursor-not-allowed" : ""
+                }
                 placeholder="dd/mm/yyyy"
                 type="general"
               />
