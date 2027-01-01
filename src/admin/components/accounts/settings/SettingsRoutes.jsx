@@ -24,6 +24,19 @@ import Reminders from "./Reminders";
 import CustomerPortal from "./CustomerPortal";
 import VendorPortal from "./VendorPortal";
 import TransactionNumberSeries from "./TransactionNumberSeries";
+import PdfTemplates from "./PdfTemplates";
+import EmailNotifications from "./EmailNotifications";
+import SmsNotifications from "./SmsNotifications";
+import ReportingTags from "./ReportingTags";
+import WebTabs from "./WebTabs";
+import DigitalSignature from "./DigitalSignature";
+import WorkflowRules from "./WorkflowRules";
+import AutomationActions from "./AutomationActions";
+import AutomationLogs from "./AutomationLogs";
+import Schedules from "./Schedules";
+import CustomersAndVendors from "./CustomersAndVendors";
+import ItemsSettings from "./ItemsSettings";
+import AccountantSettings from "./AccountantSettings";
 
 const Placeholder = ({ title }) => (
   <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
@@ -64,6 +77,23 @@ const BUILT = {
 
   // Customization
   "transaction-number-series": TransactionNumberSeries,
+  "pdf-templates": PdfTemplates,
+  "email-notifications": EmailNotifications,
+  "sms-notifications": SmsNotifications,
+  "reporting-tags": ReportingTags,
+  "web-tabs": WebTabs,
+  "digital-signature": DigitalSignature,
+
+  // Automation
+  "workflow-rules": WorkflowRules,
+  "automation-actions": AutomationActions,
+  "automation-logs": AutomationLogs,
+  schedules: Schedules,
+
+  // Module Settings -> General
+  "customers-vendors": CustomersAndVendors,
+  items: ItemsSettings,
+  accountant: AccountantSettings,
 };
 
 const titleize = (s) =>
