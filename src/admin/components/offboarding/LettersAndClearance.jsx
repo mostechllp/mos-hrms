@@ -63,7 +63,7 @@ const LettersAndClearance = () => {
       title: "Relieving Letter",
       description: "Official confirmation of employment end date and role",
       type: LETTER_TYPES.RELIEVING,
-      required: true,
+      required: false,
       generated: false,
       file_path: null,
     },
@@ -73,7 +73,7 @@ const LettersAndClearance = () => {
       description:
         "Detailed record of employment period, role, and responsibilities",
       type: LETTER_TYPES.EXPERIENCE,
-      required: true,
+      required: false,
       generated: false,
       file_path: null,
     },
@@ -83,7 +83,7 @@ const LettersAndClearance = () => {
       description:
         "Formal acknowledgment and acceptance of the employee's resignation",
       type: LETTER_TYPES.RESIGNATION_ACCEPTANCE,
-      required: true,
+      required: false,
       generated: false,
       file_path: null,
     },
@@ -92,7 +92,7 @@ const LettersAndClearance = () => {
       title: "Full and Final Settlement",
       description: "Statement of final dues, deductions, and settlement amount",
       type: LETTER_TYPES.FINAL_SETTLEMENT, // ← matches backend
-      required: true,
+      required: false,
       generated: false,
       file_path: null,
     },
@@ -547,14 +547,6 @@ const LettersAndClearance = () => {
   // POST /admin/offboarding/{id}/complete
   // ------------------------------------------------------------
   const handleSubmitAll = async () => {
-    if (!lettersIssued) {
-      showToast(
-        "Please confirm that letters are issued to the employee",
-        "warning",
-      );
-      return;
-    }
-
     const missingRequiredLetters = lettersToGenerate.filter(
       (l) => l.required && !l.generated,
     );
@@ -962,10 +954,10 @@ const LettersAndClearance = () => {
               </div>
             </div>
             <p className="text-xs text-gray-500 dark:text-gray-400 mt-2">
-              {!allLettersGenerated
-                ? "Generate all required letters to continue"
+              {allLettersGenerated
+                ? "All letters generated. Ready to complete offboarding!"
                 : pendingUploads === 0
-                  ? "All letters generated. Ready to complete offboarding!"
+                  ? "Letters are optional. Ready to complete offboarding!"
                   : `${pendingUploads} document(s) not uploaded (optional). You can still complete.`}
             </p>
           </div>
@@ -981,7 +973,7 @@ const LettersAndClearance = () => {
               />
               <span className="text-sm font-semibold text-gray-800 dark:text-gray-200">
                 Experience Letter and Relieving Letter are issued to the
-                employee. <span className="text-red-500">*</span>
+                employee.
               </span>
             </label>
           </div>
@@ -996,9 +988,9 @@ const LettersAndClearance = () => {
             </button>
             <button
               onClick={handleSubmitAll}
-              disabled={isCompleting || !lettersIssued || !allLettersGenerated}
+              disabled={isCompleting}
               className={`px-6 py-2.5 rounded-full font-semibold transition-all flex items-center justify-center gap-2 ${
-                lettersIssued && allLettersGenerated
+                !isCompleting
                   ? "bg-green-500 text-white hover:bg-green-600 shadow-sm hover:shadow-md"
                   : "bg-gray-300 text-gray-500 dark:bg-gray-700 dark:text-gray-500 cursor-not-allowed"
               }`}

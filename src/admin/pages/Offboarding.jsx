@@ -28,6 +28,7 @@ import {
   Pencil,
 } from "lucide-react";
 import { showToast } from "../../components/common/Toast";
+import apiClient from "../../utils/apiClient";
 import { fetchActiveEmployees } from "../store/slices/employeeSlice";
 import ConfirmModal from "../components/common/ConfirmModal";
 import {
@@ -98,6 +99,7 @@ const OffboardingDashboard = () => {
   const [recentOffboarding, setRecentOffboarding] = useState([]);
   const [loading, setLoading] = useState(true);
   const [progressData, setProgressData] = useState({});
+  const [extraEmployees, setExtraEmployees] = useState({});
 
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [selectedOffboarding, setSelectedOffboarding] = useState(null);
@@ -126,6 +128,65 @@ const OffboardingDashboard = () => {
     dispatch(fetchActiveEmployees());
     dispatch(fetchAllOffboarding({ page: 1, perPage: 50 }));
   }, [dispatch]);
+
+  useEffect(() => {
+    if (employeesLoading || !offboardings || offboardings.length === 0) return;
+
+    const missingIds = [
+      ...new Set(
+        offboardings
+          .map((off) => off.employee_id)
+          .filter(
+            (id) =>
+              id &&
+              !employeeMap.has(String(id)) &&
+              !extraEmployees[String(id)] &&
+              !offboardings.find(
+                (o) =>
+                  o.employee_id === id &&
+                  (o.employee?.name ||
+                    o.employee?.first_name ||
+                    o.employee_name),
+              ),
+          ),
+      ),
+    ];
+
+    if (missingIds.length === 0) return;
+
+    let cancelled = false;
+    const fetchMissing = async () => {
+      const results = await Promise.allSettled(
+        missingIds.map((id) => apiClient.get(`/admin/employees/${id}`)),
+      );
+      if (cancelled) return;
+
+      const updates = {};
+      results.forEach((res, idx) => {
+        const id = String(missingIds[idx]);
+        if (res.status === "fulfilled" && res.value?.data?.data) {
+          const emp = res.value.data.data;
+          updates[id] = {
+            id: emp.id,
+            name:
+              emp.name ||
+              [emp.first_name, emp.last_name].filter(Boolean).join(" "),
+            department: emp.user?.department?.name || emp.department || "-",
+          };
+        } else {
+          // Mark as attempted so we don't re-fetch deleted/404 employees
+          updates[id] = null;
+        }
+      });
+
+      setExtraEmployees((prev) => ({ ...prev, ...updates }));
+    };
+
+    fetchMissing();
+    return () => {
+      cancelled = true;
+    };
+  }, [offboardings, employeeMap, employeesLoading, extraEmployees]);
 
   useEffect(() => {
     const fetchProgressForAll = async () => {
@@ -170,22 +231,31 @@ const OffboardingDashboard = () => {
       });
 
       const formattedOffboardings = offboardings.map((off) => {
-        let employee = null;
-        if (off.employee_id) {
-          employee = employeeMap.get(String(off.employee_id));
-        }
+        const empKey = off.employee_id ? String(off.employee_id) : null;
+        const employee =
+          (empKey && employeeMap.get(empKey)) ||
+          (empKey && extraEmployees[empKey]) ||
+          off.employee ||
+          null;
 
         let employeeName = "Unknown Employee";
         if (employee) {
-          employeeName =
-            employee.name || `${employee.first_name} ${employee.last_name}`;
+          const fullName =
+            employee.name ||
+            [employee.first_name, employee.last_name].filter(Boolean).join(" ");
+          if (fullName) employeeName = fullName;
         } else if (off.employee_name) {
           employeeName = off.employee_name;
         }
 
         let department = off.department || "-";
-        if (employee && employee.department) {
-          department = employee.department;
+        if (employee) {
+          const dept =
+            employee.user?.department?.name ||
+            (typeof employee.department === "string"
+              ? employee.department
+              : employee.department?.name);
+          if (dept) department = dept;
         }
 
         const progress = progressData[off.id];
@@ -211,7 +281,13 @@ const OffboardingDashboard = () => {
       setRecentOffboarding(formattedOffboardings);
       setLoading(false);
     }
-  }, [offboardings, offboardingLoading, employeeMap, progressData]);
+  }, [
+    offboardings,
+    offboardingLoading,
+    employeeMap,
+    extraEmployees,
+    progressData,
+  ]);
 
   const getStatusLabel = (status) => {
     if (!status) return "In Progress";

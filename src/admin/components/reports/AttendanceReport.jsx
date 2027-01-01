@@ -28,6 +28,16 @@ const BreakViewerModal = ({ isOpen, onClose, breaks, employeeName, date }) => {
   const formatTime = (isoString) => {
     if (!isoString) return "-";
     try {
+      // Backend sends local wall-clock time with a trailing 'Z';
+      // format HH:MM directly to avoid double-shifting by browser timezone.
+      const match = String(isoString).match(/(?:T|\s)(\d{2}):(\d{2})/);
+      if (match) {
+        let hours = parseInt(match[1], 10);
+        const minutes = match[2];
+        const period = hours >= 12 ? "PM" : "AM";
+        hours = hours % 12 || 12;
+        return `${hours}:${minutes} ${period}`;
+      }
       const d = new Date(isoString);
       if (isNaN(d.getTime())) return "-";
       return d.toLocaleTimeString("en-US", {
@@ -707,7 +717,13 @@ const AttendanceReport = () => {
               </label>
               <DateInput
                 value={startDate}
-                onChange={(date) => setStartDate(date)}
+                onChange={(date) => {
+                  if (datePreset === "custom") setStartDate(date);
+                }}
+                disabled={datePreset !== "custom"}
+                className={
+                  datePreset !== "custom" ? "opacity-60 !cursor-not-allowed" : ""
+                }
                 placeholder="dd/mm/yyyy"
                 type="general"
               />
@@ -719,7 +735,13 @@ const AttendanceReport = () => {
               </label>
               <DateInput
                 value={endDate}
-                onChange={(date) => setEndDate(date)}
+                onChange={(date) => {
+                  if (datePreset === "custom") setEndDate(date);
+                }}
+                disabled={datePreset !== "custom"}
+                className={
+                  datePreset !== "custom" ? "opacity-60 !cursor-not-allowed" : ""
+                }
                 placeholder="dd/mm/yyyy"
                 type="general"
               />
