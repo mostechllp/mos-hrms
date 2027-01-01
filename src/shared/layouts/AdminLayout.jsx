@@ -1,9 +1,14 @@
-import { Outlet } from "react-router-dom";
+import { Outlet, useLocation } from "react-router-dom";
 import Header from "../../admin/components/common/Header";
 import Sidebar from "../../components/common/Sidebar";
 import useSidebar from "../../hooks/useSidebar";
 
 const AdminLayout = () => {
+  const { pathname } = useLocation();
+  const isAccountsSettings =
+    pathname.includes("/accounts/settings") ||
+    pathname.includes("/accounts/all-settings");
+
   const {
     isMobile,
     mobileOpen,
@@ -38,7 +43,13 @@ const AdminLayout = () => {
         </div>
         <div className="h-[72px] md:h-[76px]"></div>
 
-        <main className="content px-4 py-4 md:px-6 md:py-6 max-w-[1600px] mx-auto w-full overflow-x-hidden flex-1">
+        <main
+          className={
+            isAccountsSettings
+              ? "content w-full overflow-x-hidden flex-1 p-0"
+              : "content px-4 py-4 md:px-6 md:py-6 max-w-[1600px] mx-auto w-full overflow-x-hidden flex-1"
+          }
+        >
           <Outlet />
         </main>
         {/* Footer */}
