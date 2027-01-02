@@ -89,17 +89,37 @@ const getStateOptions = (country) => {
   }));
 };
 
-const StateSelect = ({ country, value, onChange, placeholder }) => {
+const StateSelect = ({
+  country,
+  value,
+  onChange,
+  placeholder,
+  error = false,
+  onBlur,
+  clearable = true,
+}) => {
   const options = useMemo(() => getStateOptions(country), [country]);
 
   if (!options.length) {
     return (
-      <input
-        type="text"
-        className={inputCls}
-        value={value || ""}
-        onChange={(e) => onChange(e.target.value)}
-      />
+      <div>
+        <input
+          type="text"
+          className={`${inputCls} ${
+            error
+              ? "!border-red-400 focus:!ring-red-400/30 focus:!border-red-400"
+              : ""
+          }`}
+          value={value || ""}
+          onChange={(e) => onChange(e.target.value)}
+          onBlur={onBlur}
+        />
+        {error && typeof error === "string" && (
+          <p className="text-[11px] text-red-600 dark:text-red-400 mt-1">
+            {error}
+          </p>
+        )}
+      </div>
     );
   }
 
@@ -114,7 +134,8 @@ const StateSelect = ({ country, value, onChange, placeholder }) => {
       onChange={(v) => onChange(v || "")}
       options={allOptions}
       placeholder={placeholder}
-      clearable
+      clearable={clearable}
+      error={error}
     />
   );
 };
@@ -1642,12 +1663,18 @@ const CustomerForm = () => {
                   </div>
                 </Field>
 
-                <Field label="Place of Supply">
+                <Field label="Place of Supply" required>
                   <StateSelect
                     country={formData.country}
                     value={formData.placeOfSupply}
-                    onChange={(v) => setField("placeOfSupply", v)}
+                    onChange={(v) => {
+                      setField("placeOfSupply", v);
+                      markTouched("placeOfSupply");
+                    }}
+                    onBlur={() => markTouched("placeOfSupply")}
                     placeholder={`Select ${countryConfig.stateLabel}`}
+                    error={liveErrors.placeOfSupply || false}
+                    clearable={false}
                   />
                 </Field>
 
