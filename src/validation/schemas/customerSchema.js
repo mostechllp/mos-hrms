@@ -1,6 +1,6 @@
 // src/validation/schemas/customerSchema.js
 import { z } from "zod";
-import { emailField, phoneField, pinCodeField } from "../fields";
+import { emailField, phoneField, pinCodeField, requiredString } from "../fields";
 
 const addressSchema = (countryConfig) =>
   z.object({
@@ -19,6 +19,7 @@ export const createCustomerSchema = (countryConfig) =>
     email: emailField(),
     workPhone: phoneField(countryConfig),
     mobile: phoneField(countryConfig),
+    placeOfSupply: requiredString("Place of supply is required."),
     billingAddress: addressSchema(countryConfig),
     shippingAddress: addressSchema(countryConfig),
     // companyName requirement is handled per-type in the form submit
